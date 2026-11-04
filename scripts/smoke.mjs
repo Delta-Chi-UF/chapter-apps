@@ -232,10 +232,26 @@ check('Social Editor is not offered on the exec link', !(await new Client().get(
 await admin.post('/api/admin/join-links', { type: 'brother', action: 'off' });
 check('turned-off link stops working', (await new Client().post('/api/auth/join', { token: bTok, name: 'Late Guy', email: email('late'), password: PW })).status === 404);
 
+// ---- calendar subscription feed ----
+const rawGet = async (url) => { const r = await fetch(url.replace(/^https?:\/\/[^/]+/, BASE)); return { status: r.status, type: r.headers.get('content-type') || '', text: await r.text() }; };
+const broLink = (await bro2.get('/api/me/calendar-link')).data;
+check('brother gets a personal calendar link', broLink && /\/api\/calendar-feed\/[\w-]+\.ics$/.test(broLink.url) && broLink.webcal.startsWith('webcal:'), JSON.stringify(broLink));
+check('asking again returns the same link', (await bro2.get('/api/me/calendar-link')).data.url === broLink.url);
+const broFeed = await rawGet(broLink.url);
+check('feed is a calendar file', broFeed.status === 200 && broFeed.type.startsWith('text/calendar') && broFeed.text.startsWith('BEGIN:VCALENDAR'), `${broFeed.status} ${broFeed.type}`);
+check('feed has chapter events', broFeed.text.includes('SUMMARY:Wine Wednesday') && broFeed.text.includes(`UID:event-${gold.data.id}@deltachi`));
+check('brother feed leaves out exec-only events', !broFeed.text.includes('SUMMARY:Exec meeting'));
+check('exec feed includes exec-only events', (await rawGet((await admin.get('/api/me/calendar-link')).data.url)).text.includes('SUMMARY:Exec meeting'));
+check('wrong feed link gets 404', (await rawGet(`${BASE}/api/calendar-feed/not-a-real-token.ics`)).status === 404);
+check('calendar link needs a login', (await new Client().get('/api/me/calendar-link')).status === 401);
+const newLink = (await bro2.post('/api/me/calendar-link/reset')).data;
+check('reset makes a new link and kills the old one', newLink.url !== broLink.url && (await rawGet(broLink.url)).status === 404 && (await rawGet(newLink.url)).status === 200);
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });
 check('deactivated user is signed out immediately', (await bro2.get('/api/me')).status === 401);
+check('deactivated user calendar link stops working', (await rawGet(newLink.url)).status === 404);
 check('deactivated user cannot log in (generic error)', (await new Client().post('/api/auth/login', { email: email('bro'), password: NEWPW })).data.error === 'Email or password is incorrect.');
 
 // ---- rate limit ----

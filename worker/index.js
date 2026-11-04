@@ -4,9 +4,10 @@ import { eventRoutes } from './apps/calendar/events.js';
 import { auditRoutes } from './audit.js';
 import { adminRoutes } from './admin.js';
 import { pollRoutes } from './apps/calendar/polls.js';
+import { feedRoutes } from './apps/calendar/feed.js';
 import { notifyRoutes, scheduled } from './notify.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };

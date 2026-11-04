@@ -76,7 +76,7 @@ export async function enablePush(vapidKey) {
   if (!pushSupported) throw new Error(isIOS && !isStandalone ? 'Add the app to your Home Screen first, then open it from there.' : 'This browser does not support notifications.');
   if (!vapidKey) throw new Error('Notifications are not configured on the server yet.');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('Notifications are blocked. Turn them on in Settings › Notifications › ΔΧ Calendar.');
+  if (perm !== 'granted') throw new Error('Notifications are blocked. Turn them on in Settings › Notifications › Delta Chi.');
   const reg = await swReady();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) });

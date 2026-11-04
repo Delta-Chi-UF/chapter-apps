@@ -636,10 +636,10 @@ function JoinLinks() {
   };
   const share = async (url, type) => {
     const text = type === 'exec'
-      ? 'Exec: join the Delta Chi Calendar. Open this on your iPhone in Safari, create your account and pick your position:'
-      : 'Join the Delta Chi Calendar. Open this on your iPhone in Safari and create your account:';
+      ? 'Exec: join the Delta Chi app. Open this on your iPhone in Safari, create your account and pick your position:'
+      : 'Join the Delta Chi app. Open this on your iPhone in Safari and create your account:';
     try {
-      if (navigator.share) await navigator.share({ title: 'Delta Chi Calendar', text, url });
+      if (navigator.share) await navigator.share({ title: 'Delta Chi', text, url });
       else { await navigator.clipboard.writeText(`${text} ${url}`); toast('Copied'); }
     } catch {}
   };

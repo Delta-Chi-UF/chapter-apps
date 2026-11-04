@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, resizeImage } from './lib.js';
-import { Icon, Avatar, Sheet, ActionSheet, Row, Screen } from './ui.jsx';
+import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner } from './ui.jsx';
 
 export default function Profile() {
   const { me, refreshMe, toast } = useApp();
@@ -9,6 +9,7 @@ export default function Profile() {
   const [f, setF] = useState({ name: u.name, grad_year: u.grad_year || '', pledge_class: u.pledge_class || '', phone: u.phone || '' });
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
+  const [sync, setSync] = useState(false);
   const dirty = f.name !== u.name || String(f.grad_year) !== String(u.grad_year || '') || f.pledge_class !== (u.pledge_class || '') || f.phone !== (u.phone || '');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -74,6 +75,12 @@ export default function Profile() {
         </div>
       </div>
 
+      <div className="list-title">Your calendar</div>
+      <div className="list">
+        <Row label="Add to Google or iPhone Calendar" icon="cal" onClick={() => setSync(true)} chevron />
+      </div>
+      <p className="list-foot">Chapter events show up next to your own and stay updated.</p>
+
       <div className="list-title">Account</div>
       <div className="list">
         <Row label="Change password" icon="key" onClick={() => setPw(true)} chevron />
@@ -82,6 +89,7 @@ export default function Profile() {
       <p className="small muted center">Delta Chi · Florida Chapter</p>
 
       {pw && <ChangePassword onClose={() => setPw(false)} />}
+      {sync && <CalendarSync onClose={() => setSync(false)} />}
       {logout && (
         <ActionSheet title="You'll need your password to log back in." onClose={() => setLogout(false)} options={[{
           label: 'Log Out', destructive: true,
@@ -116,6 +124,58 @@ function ChangePassword({ onClose }) {
         <label className="row"><input type="password" value={f.confirm} onChange={set('confirm')} placeholder="Confirm new password" autoComplete="new-password" style={{ textAlign: 'left' }} /></label>
       </div>
       {err && <div className="err">{err}</div>}
+    </Sheet>
+  );
+}
+
+// Subscribe link for Google / iPhone Calendar. The link is personal: it carries the brother's view of the calendar.
+function CalendarSync({ onClose }) {
+  const { toast } = useApp();
+  const [link, setLink] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  React.useEffect(() => {
+    api('/api/me/calendar-link').then(setLink).catch((e) => toast(e.message, 'error'));
+  }, [toast]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link.url); toast('Link copied'); } catch { toast('Copy failed. Press and hold the link to copy it.', 'error'); }
+  };
+  const reset = () => api('/api/me/calendar-link/reset', { method: 'POST', body: {} })
+    .then((l) => { setLink(l); toast('New link made. Add it to your calendar again.'); })
+    .catch((e) => toast(e.message, 'error'));
+  const google = link && `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(link.webcal)}`;
+
+  return (
+    <Sheet title="Sync your calendar" onClose={onClose} left="Done">
+      {!link ? <Spinner /> : (
+        <>
+          <a className="btn" href={google} target="_blank" rel="noopener noreferrer" style={{ marginBottom: 10 }}>Add to Google Calendar</a>
+          <a className="btn secondary" href={link.webcal} style={{ marginBottom: 22 }}>Add to iPhone Calendar</a>
+
+          <div className="list-title">Your link</div>
+          <div className="list">
+            <div className="row"><div className="grow sub" style={{ wordBreak: 'break-all', userSelect: 'all' }}>{link.url}</div></div>
+            <button className="row" onClick={copy}><div className="grow" style={{ color: 'var(--accent)' }}>Copy link</div></button>
+          </div>
+          <p className="list-foot">
+            If the Google button opens the Google Calendar app instead, copy the link, go to calendar.google.com on a computer,
+            and choose Other calendars › From URL.
+          </p>
+
+          <p className="small muted" style={{ margin: '0 16px 22px' }}>
+            Google checks for changes every few hours, so a new or moved event can take a while to show up there. This app is always up to date.
+            The link is yours alone and shows what you can see here, so don't share it.
+          </p>
+
+          <div className="list">
+            <button className="row" onClick={() => setConfirmReset(true)}><div className="grow" style={{ color: '#ff3b30' }}>Reset my link</div></button>
+          </div>
+          <p className="list-foot">Use this if your link got shared. The old link stops working right away.</p>
+        </>
+      )}
+      {confirmReset && (
+        <ActionSheet title="Your current link stops working. Any calendar using it stops updating until you add the new one." onClose={() => setConfirmReset(false)}
+          options={[{ label: 'Reset Link', destructive: true, onClick: reset }]} />
+      )}
     </Sheet>
   );
 }

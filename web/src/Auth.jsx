@@ -10,7 +10,7 @@ function InstallGuide() {
       <ol className="steps">
         <li>Tap <Icon name="share" className="share-ico" /> <b>Share</b> in Safari's toolbar</li>
         <li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li>
-        <li>Open <b>ΔΧ Calendar</b> from your Home Screen and log in there</li>
+        <li>Open <b>Delta Chi</b> from your Home Screen and log in there</li>
       </ol>
     </div>
   );
@@ -67,7 +67,7 @@ function Join({ token, onDone, onLogin }) {
     <div className="auth">
       <div className="brand">
         <img src="/icons/icon-192.png" alt="" />
-        <h1>Join Delta Chi Calendar</h1>
+        <h1>Join Delta Chi</h1>
         <p>{info && info.type === 'exec' ? 'Exec sign-up · Florida Chapter' : 'Florida Chapter'}</p>
       </div>
       {info === undefined ? <div className="spinner" /> : info.error ? (
@@ -160,7 +160,7 @@ function LoginFlow({ onDone }) {
     <div className="auth">
       <div className="brand">
         <img src="/icons/icon-192.png" alt="" />
-        <h1>Delta Chi Calendar</h1>
+        <h1>Delta Chi</h1>
         <p>Florida Chapter</p>
       </div>
       <InstallGuide />
@@ -218,7 +218,7 @@ export function NotifyGate({ me, status, recheck }) {
           <ol className="steps">
             <li>Tap <Icon name="share" className="share-ico" /> <b>Share</b> in Safari's toolbar</li>
             <li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li>
-            <li>Open <b>ΔΧ Calendar</b> from your Home Screen and log in there</li>
+            <li>Open <b>Delta Chi</b> from your Home Screen and log in there</li>
           </ol>
         </div>
       )}
@@ -236,7 +236,7 @@ export function NotifyGate({ me, status, recheck }) {
               {isIOS ? (
                 <>
                   <li>Open the iPhone <b>Settings</b> app</li>
-                  <li>Tap <b>Notifications</b>, then <b>ΔΧ Calendar</b></li>
+                  <li>Tap <b>Notifications</b>, then <b>Delta Chi</b></li>
                   <li>Turn on <b>Allow Notifications</b></li>
                 </>
               ) : (
