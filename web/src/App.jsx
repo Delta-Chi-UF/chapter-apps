@@ -121,7 +121,7 @@ function Main({ me, refreshMe }) {
   }), [me, refreshMe, showToast, openEventId, focus, dataVersion]);
 
   const tabs = TABS.filter(([id]) => id !== 'admin' || me.perms.admin);
-  const badge = { polls: me.badges.polls, admin: me.pendingResets };
+  const badge = { polls: me.badges.polls, admin: me.pendingResets + me.pendingRoles };
   const pick = (id) => { if (id !== tab) haptic(); setTab(id); };
 
   // Every tab stays mounted so switching back keeps your place, like a native tab bar.

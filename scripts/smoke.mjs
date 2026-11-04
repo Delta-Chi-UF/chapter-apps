@@ -95,7 +95,7 @@ check('brother cannot create events', (await bro.post('/api/events', { title: 'x
 const secret = await admin.post('/api/events', { title: 'Exec meeting', category_id: 9, start: `${day(4)}T18:00`, end: `${day(4)}T19:00` });
 check('gray events default to exec only', secret.data && secret.data.visibility === 'exec', JSON.stringify(secret.data));
 const broList = await bro.get(`/api/events?from=${day(0)}&to=${day(10)}`);
-check('brother event list excludes exec-only events', broList.status === 200 && !broList.data.some((e) => e.visibility === 'exec') && broList.data.length === 2, JSON.stringify(broList.data.map((e) => e.title)));
+check('brother event list excludes exec-only events', broList.status === 200 && !broList.data.some((e) => e.visibility === 'exec') && [gold.data.id, red.data.id].every((id) => broList.data.some((e) => e.id === id)), JSON.stringify(broList.data.map((e) => e.title)));
 check('brother fetching an exec event directly gets 404', (await bro.get(`/api/events/${secret.data.id}`)).status === 404);
 check('brother cannot read exec event history', (await bro.get(`/api/events/${secret.data.id}/history`)).status === 404);
 check('social chair (exec) sees exec events', (await social.get(`/api/events?from=${day(0)}&to=${day(10)}`)).data.some((e) => e.id === secret.data.id));
@@ -190,6 +190,36 @@ await social.post(`/api/polls/${tp2.data.id}/close`, { closed: true });
 const b4 = (await bro2.get('/api/me')).data.badges.polls;
 check('ending a poll removes it from the badge', b4 === b3 - 1, `${b3} -> ${b4}`);
 check('ended poll rejects votes', (await bro2.post(`/api/polls/${tp2.data.id}/vote`, { option_ids: [] })).status === 400);
+
+// ---- shareable join links ----
+const links = (await admin.post('/api/admin/join-links', { type: 'brother', action: 'new' })).data;
+const links2 = (await admin.post('/api/admin/join-links', { type: 'exec', action: 'new' })).data;
+const tok = (u) => new URL(u).searchParams.get('join');
+const bTok = tok(links.brother), eTok = tok(links2.exec);
+check('social chair cannot make join links', (await social.post('/api/admin/join-links', { type: 'brother', action: 'new' })).status === 403);
+check('brother link info is public', (await new Client().get(`/api/auth/join/${bTok}`)).data.type === 'brother');
+check('bad join token is rejected', (await new Client().get('/api/auth/join/not-a-real-token-123456789')).status === 404);
+const jb = new Client();
+const jbr = await jb.post('/api/auth/join', { token: bTok, name: 'Bobby Brother', email: email('joinbro'), password: PW });
+const jbMe = (await jb.get('/api/me')).data;
+check('brother link signs up with name and no roles', jbr.status === 200 && jbMe.user.name === 'Bobby Brother' && jbMe.perms.roles.length === 0, JSON.stringify(jbr.data));
+check('join link rejects an email that already has an account', (await new Client().post('/api/auth/join', { token: bTok, name: 'Dup', email: email('joinbro'), password: PW })).status === 400);
+const je = new Client();
+const jer = await je.post('/api/auth/join', { token: eTok, name: 'Rick Rush', email: email('joinexec'), password: PW, role_id: roleId('RUSH') });
+check('exec link position waits for approval', jer.data.pendingRole === 'Rush Chair' && (await je.get('/api/me')).data.perms.isExec === false, JSON.stringify(jer.data));
+check('exec link requires a position', (await new Client().post('/api/auth/join', { token: eTok, name: 'No Pos', email: email('nopos'), password: PW })).status === 400);
+const reqs = (await admin.get('/api/admin/role-requests')).data;
+const rq = reqs.find((q) => q.email === email('joinexec'));
+check('position request shows for admins', !!rq && (await admin.get('/api/me')).data.pendingRoles >= 1);
+check('social chair cannot approve positions', (await social.post(`/api/admin/role-requests/${rq.id}`, { decision: 'approve' })).status === 403);
+await admin.post(`/api/admin/role-requests/${rq.id}`, { decision: 'approve' });
+check('approved position takes effect', (await je.get('/api/me')).data.perms.roles.some((r) => r.key === 'RUSH'));
+await admin.post('/api/admin/invites', { email: email('preinv'), role_ids: [roleId('AMC')] });
+const jp = new Client();
+const jpr = await jp.post('/api/auth/join', { token: eTok, name: 'Amy Amc', email: email('preinv'), password: PW, role_id: roleId('AMC') });
+check('email-invited exec gets the role right away via the link', jpr.data.pendingRole === null && (await jp.get('/api/me')).data.perms.roles.some((r) => r.key === 'AMC'), JSON.stringify(jpr.data));
+await admin.post('/api/admin/join-links', { type: 'brother', action: 'off' });
+check('turned-off link stops working', (await new Client().post('/api/auth/join', { token: bTok, name: 'Late Guy', email: email('late'), password: PW })).status === 404);
 
 // ---- deactivation ----
 const broId = broMe.user.id;

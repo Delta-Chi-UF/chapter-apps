@@ -28,6 +28,7 @@ export default function Admin() {
             <Icon name={icon} className="ico" style={{ color: 'var(--accent)' }} />
             <div className="grow">{label}</div>
             {id === 'resets' && me.pendingResets > 0 && <span className="count-pill">{me.pendingResets}</span>}
+            {id === 'people' && me.pendingRoles > 0 && <span className="count-pill">{me.pendingRoles}</span>}
             <Icon name="right" className="chev" />
           </button>
         ))}
@@ -89,7 +90,9 @@ function People() {
   const sel = open && (users.data || []).find((u) => u.id === open);
   return (
     <>
-      <div className="list-title">Invite a brother</div>
+      <JoinLinks />
+      <RoleRequests onChanged={users.reload} />
+      <div className="list-title">Invite one person by email</div>
       <form className="card" onSubmit={invite}>
         <input className="text-input" type="email" placeholder="Their email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <div className="small muted" style={{ margin: '12px 0 8px' }}>Roles when they sign up (optional)</div>
@@ -100,7 +103,7 @@ function People() {
           ))}
         </div>
         <button className="btn" style={{ marginTop: 14 }}>Invite</button>
-        <p className="small muted" style={{ margin: '10px 0 0' }}>No email is sent. Tell him to open the app and tap “Create your account” with this address.</p>
+        <p className="small muted" style={{ margin: '10px 0 0' }}>Pre-assigns their role with no approval step. No email is sent: send them the app link and have them tap “Create your account” with this exact address.</p>
       </form>
 
       {invites.data && invites.data.length > 0 && (
@@ -605,6 +608,92 @@ function School() {
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+// ---------- join links ----------
+
+function JoinLinks() {
+  const { toast } = useApp();
+  const { data, reload } = useLoad(() => api('/api/admin/join-links'), []);
+  const [ask, setAsk] = useState(null);
+  const act = async (type, action) => {
+    try {
+      await api('/api/admin/join-links', { method: 'POST', body: { type, action } });
+      reload();
+      toast(action === 'off' ? 'Link turned off' : 'New link ready');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+  const share = async (url, type) => {
+    const text = type === 'exec'
+      ? 'Exec: join the Delta Chi Calendar. Open this on your iPhone in Safari, create your account and pick your position:'
+      : 'Join the Delta Chi Calendar. Open this on your iPhone in Safari and create your account:';
+    try {
+      if (navigator.share) await navigator.share({ title: 'Delta Chi Calendar', text, url });
+      else { await navigator.clipboard.writeText(`${text} ${url}`); toast('Copied'); }
+    } catch {}
+  };
+  const copy = async (url) => {
+    try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Copy failed. Press and hold the link to copy it.', 'error'); }
+  };
+  const card = (type, title, desc) => {
+    const url = data && data[type];
+    return (
+      <div className="card">
+        <h3>{title}</h3>
+        <div className="meta">{desc}</div>
+        {!data ? <Spinner /> : url ? (
+          <>
+            <div className="selectable small" style={{ wordBreak: 'break-all', background: 'var(--fill)', borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>{url}</div>
+            <div className="btn-row">
+              <button className="btn sm" onClick={() => share(url, type)}><Icon name="share" size={16} />Share</button>
+              <button className="btn sm secondary" onClick={() => copy(url)}>Copy</button>
+            </div>
+            <div className="card-actions">
+              <button className="link-btn" onClick={() => setAsk({ type, action: 'new' })}>New link</button>
+              <button className="link-btn danger" onClick={() => setAsk({ type, action: 'off' })}>Turn off</button>
+            </div>
+          </>
+        ) : <button className="btn sm" onClick={() => act(type, 'new')}>Create link</button>}
+      </div>
+    );
+  };
+  return (
+    <>
+      <div className="list-title">Invite links</div>
+      {card('brother', 'Brother link', 'Anyone with this link can create a brother account. Send it in the chapter group chat.')}
+      {card('exec', 'Exec link', 'Exec sign up and pick their position. You approve the position before they get exec access.')}
+      {ask && <ActionSheet title={ask.action === 'off' ? 'Turn off this link? Nobody new can join with it.' : 'Make a new link? The old one stops working.'}
+        onClose={() => setAsk(null)} options={[{ label: ask.action === 'off' ? 'Turn Off' : 'Make New Link', destructive: true, onClick: () => act(ask.type, ask.action) }]} />}
+    </>
+  );
+}
+
+function RoleRequests({ onChanged }) {
+  const { toast, refreshMe } = useApp();
+  const { data, reload } = useLoad(() => api('/api/admin/role-requests'), []);
+  const [ask, setAsk] = useState(null);
+  if (!data || !data.length) return null;
+  const decide = (q, decision) => run(toast, () => api(`/api/admin/role-requests/${q.id}`, { method: 'POST', body: { decision } }),
+    decision === 'approve' ? `${q.name} is now ${q.role_name}` : 'Request denied').then(() => { reload(); onChanged(); refreshMe(); });
+  return (
+    <>
+      <div className="list-title">Waiting for your approval ({data.length})</div>
+      {data.map((q) => (
+        <div className="card" key={q.id}>
+          <h3>{q.name} wants to be {q.role_name}</h3>
+          <div className="meta">{q.email}{q.phone ? ` · ${q.phone}` : ''} · {ago(q.created_at)}</div>
+          <div className="btn-row">
+            <button className="btn sm danger" onClick={() => setAsk({ q, decision: 'deny' })}>Deny</button>
+            <button className="btn sm" onClick={() => setAsk({ q, decision: 'approve' })}>Approve</button>
+          </div>
+        </div>
+      ))}
+      {ask && <ActionSheet title={ask.decision === 'approve' ? `Make ${ask.q.name} ${ask.q.role_name}? Only approve if this is really him.` : 'Deny? He stays a regular brother.'}
+        onClose={() => setAsk(null)} options={[{ label: ask.decision === 'approve' ? 'Approve' : 'Deny', destructive: ask.decision === 'deny', onClick: () => decide(ask.q, ask.decision) }]} />}
     </>
   );
 }

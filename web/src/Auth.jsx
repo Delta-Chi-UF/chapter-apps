@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, isIOS, isStandalone, deviceId, store, enablePush, resizeImage } from './lib.js';
 import { Icon, Avatar } from './ui.jsx';
 
@@ -17,6 +17,92 @@ function InstallGuide() {
 }
 
 export default function Auth({ onDone }) {
+  const [joinToken, setJoinToken] = useState(() => new URLSearchParams(location.search).get('join'));
+  if (joinToken) return <Join token={joinToken} onDone={onDone} onLogin={() => { history.replaceState(null, '', '/'); setJoinToken(null); }} />;
+  return <LoginFlow onDone={onDone} />;
+}
+
+// Sign-up through a shared join link: name, email, password (and position for the exec link).
+function Join({ token, onDone, onLogin }) {
+  const [info, setInfo] = useState(undefined);
+  const [f, setF] = useState({ name: '', email: '', password: '', confirm: '', role_id: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => {
+    api(`/api/auth/join/${encodeURIComponent(token)}`).then(setInfo).catch((e) => setInfo({ error: e.message }));
+  }, [token]);
+  const finish = () => { history.replaceState(null, '', '/'); onDone(); };
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr('');
+    if (f.password !== f.confirm) return setErr("Passwords don't match");
+    setBusy(true);
+    try {
+      const r = await api('/api/auth/join', { method: 'POST', body: { token, name: f.name, email: f.email, password: f.password, role_id: f.role_id || null } });
+      if (r.pendingRole) setPending(r.pendingRole);
+      else finish();
+    } catch (e2) {
+      setErr(e2.message);
+      setBusy(false);
+    }
+  }
+
+  if (pending) {
+    return (
+      <div className="auth">
+        <div className="brand">
+          <img src="/icons/icon-192.png" alt="" />
+          <h1>You're in</h1>
+          <p>Your position (<b>{pending}</b>) is waiting for A, B or C to approve it. Until then you'll see the regular brother view.</p>
+        </div>
+        <button className="btn" onClick={finish}>Continue</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="auth">
+      <div className="brand">
+        <img src="/icons/icon-192.png" alt="" />
+        <h1>Join Delta Chi Calendar</h1>
+        <p>{info && info.type === 'exec' ? 'Exec sign-up · Florida Chapter' : 'Florida Chapter'}</p>
+      </div>
+      {info === undefined ? <div className="spinner" /> : info.error ? (
+        <>
+          <div className="note">{info.error}</div>
+          <button className="link-btn" style={{ alignSelf: 'center' }} onClick={onLogin}>Go to log in</button>
+        </>
+      ) : (
+        <>
+          {isIOS && !isStandalone && (
+            <div className="note">Create your account here first. Next, the app walks you through adding it to your Home Screen, where you log in with the same email and password.</div>
+          )}
+          <form className="form-gap" onSubmit={submit}>
+            <input className="text-input" placeholder="Full name" autoComplete="name" value={f.name} onChange={set('name')} required minLength={2} />
+            <input className="text-input" type="email" autoComplete="username" inputMode="email" placeholder="Email" value={f.email} onChange={set('email')} required />
+            {info.type === 'exec' && (
+              <select className="text-input" value={f.role_id} onChange={set('role_id')} required>
+                <option value="">Your exec position…</option>
+                {info.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            )}
+            <input className="text-input" type="password" autoComplete="new-password" placeholder="Password (8+ characters)" value={f.password} onChange={set('password')} required minLength={8} />
+            <input className="text-input" type="password" autoComplete="new-password" placeholder="Confirm password" value={f.confirm} onChange={set('confirm')} required />
+            {err && <div className="err">{err}</div>}
+            <button className="btn" disabled={busy}>{busy ? 'One sec…' : 'Create account'}</button>
+          </form>
+          {info.type === 'exec' && <p className="muted small center">A, B or C approves your position before you get exec access.</p>}
+          <button className="link-btn" style={{ marginTop: 18, alignSelf: 'center' }} onClick={onLogin}>Already have an account? Log in</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LoginFlow({ onDone }) {
   const [mode, setMode] = useState(store('dc_waiting') ? 'waiting' : 'login');
   const [email, setEmail] = useState(store('dc_waiting') || '');
   const [password, setPassword] = useState('');

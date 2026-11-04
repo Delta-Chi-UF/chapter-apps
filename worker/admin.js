@@ -1,4 +1,4 @@
-import { HttpError, now, str, int, email as emailOf, dateStr, auditStmt, firstName } from './lib.js';
+import { HttpError, now, str, int, email as emailOf, dateStr, auditStmt, firstName, randomToken } from './lib.js';
 import { expireResets, photoUrl } from './auth.js';
 import { addDays, daysBetween, fmtDate } from '../shared/time.js';
 
@@ -324,8 +324,75 @@ async function setSettings(ctx) {
   return { ok: true };
 }
 
+// ---------- shareable join links + position approvals ----------
+
+async function getJoinLinks(ctx) {
+  const { results } = await ctx.env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('join_brother', 'join_exec')").all();
+  const m = Object.fromEntries(results.map((r) => [r.key, r.value]));
+  const url = (t) => (t ? `${ctx.url.origin}/?join=${t}` : null);
+  return { brother: url(m.join_brother), exec: url(m.join_exec) };
+}
+
+async function setJoinLink(ctx) {
+  const db = ctx.env.DB;
+  const type = ctx.body.type === 'exec' ? 'exec' : 'brother';
+  const off = ctx.body.action === 'off';
+  const key = `join_${type}`;
+  await db.batch([
+    off ? db.prepare('DELETE FROM settings WHERE key = ?').bind(key)
+      : db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, randomToken(18)),
+    auditStmt(ctx, {
+      action: off ? 'join.off' : 'join.new', entity_type: 'settings', entity_id: key,
+      summary: `${who(ctx)} ${off ? 'turned off' : 'made a new'} ${type} invite link`,
+    }),
+  ]);
+  return getJoinLinks(ctx);
+}
+
+async function listRoleRequests(ctx) {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT q.id, q.role_id, q.created_at, r.name AS role_name, u.id AS user_id, u.name, u.email, u.phone
+     FROM role_requests q JOIN users u ON u.id = q.user_id JOIN roles r ON r.id = q.role_id
+     WHERE q.status = 'pending' AND u.status = 'active' ORDER BY q.id`
+  ).all();
+  return results;
+}
+
+async function decideRoleRequest(ctx) {
+  const db = ctx.env.DB;
+  const id = int(ctx.params.id, 'id');
+  const approve = ctx.body.decision === 'approve';
+  const q = await db.prepare(
+    `SELECT q.*, r.name AS role_name, u.name, u.email FROM role_requests q JOIN roles r ON r.id = q.role_id JOIN users u ON u.id = q.user_id
+     WHERE q.id = ? AND q.status = 'pending'`
+  ).bind(id).first();
+  if (!q) throw new HttpError(404, 'That request is no longer pending');
+  const t = now();
+  const name = q.name || q.email;
+  const stmts = [db.prepare('UPDATE role_requests SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?').bind(approve ? 'approved' : 'denied', ctx.user.id, t, id)];
+  if (approve) {
+    const k = { user_id: q.user_id, role_id: q.role_id };
+    const existing = await db.prepare('SELECT * FROM user_roles WHERE user_id = ? AND role_id = ?').bind(q.user_id, q.role_id).first();
+    const row = existing || { ...k, assigned_by: ctx.user.id, assigned_at: t };
+    if (!existing) stmts.push(db.prepare('INSERT INTO user_roles (user_id, role_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)').bind(q.user_id, q.role_id, ctx.user.id, t));
+    stmts.push(auditStmt(ctx, {
+      action: 'role.assign', entity_type: 'user', entity_id: q.user_id,
+      before: [{ t: 'user_roles', k, r: existing || null }], after: [{ t: 'user_roles', k, r: row }],
+      summary: `${who(ctx)} approved ${name} as ${q.role_name}`, undoable: true,
+    }));
+  } else {
+    stmts.push(auditStmt(ctx, { action: 'role.deny', entity_type: 'user', entity_id: q.user_id, summary: `${who(ctx)} denied ${name}'s request to be ${q.role_name}` }));
+  }
+  await db.batch(stmts);
+  return { ok: true };
+}
+
 const A = { admin: true };
 export const adminRoutes = [
+  ['GET', '/api/admin/join-links', getJoinLinks, A],
+  ['POST', '/api/admin/join-links', setJoinLink, A],
+  ['GET', '/api/admin/role-requests', listRoleRequests, A],
+  ['POST', '/api/admin/role-requests/:id', decideRoleRequest, A],
   ['GET', '/api/admin/invites', listInvites, A],
   ['POST', '/api/admin/invites', createInvite, A],
   ['DELETE', '/api/admin/invites/:email', deleteInvite, A],

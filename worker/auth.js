@@ -109,23 +109,90 @@ async function signup(ctx) {
   if (!invite || existing) {
     throw new HttpError(400, "We couldn't create an account for that email. Make sure exec invited this exact address, or log in if you already have an account.");
   }
+  await createAccount(ctx, { email: e, name: '', invite, summary: `${e} created an account` });
+  return { ok: true };
+}
+
+// Creates the user, applies any email invite's pre-approved roles, logs it and signs them in.
+async function createAccount(ctx, { email: e, name, invite, summary, extra = () => [] }) {
+  const db = ctx.env.DB;
   const t = now();
   const hash = await hashPassword(ctx.body.password);
-  const user = await db.prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id')
-    .bind(e, hash, t).first();
-  const stmts = [db.prepare('UPDATE invites SET used_at = ? WHERE email = ?').bind(t, e)];
+  const user = await db.prepare('INSERT INTO users (email, password_hash, name, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+    .bind(e, hash, name, t).first();
+  const stmts = [];
   let roleIds = [];
-  try { roleIds = JSON.parse(invite.role_ids || '[]'); } catch {}
-  for (const rid of roleIds) {
-    stmts.push(db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, assigned_by, assigned_at) SELECT ?, id, ?, ? FROM roles WHERE id = ?')
-      .bind(user.id, invite.invited_by, t, rid));
+  if (invite) {
+    stmts.push(db.prepare('UPDATE invites SET used_at = ? WHERE email = ?').bind(t, e));
+    try { roleIds = JSON.parse(invite.role_ids || '[]'); } catch {}
+    for (const rid of roleIds) {
+      stmts.push(db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, assigned_by, assigned_at) SELECT ?, id, ?, ? FROM roles WHERE id = ?')
+        .bind(user.id, invite.invited_by, t, rid));
+    }
   }
-  stmts.push(auditStmt({ env: ctx.env, user: { id: user.id } }, {
-    action: 'user.signup', entity_type: 'user', entity_id: user.id, summary: `${e} created an account`,
-  }));
+  stmts.push(...extra(user.id, roleIds, t));
+  stmts.push(auditStmt({ env: ctx.env, user: { id: user.id } }, { action: 'user.signup', entity_type: 'user', entity_id: user.id, summary }));
   await db.batch(stmts);
   await createSession(ctx, user.id, deviceLabel(ctx));
-  return { ok: true };
+  return user.id;
+}
+
+// ---------- shareable join links ----------
+
+export async function joinType(db, token) {
+  if (typeof token !== 'string' || token.length < 20) return null;
+  const row = await db.prepare("SELECT key FROM settings WHERE key IN ('join_brother', 'join_exec') AND value = ?").bind(token).first();
+  return row ? row.key.slice(5) : null;
+}
+
+async function joinInfo(ctx) {
+  const db = ctx.env.DB;
+  const type = await joinType(db, ctx.params.token);
+  if (!type) throw new HttpError(404, 'This invite link is no longer active. Ask exec for a new one.');
+  if (type === 'brother') return { type };
+  const { results } = await db.prepare('SELECT id, name FROM roles ORDER BY sort').all();
+  return { type, roles: results };
+}
+
+async function join(ctx) {
+  const db = ctx.env.DB;
+  const ik = `signup:ip:${ctx.ip}`;
+  if (await isLimited(db, ik, 10, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
+  await bump(db, ik, 3600);
+  const type = await joinType(db, ctx.body.token);
+  if (!type) throw new HttpError(404, 'This invite link is no longer active. Ask exec for a new one.');
+  const name = str(ctx.body.name, 'Name', { min: 2, max: 80 });
+  const e = emailOf(ctx.body.email);
+  checkPasswordStrength(ctx.body.password);
+  let role = null;
+  if (type === 'exec') {
+    role = await db.prepare('SELECT id, name FROM roles WHERE id = ?').bind(int(ctx.body.role_id, 'Position')).first();
+    if (!role) throw new HttpError(400, 'Pick your position');
+  }
+  if (await db.prepare('SELECT id FROM users WHERE email = ?').bind(e).first()) {
+    throw new HttpError(400, 'That email already has an account. Log in instead.');
+  }
+  const invite = await db.prepare('SELECT * FROM invites WHERE email = ? AND used_at IS NULL').bind(e).first();
+  let requested = false;
+  await createAccount(ctx, {
+    email: e, name, invite,
+    summary: `${name} joined with the ${type} link${role ? ` and asked to be ${role.name}` : ''}`,
+    // A position picked through the exec link waits for A, B or C, unless an email invite already granted it.
+    extra: (userId, granted, t) => {
+      if (!role || granted.includes(role.id)) return [];
+      requested = true;
+      return [db.prepare('INSERT INTO role_requests (user_id, role_id, created_at) VALUES (?, ?, ?)').bind(userId, role.id, t)];
+    },
+  });
+  if (requested) {
+    ctx.waitUntil(adminUserIds(db).then((ids) => sendSystemNotification(ctx.env, {
+      title: `${name} wants to join as ${role.name}`,
+      body: 'Approve or deny it in Admin › People & invites.',
+      link: '/?admin=people',
+      userIds: ids,
+    })));
+  }
+  return { ok: true, pendingRole: requested ? role.name : null };
 }
 
 async function logout(ctx) {
@@ -183,13 +250,14 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
       .bind(new Date(Date.now() - RESET_TTL_DAYS * 86400000).toISOString()).first() : null,
     getSetting(db, 'exec_can_start_availability', '0'),
     openPollCount(db, u.id),
+    p.admin ? db.prepare("SELECT COUNT(*) AS n FROM role_requests WHERE status = 'pending'").first() : null,
   ]);
   return {
     user: {
@@ -206,6 +274,7 @@ async function me(ctx) {
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
     unread: unread.n,
     pendingResets: resets ? resets.n : 0,
+    pendingRoles: roleReqs ? roleReqs.n : 0,
   };
 }
 
@@ -280,6 +349,8 @@ async function directory(ctx) {
 export const authRoutes = [
   ['POST', '/api/auth/login', login, { public: true }],
   ['POST', '/api/auth/signup', signup, { public: true }],
+  ['GET', '/api/auth/join/:token', joinInfo, { public: true }],
+  ['POST', '/api/auth/join', join, { public: true }],
   ['POST', '/api/auth/forgot', forgot, { public: true }],
   ['POST', '/api/auth/logout', logout, { public: true }],
   ['GET', '/api/me', me],
