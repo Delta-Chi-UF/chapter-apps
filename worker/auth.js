@@ -3,6 +3,7 @@ import {
   randomToken, sha256Hex, isLimited, bump, clearLimit, auditStmt, getSetting,
 } from './lib.js';
 import { sendSystemNotification, adminUserIds } from './notify.js';
+import { openPollCount } from './polls.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -182,18 +183,20 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
       .bind(new Date(Date.now() - RESET_TTL_DAYS * 86400000).toISOString()).first() : null,
     getSetting(db, 'exec_can_start_availability', '0'),
+    openPollCount(db, u.id),
   ]);
   return {
     user: {
       id: u.id, email: u.email, name: u.name, photo_url: photoUrl(u), grad_year: u.grad_year,
-      pledge_class: u.pledge_class, phone: u.phone, notify_enabled: !!u.notify_enabled,
+      pledge_class: u.pledge_class, phone: u.phone,
     },
+    badges: { polls: pollCount },
     perms: {
       roles: p.roles, isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),
@@ -217,8 +220,9 @@ async function updateMe(ctx) {
   const pledge = str(b.pledge_class, 'Pledge class', { max: 60, optional: true });
   const phone = str(b.phone, 'Phone', { max: 30, optional: true });
   if (phone && !/^[0-9+()\-.\s]{7,30}$/.test(phone)) throw new HttpError(400, 'Phone number looks wrong');
-  await ctx.env.DB.prepare('UPDATE users SET name = ?, grad_year = ?, pledge_class = ?, phone = ?, notify_enabled = ? WHERE id = ?')
-    .bind(name, grad, pledge, phone, b.notify_enabled === false ? 0 : 1, ctx.user.id).run();
+  // Notifications are required for every brother, so there is no opt-out here.
+  await ctx.env.DB.prepare('UPDATE users SET name = ?, grad_year = ?, pledge_class = ?, phone = ? WHERE id = ?')
+    .bind(name, grad, pledge, phone, ctx.user.id).run();
   return { ok: true };
 }
 

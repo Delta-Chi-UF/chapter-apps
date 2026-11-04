@@ -1,0 +1,88 @@
+/* iOS-style interaction layer: touch feedback, navigation stack, sheets, large titles. */
+:root {
+  --tabbar-h: calc(54px + var(--safe-bottom));
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, .desc, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.screen[hidden] { display: none !important; }
+
+/* ---------- touch feedback: instant on press, eased on release ---------- */
+button { transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }
+button:active { transition-duration: 0s; }
+.icon-btn:active, .link-btn:active, .nav-back:active, .nav-btn:active, .sheet-head button:active, .pill-btn:active { opacity: 0.3; background: none; }
+button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .fchip:active, .chip:active { background-color: var(--fill2); }
+.btn:active { opacity: 0.75; transform: scale(0.98); }
+.ev:active, .blk:active, .flag-chip:active, .mini-heat:active, .ad:active { opacity: 0.7; filter: none; }
+.tab:active { opacity: 0.5; }
+.cell:active .num { background: var(--fill2); }
+.cell.sel:active .num { background: var(--text); }
+.tab.on svg { stroke-width: 2.4; }
+.tabbar { height: var(--tabbar-h); }
+
+/* ---------- segmented control with a sliding thumb ---------- */
+.seg { position: relative; gap: 0; }
+.seg-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n));
+  transform: translateX(calc(var(--i) * 100%)); background: var(--elev); border-radius: 7px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); transition: transform 0.32s var(--spring);
+}
+.seg button, .seg button.on { position: relative; z-index: 1; background: none; box-shadow: none; }
+
+/* ---------- navigation bar ---------- */
+.navbar {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; flex: none;
+  padding: var(--safe-top) 8px 0; background: var(--bar); border-bottom: 0.5px solid var(--sep);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); position: relative; z-index: 5;
+}
+.nav-back { justify-self: start; display: flex; align-items: center; gap: 1px; height: 44px; color: var(--accent); font-size: 17px; padding-right: 8px; min-width: 44px; }
+.nav-back svg { width: 24px; height: 24px; stroke-width: 2.6; margin-left: -4px; }
+.nav-title { font-size: 17px; font-weight: 600; max-width: 56vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.nav-right { justify-self: end; display: flex; align-items: center; }
+.nav-btn { color: var(--accent); font-weight: 600; font-size: 17px; padding: 0 8px; height: 44px; }
+
+/* Tab screens: transparent bar with a large title that collapses on scroll. */
+.tabnav { background: var(--bg2); border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: background-color 0.2s, border-color 0.2s; }
+.tabnav .nav-title { opacity: 0; transition: opacity 0.2s; }
+.tabnav.scrolled { background: var(--bar); border-bottom-color: var(--sep); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+.tabnav.scrolled .nav-title { opacity: 1; }
+.large-title { font-size: 34px; font-weight: 700; letter-spacing: 0.3px; margin: 0; padding: 0 16px 6px; line-height: 1.15; }
+
+/* ---------- pushed pages ---------- */
+.push-page {
+  position: fixed; top: 0; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 40; display: flex; flex-direction: column;
+  background: var(--bg2); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.18); animation: push-in 0.42s var(--spring);
+  transition: transform 0.26s var(--spring);
+}
+.push-page.closing { transform: translateX(100%); }
+@keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
+
+/* ---------- sheets ---------- */
+.overlay { transition: opacity 0.22s ease; }
+.overlay.closing { opacity: 0; }
+.sheet { animation: up 0.42s var(--spring); transition: transform 0.22s ease-in; }
+.sheet.closing { transform: translateY(100%); }
+.action-sheet { animation: up 0.38s var(--spring); transition: transform 0.2s ease-in; }
+.action-sheet.closing { transform: translateY(110%); }
+.sheet-head { touch-action: none; }
+
+/* ---------- calendar paging ---------- */
+.slide-next { animation: slide-next 0.3s var(--spring); }
+.slide-prev { animation: slide-prev 0.3s var(--spring); }
+@keyframes slide-next { from { transform: translateX(24%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-prev { from { transform: translateX(-24%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- polls ---------- */
+.card-kind { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; color: var(--text2); margin-bottom: 4px; }
+.new-dot { margin-left: auto; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+.new-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.card.ended { opacity: 0.72; }
+.opt-time { display: block; font-weight: 400; font-size: 14px; color: var(--text2); }
+.opt.best { box-shadow: inset 0 0 0 2px var(--good); }
+.time-opt { gap: 6px; flex-wrap: wrap; }
+.row.time-opt input { flex: none; text-align: left; }
+
+.row.title-input input { text-align: left !important; }
+.opt.best .fillbar { background: color-mix(in srgb, var(--good) 20%, transparent); }

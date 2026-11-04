@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from './App.jsx';
 import { api, catStyle, cls, fmtStamp, ago } from './lib.js';
-import { Icon, Sheet, ActionSheet, Toggle, Segmented, Spinner, useLoad } from './ui.jsx';
+import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, useLoad } from './ui.jsx';
 import { UndoSheet } from './Admin.jsx';
 import { dateKey, timeOf, addDays, fmtDate, fmtTime } from '../../shared/time.js';
 
@@ -50,7 +50,7 @@ export function EventDetail({ id, onClose, onEdit, onChanged }) {
 
   const cat = ev && cats.get(ev.category_id);
   return (
-    <Sheet title="Event" onClose={onClose} left="Done" right={ev && ev.can_edit ? 'Edit' : null} onRight={() => onEdit(ev)}>
+    <Page title="Event" back="Calendar" onBack={onClose} right={ev && ev.can_edit ? <button className="nav-btn" onClick={() => onEdit(ev)}>Edit</button> : null}>
       {error ? <div className="empty">{error.status === 404 ? 'This event no longer exists.' : error.message}</div> : !ev ? <Spinner /> : (
         <>
           <div className="detail-head" style={catStyle(ev.category_id)} data-cat={ev.category_id}>
@@ -86,7 +86,7 @@ export function EventDetail({ id, onClose, onEdit, onChanged }) {
       )}
       {action && <ActionSheet {...action} onClose={() => setAction(null)} />}
       {hist && <EventHistory id={id} onClose={() => setHist(false)} onChanged={() => { onChanged(); setHist(false); onClose(); }} />}
-    </Sheet>
+    </Page>
   );
 }
 
@@ -95,7 +95,7 @@ function EventHistory({ id, onClose, onChanged }) {
   const { data, error, reload } = useLoad(() => api(`/api/events/${id}/history`), [id]);
   const [undo, setUndo] = useState(null);
   return (
-    <Sheet title="Edit history" onClose={onClose} left="Back">
+    <Page title="Edit history" back="Event" onBack={onClose}>
       {error ? <div className="empty">{error.message}</div> : !data ? <Spinner /> : (
         <div className="list hist">
           {data.map((h) => (
@@ -111,7 +111,7 @@ function EventHistory({ id, onClose, onChanged }) {
         </div>
       )}
       {undo && <UndoSheet id={undo} onClose={() => setUndo(null)} onDone={() => { setUndo(null); reload(); onChanged(); }} />}
-    </Sheet>
+    </Page>
   );
 }
 
@@ -127,9 +127,12 @@ function defaultsFor(initial, editable, cats) {
     };
   }
   const category_id = editable.includes(1) ? 1 : editable[0];
+  const start = initial.start_time || '19:00';
+  const [h, m] = start.split(':').map(Number);
   return {
-    title: '', category_id, all_day: false, is_deadline: false,
-    start_date: initial.date, start_time: '19:00', end_date: initial.date, end_time: '20:00',
+    title: initial.title || '', category_id, all_day: false, is_deadline: false,
+    start_date: initial.date, start_time: start, end_date: initial.end_date || initial.date,
+    end_time: initial.end_time || fromMin(Math.min(h * 60 + m + 60, 23 * 60 + 59)),
     location: '', description: '', mandatory: false, fine_amount: '',
     visibility: (cats.get(category_id) || {}).default_visibility || 'everyone', rule: '', until: addDays(initial.date, 56),
   };

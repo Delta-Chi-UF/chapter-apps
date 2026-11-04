@@ -174,6 +174,23 @@ const heat = (await bro2.get(`/api/availability/${av.data.id}`)).data;
 check('heatmap shows who is free per slot', heat.responders === 2 && heat.slots[`${day(5)}T10:00`].length === 2);
 check('brother cannot start availability requests', (await bro2.post('/api/availability', { title: 'x', start_date: day(5), end_date: day(6), day_start: 600, day_end: 720 })).status === 403);
 
+// ---- time polls, badge, ending polls ----
+const tp = await social.post('/api/polls', { question: 'Retreat date?', kind: 'time', multi_select: true,
+  options: [{ start: `${day(9)}T19:00`, end: `${day(9)}T21:00` }, { start: `${day(8)}T18:00` }] });
+const tpl = (await bro2.get('/api/polls')).data.find((p) => p.id === tp.data.id);
+check('time poll options are sorted by time and labeled', tpl.kind === 'time' && tpl.options.length === 2 && tpl.options[0].starts_at < tpl.options[1].starts_at && tpl.options[1].label.includes('–'), JSON.stringify(tpl && tpl.options));
+const b1 = (await bro2.get('/api/me')).data.badges.polls;
+await bro2.post(`/api/polls/${tp.data.id}/vote`, { option_ids: tpl.options.map((o) => o.id) });
+const b2 = (await bro2.get('/api/me')).data.badges.polls;
+check('answering a poll lowers the Polls badge', b2 === b1 - 1, `${b1} -> ${b2}`);
+check("brother cannot end someone else's poll", (await bro2.post(`/api/polls/${tp.data.id}/close`, {})).status === 403);
+const tp2 = await social.post('/api/polls', { question: 'Shirt color?', options: ['Red', 'Buff'] });
+const b3 = (await bro2.get('/api/me')).data.badges.polls;
+await social.post(`/api/polls/${tp2.data.id}/close`, { closed: true });
+const b4 = (await bro2.get('/api/me')).data.badges.polls;
+check('ending a poll removes it from the badge', b4 === b3 - 1, `${b3} -> ${b4}`);
+check('ended poll rejects votes', (await bro2.post(`/api/polls/${tp2.data.id}/vote`, { option_ids: [] })).status === 400);
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

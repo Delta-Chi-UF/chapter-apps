@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, syncPush, ago } from './lib.js';
+import { api, ago, pushStatus, haptic, setAppBadge } from './lib.js';
 import { Icon, Sheet, Spinner } from './ui.jsx';
-import Auth, { ProfileSetup } from './Auth.jsx';
+import Auth, { ProfileSetup, NotifyGate } from './Auth.jsx';
 import Calendar from './Calendar.jsx';
 import Polls from './Polls.jsx';
 import Profile from './Profile.jsx';
@@ -10,23 +10,35 @@ import Admin from './Admin.jsx';
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
+// Local development has no push service in the preview browser.
+const SKIP_PUSH_GATE = location.hostname === 'localhost';
+
 export default function App() {
   const [me, setMe] = useState(undefined);
   const [fatal, setFatal] = useState(null);
+  const [push, setPush] = useState(SKIP_PUSH_GATE ? 'on' : null);
 
   const load = useCallback(() => api('/api/me').then((m) => { setMe(m); setFatal(null); }).catch((e) => {
     if (e.status === 401) setMe(null);
     else setFatal(e.message);
   }), []);
+  const checkPush = useCallback(() => (SKIP_PUSH_GATE ? Promise.resolve() : pushStatus().then(setPush)), []);
 
   useEffect(() => {
     load();
+    checkPush();
     const out = () => setMe(null);
+    // Re-check every time the app comes back: turning notifications off in Settings locks the app again.
+    const onVis = () => document.visibilityState === 'visible' && checkPush();
     window.addEventListener('dc-logout', out);
-    return () => window.removeEventListener('dc-logout', out);
-  }, [load]);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('dc-logout', out);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [load, checkPush]);
 
-  if (me === undefined) {
+  if (me === undefined || (me && push === null)) {
     return (
       <div className="splash">
         {fatal ? <div className="empty">{fatal}<br /><br /><button className="btn sm" onClick={load}>Try again</button></div> : <img src="/icons/icon-192.png" alt="" />}
@@ -35,6 +47,7 @@ export default function App() {
   }
   if (!me) return <Auth onDone={load} />;
   if (!me.user.name) return <ProfileSetup me={me} onDone={load} />;
+  if (push !== 'on') return <NotifyGate me={me} status={push} recheck={checkPush} />;
   return <Main me={me} refreshMe={load} />;
 }
 
@@ -44,20 +57,21 @@ function Toast({ toast }) {
 }
 
 function readLink(href) {
-  const u = new URL(href, location.origin);
-  const q = u.searchParams;
+  const q = new URL(href, location.origin).searchParams;
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'),
   };
 }
 
+const TABS = [['calendar', 'Calendar', 'cal'], ['polls', 'Polls', 'poll'], ['profile', 'Profile', 'person'], ['admin', 'Admin', 'shield']];
+
 function Main({ me, refreshMe }) {
   const [tab, setTab] = useState('calendar');
   const [toast, setToast] = useState(null);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [openEventId, setOpenEventId] = useState(null);
-  const [focus, setFocus] = useState(null); // {poll|availability|admin}
+  const [focus, setFocus] = useState(null);
   const [dataVersion, setDataVersion] = useState(0);
   const timer = useRef();
 
@@ -82,10 +96,8 @@ function Main({ me, refreshMe }) {
       follow(location.href);
       history.replaceState(null, '', '/');
     }
-    syncPush();
     const onMsg = (e) => e.data && e.data.type === 'navigate' && follow(e.data.url);
     navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', onMsg);
-    // Refresh counts when the app comes back to the foreground.
     const onVis = () => document.visibilityState === 'visible' && refreshMe();
     document.addEventListener('visibilitychange', onVis);
     return () => {
@@ -93,6 +105,9 @@ function Main({ me, refreshMe }) {
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [follow, refreshMe]);
+
+  // Home Screen icon badge: unread notifications + polls waiting on you.
+  useEffect(() => { setAppBadge(me.unread + me.badges.polls); }, [me.unread, me.badges.polls]);
 
   const ctx = useMemo(() => ({
     me, refreshMe, toast: showToast,
@@ -105,28 +120,24 @@ function Main({ me, refreshMe }) {
     go: (t, f) => { setTab(t); if (f) setFocus(f); },
   }), [me, refreshMe, showToast, openEventId, focus, dataVersion]);
 
-  const tabs = [
-    ['calendar', 'Calendar', 'cal'],
-    ['polls', 'Polls', 'poll'],
-    ['profile', 'Profile', 'person'],
-    ...(me.perms.admin ? [['admin', 'Admin', 'shield']] : []),
-  ];
+  const tabs = TABS.filter(([id]) => id !== 'admin' || me.perms.admin);
+  const badge = { polls: me.badges.polls, admin: me.pendingResets };
+  const pick = (id) => { if (id !== tab) haptic(); setTab(id); };
 
+  // Every tab stays mounted so switching back keeps your place, like a native tab bar.
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
-        <div className="screen">
-          {tab === 'calendar' && <Calendar />}
-          {tab === 'polls' && <Polls />}
-          {tab === 'profile' && <Profile />}
-          {tab === 'admin' && me.perms.admin && <Admin />}
-        </div>
+        <div className="screen" hidden={tab !== 'calendar'}><Calendar /></div>
+        <div className="screen" hidden={tab !== 'polls'}><Polls active={tab === 'polls'} /></div>
+        <div className="screen" hidden={tab !== 'profile'}><Profile /></div>
+        {me.perms.admin && <div className="screen" hidden={tab !== 'admin'}><Admin /></div>}
         <nav className="tabbar">
           {tabs.map(([id, label, icon]) => (
-            <button key={id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)} aria-current={tab === id}>
+            <button key={id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => pick(id)} aria-current={tab === id}>
               <Icon name={icon} />
               {label}
-              {id === 'admin' && me.pendingResets > 0 && <span className="badge-dot">{me.pendingResets}</span>}
+              {badge[id] > 0 && <span className="badge-dot">{badge[id] > 9 ? '9+' : badge[id]}</span>}
             </button>
           ))}
         </nav>
@@ -157,7 +168,7 @@ function Inbox({ onClose, follow }) {
   }, []);
   return (
     <Sheet title="Notifications" onClose={onClose} left="Done">
-      {!items ? <Spinner /> : !items.length ? <div className="empty">Nothing here yet. Notifications from exec show up here, even if push is off.</div> : (
+      {!items ? <Spinner /> : !items.length ? <div className="empty">Nothing here yet. Notifications from exec show up here too.</div> : (
         <div className="list">
           {items.map((n) => (
             <button key={n.id} className="row" onClick={() => n.link && follow(n.link)}>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, isIOS, isStandalone, deviceId, store, pushSupported, enablePush, resizeImage } from './lib.js';
+import { api, isIOS, isStandalone, deviceId, store, enablePush, resizeImage } from './lib.js';
 import { Icon, Avatar } from './ui.jsx';
 
 function InstallGuide() {
@@ -80,7 +80,7 @@ export default function Auth({ onDone }) {
       <InstallGuide />
       <form className="form-gap" onSubmit={submit}>
         <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>{titles[mode]}</h2>
-        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use the email exec invited. Then pick a password.</p>}
+        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use the email exec invited. Then pick a password. You'll need to turn on notifications to use the app.</p>}
         {mode === 'forgot' && <p className="muted small" style={{ margin: '0 0 8px' }}>Pick a new password. It starts working once A, B or C approves the request. No email is sent.</p>}
         <input className="text-input" type="email" autoComplete="username" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="text-input" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -103,8 +103,84 @@ export default function Auth({ onDone }) {
   );
 }
 
-export function ProfileSetup({ me, onDone }) {
-  const [step, setStep] = useState('profile');
+// Notifications are required. Nobody gets into the app until this device can receive them.
+export function NotifyGate({ me, status, recheck }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function turnOn() {
+    setErr('');
+    setBusy(true);
+    try {
+      await enablePush(me.vapidPublicKey);
+    } catch (e) {
+      setErr(e.message);
+    }
+    await recheck();
+    setBusy(false);
+  }
+  const logout = () => api('/api/auth/logout', { method: 'POST', body: {} }).finally(() => window.dispatchEvent(new Event('dc-logout')));
+  return (
+    <div className="auth">
+      <div className="brand">
+        <img src="/icons/icon-192.png" alt="" />
+        <h1>Turn on notifications</h1>
+        <p>Notifications are required for every brother. Exec uses them for announcements and polls, and you'll only get what A, B or C send.</p>
+      </div>
+      {status === 'needs-install' && (
+        <div className="note">
+          <b>First, add this app to your Home Screen.</b> iPhones only allow notifications from Home Screen apps.
+          <ol className="steps">
+            <li>Tap <Icon name="share" className="share-ico" /> <b>Share</b> in Safari's toolbar</li>
+            <li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li>
+            <li>Open <b>ΔΧ Calendar</b> from your Home Screen and log in there</li>
+          </ol>
+        </div>
+      )}
+      {status === 'off' && (
+        <>
+          {isIOS && <div className="note">Tap <b>Turn on</b>, then <b>Allow</b> when your iPhone asks.</div>}
+          <button className="btn" onClick={turnOn} disabled={busy}>{busy ? 'One sec…' : 'Turn on notifications'}</button>
+        </>
+      )}
+      {status === 'denied' && (
+        <>
+          <div className="note">
+            Notifications are blocked for this app. Turn them back on, then come back here.
+            <ol className="steps">
+              {isIOS ? (
+                <>
+                  <li>Open the iPhone <b>Settings</b> app</li>
+                  <li>Tap <b>Notifications</b>, then <b>ΔΧ Calendar</b></li>
+                  <li>Turn on <b>Allow Notifications</b></li>
+                </>
+              ) : (
+                <>
+                  <li>Click the icon left of the address bar</li>
+                  <li>Set <b>Notifications</b> to <b>Allow</b></li>
+                  <li>Reload this page</li>
+                </>
+              )}
+            </ol>
+          </div>
+          <button className="btn" onClick={recheck}>I turned them on</button>
+        </>
+      )}
+      {status === 'unsupported' && (
+        <div className="note">This browser can't receive notifications. On iPhone, open the link in <b>Safari</b> and add it to your Home Screen. On a computer, use Chrome, Edge, Firefox or Safari.</div>
+      )}
+      {status === 'error' && (
+        <>
+          <div className="note">Couldn't check notifications on this device. Close the app completely and open it again.</div>
+          <button className="btn" onClick={recheck}>Try again</button>
+        </>
+      )}
+      {err && <div className="err">{err}</div>}
+      <button className="link-btn" style={{ marginTop: 24, alignSelf: 'center' }} onClick={logout}>Log out</button>
+    </div>
+  );
+}
+
+export function ProfileSetup({ onDone }) {
   const [f, setF] = useState({ name: '', grad_year: '', pledge_class: '', phone: '' });
   const [photo, setPhoto] = useState(null);
   const [err, setErr] = useState('');
@@ -116,44 +192,13 @@ export function ProfileSetup({ me, onDone }) {
     setErr('');
     setBusy(true);
     try {
-      await api('/api/me', { method: 'PUT', body: { ...f, notify_enabled: true } });
+      await api('/api/me', { method: 'PUT', body: f });
       if (photo) await api('/api/me/photo', { method: 'PUT', body: { data: photo } });
-      setStep('notify');
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function turnOn() {
-    setErr('');
-    try {
-      await enablePush(me.vapidPublicKey);
       onDone();
     } catch (e2) {
       setErr(e2.message);
+      setBusy(false);
     }
-  }
-
-  if (step === 'notify') {
-    return (
-      <div className="auth">
-        <div className="brand">
-          <img src="/icons/icon-192.png" alt="" />
-          <h1>Turn on notifications</h1>
-          <p>Exec uses these for announcements and polls. You'll only get what A, B or C send.</p>
-        </div>
-        {isIOS && !isStandalone && <InstallGuide />}
-        {isIOS && isStandalone && <div className="note">Tap <b>Turn on</b>, then <b>Allow</b> when your iPhone asks.</div>}
-        {err && <div className="err">{err}</div>}
-        <div className="form-gap">
-          {pushSupported && <button className="btn" onClick={turnOn}>Turn on</button>}
-          <button className="btn secondary" onClick={onDone}>Not now</button>
-        </div>
-        <p className="muted small center" style={{ marginTop: 16 }}>You can change this anytime in Profile.</p>
-      </div>
-    );
   }
 
   return (

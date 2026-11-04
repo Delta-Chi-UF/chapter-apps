@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
-import { api, catStyle, cls, store, pushSupported, enablePush, isIOS, isStandalone } from './lib.js';
+import { api, catStyle, cls, store } from './lib.js';
 import { Icon, Segmented, useLoad } from './ui.jsx';
 import { EventDetail, EventForm } from './Events.jsx';
 import {
@@ -39,6 +39,7 @@ export default function Calendar() {
   const [hidden, setHidden] = useState(() => new Set(store('dc_hidden') || []));
   const [form, setForm] = useState(null);
   const [listDays, setListDays] = useState(120);
+  const [slide, setSlide] = useState(0);
   const scrollRef = useRef();
 
   const setView = (v) => { setViewState(v); store('dc_view', v); };
@@ -75,6 +76,7 @@ export default function Calendar() {
   }, [events, hidden]);
 
   const step = (dir) => {
+    setSlide(dir);
     if (view === 'month') {
       const m = addMonths(sel, dir);
       setSel(m.slice(0, 7) === today.slice(0, 7) ? today : m);
@@ -93,7 +95,6 @@ export default function Calendar() {
 
   const [y, m] = sel.split('-').map(Number);
   const title = view === 'list' ? 'Upcoming' : monthName(m);
-  const showPushPrompt = pushSupported && Notification.permission === 'default' && !store('dc_push_dismissed') && (!isIOS || isStandalone);
 
   return (
     <>
@@ -122,14 +123,13 @@ export default function Calendar() {
         )}
       </div>
       <div className="scroll" ref={scrollRef} {...(view === 'list' ? {} : swipe)}>
-        {showPushPrompt && <PushPrompt />}
         {view === 'month' && (
           <>
-            <MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} />
+            <div key={sel.slice(0, 7)} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} /></div>
             <DayAgenda day={sel} events={byDay.get(sel) || []} school={schoolMap.get(sel)} onOpen={openEvent} />
           </>
         )}
-        {view === 'week' && <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(sel), i))} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} />}
+        {view === 'week' && <div key={from} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(sel), i))} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} /></div>}
         {view === 'day' && (
           <>
             {schoolMap.get(sel) && <div className={`school-tag school-${schoolMap.get(sel).kind}`} style={{ margin: '8px 12px', display: 'inline-block' }}>{schoolMap.get(sel).label || SCHOOL_LABEL[schoolMap.get(sel).kind]}</div>}
@@ -144,23 +144,6 @@ export default function Calendar() {
       )}
       {form && <EventForm initial={form} cats={cats} onClose={() => setForm(null)} onSaved={(ev) => { setForm(null); bump(); if (ev) setSel(dateKey(ev.start_at)); }} />}
     </>
-  );
-}
-
-function PushPrompt() {
-  const { me, toast } = useApp();
-  const [gone, setGone] = useState(false);
-  if (gone) return null;
-  const dismiss = () => { store('dc_push_dismissed', true); setGone(true); };
-  return (
-    <div style={{ padding: '10px 12px 0' }}>
-      <div className="callout">
-        <Icon name="bell" size={20} />
-        <div className="grow"><b>Turn on notifications</b><br /><span className="small">Get announcements and polls from exec.</span></div>
-        <button className="btn sm" onClick={() => enablePush(me.vapidPublicKey).then(() => { toast('Notifications on'); dismiss(); }).catch((e) => toast(e.message, 'error'))}>Turn on</button>
-        <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={dismiss} aria-label="Dismiss"><Icon name="x" size={16} /></button>
-      </div>
-    </div>
   );
 }
 

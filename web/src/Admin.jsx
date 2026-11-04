@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, catStyle, cls, ago, fmtStamp } from './lib.js';
-import { Icon, Sheet, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton } from './ui.jsx';
+import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton } from './ui.jsx';
 import { todayKey, addDays, fmtDate, dateKey } from '../../shared/time.js';
 
 const SECTIONS = [
@@ -17,30 +17,23 @@ const SECTIONS = [
 
 export default function Admin() {
   const { me, focus, clearFocus } = useApp();
-  const [section, setSection] = useState(focus && focus.admin ? focus.admin : null);
-  const title = section ? SECTIONS.find((s) => s[0] === section)[1] : 'Admin';
-  const back = () => { setSection(null); clearFocus(); };
+  const [section, setSection] = useState(null);
+  useEffect(() => { if (focus && focus.admin) { setSection(focus.admin); clearFocus(); } }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const title = section && SECTIONS.find((s) => s[0] === section)[1];
   return (
-    <>
-      <div className="topbar">
-        {section && <button className="icon-btn" onClick={back} aria-label="Back"><Icon name="left" /></button>}
-        <h1 style={section ? { fontSize: 22 } : undefined}>{title}</h1>
-        <BellButton />
+    <Screen title="Admin" right={<BellButton />}>
+      <div className="list">
+        {SECTIONS.map(([id, label, icon]) => (
+          <button key={id} className="row" onClick={() => setSection(id)}>
+            <Icon name={icon} className="ico" style={{ color: 'var(--accent)' }} />
+            <div className="grow">{label}</div>
+            {id === 'resets' && me.pendingResets > 0 && <span className="count-pill">{me.pendingResets}</span>}
+            <Icon name="right" className="chev" />
+          </button>
+        ))}
       </div>
-      <div className="scroll page">
-        <div className="page-pad">
-          {!section && (
-            <div className="list" style={{ marginTop: 8 }}>
-              {SECTIONS.map(([id, label, icon]) => (
-                <button key={id} className="row" onClick={() => setSection(id)}>
-                  <Icon name={icon} className="ico" style={{ color: 'var(--accent)' }} />
-                  <div className="grow">{label}</div>
-                  {id === 'resets' && me.pendingResets > 0 && <span className="count-pill">{me.pendingResets}</span>}
-                  <Icon name="right" className="chev" />
-                </button>
-              ))}
-            </div>
-          )}
+      {section && (
+        <Page key={section} title={title} back="Admin" onBack={() => setSection(null)}>
           {section === 'people' && <People />}
           {section === 'roles' && <Roles />}
           {section === 'resets' && <Resets />}
@@ -49,9 +42,9 @@ export default function Admin() {
           {section === 'groups' && <Groups />}
           {section === 'history' && <History />}
           {section === 'school' && <School />}
-        </div>
-      </div>
-    </>
+        </Page>
+      )}
+    </Screen>
   );
 }
 
@@ -151,7 +144,7 @@ function UserSheet({ user: u, roles, onClose, onChanged }) {
   const setRole = (role_id, on) => run(toast, () => api(`/api/admin/users/${u.id}/roles`, { method: 'POST', body: { role_id, on } })).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
   const setStatus = (status) => run(toast, () => api(`/api/admin/users/${u.id}/status`, { method: 'POST', body: { status } }), status === 'active' ? 'Reactivated' : 'Deactivated and signed out everywhere').then(onChanged);
   return (
-    <Sheet title={u.name || u.email} onClose={onClose} left="Done">
+    <Page title={u.name || u.email} back="People" onBack={onClose}>
       <div className="profile-head">
         <Avatar user={u} size={72} />
         <h2 style={{ fontSize: 20 }}>{u.name || '(no profile yet)'}</h2>
@@ -182,7 +175,7 @@ function UserSheet({ user: u, roles, onClose, onChanged }) {
       )}
       {ask && <ActionSheet title="He'll be signed out everywhere and can't log in. His history stays." onClose={() => setAsk(false)}
         options={[{ label: 'Deactivate', destructive: true, onClick: () => setStatus('deactivated') }]} />}
-    </Sheet>
+    </Page>
   );
 }
 
@@ -432,7 +425,7 @@ function GroupSheet({ group: g, users, onClose, onChanged }) {
     .sort((a, b) => (g.members.includes(b.id) - g.members.includes(a.id)));
   const toggle = (u, on) => run(toast, () => api(`/api/admin/groups/${g.id}/members`, { method: 'POST', body: { user_id: u.id, on } })).then(onChanged);
   return (
-    <Sheet title={g.name} onClose={onClose} left="Done">
+    <Page title={g.name} back="Groups" onBack={onClose}>
       <div className="list">
         <div className="row"><input value={name} onChange={(e) => setName(e.target.value)} style={{ textAlign: 'left' }} maxLength={60} />
           {name.trim() && name !== g.name && <button className="link-btn" onClick={() => run(toast, () => api(`/api/admin/groups/${g.id}`, { method: 'PUT', body: { name } }), 'Renamed').then(onChanged)}>Rename</button>}
@@ -453,7 +446,7 @@ function GroupSheet({ group: g, users, onClose, onChanged }) {
         label: 'Delete Group', destructive: true,
         onClick: () => run(toast, () => api(`/api/admin/groups/${g.id}`, { method: 'DELETE' }), 'Group deleted').then(() => { onChanged(); onClose(); }),
       }]} />}
-    </Sheet>
+    </Page>
   );
 }
 

@@ -1,6 +1,18 @@
 import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName, getSetting } from './lib.js';
 import { canStartAvailability } from './auth.js';
-import { localToIso, parseLocal, daysBetween, addDays, fmtDate } from '../shared/time.js';
+import { localToIso, parseLocal, daysBetween, fmtDate, fmtTime, todayKey } from '../shared/time.js';
+
+// Active polls and availability requests this brother hasn't answered yet (drives the Polls tab badge).
+export async function openPollCount(db, userId) {
+  const r = await db.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM polls p WHERE p.deleted_at IS NULL AND p.closed_at IS NULL AND (p.deadline IS NULL OR p.deadline > ?1)
+          AND NOT EXISTS (SELECT 1 FROM poll_votes v WHERE v.poll_id = p.id AND v.user_id = ?2))
+     + (SELECT COUNT(*) FROM availability_requests a WHERE a.closed_at IS NULL AND a.end_date >= ?3
+          AND NOT EXISTS (SELECT 1 FROM availability_responses x WHERE x.request_id = a.id AND x.user_id = ?2)) AS n`
+  ).bind(now(), userId, todayKey()).first();
+  return r.n;
+}
 
 // ---------- polls ----------
 
@@ -16,7 +28,7 @@ async function listPolls(ctx) {
   return polls.results.map((p) => {
     const pv = votes.results.filter((v) => v.poll_id === p.id);
     return {
-      id: p.id, question: p.question, multi_select: !!p.multi_select, anonymous: !!p.anonymous, deadline: p.deadline,
+      id: p.id, kind: p.kind, question: p.question, multi_select: !!p.multi_select, anonymous: !!p.anonymous, deadline: p.deadline,
       created_by: p.created_by, created_by_name: p.created_by_name, created_at: p.created_at, closed_at: p.closed_at,
       open: !p.closed_at && !(p.deadline && p.deadline < t),
       can_manage: ctx.perms.admin || p.created_by === ctx.user.id,
@@ -25,7 +37,10 @@ async function listPolls(ctx) {
       options: options.results.filter((o) => o.poll_id === p.id).map((o) => {
         const ov = pv.filter((v) => v.option_id === o.id);
         // Anonymous polls never reveal who voted for what.
-        return { id: o.id, label: o.label, count: ov.length, voters: p.anonymous ? undefined : ov.map((v) => v.user_id) };
+        return {
+          id: o.id, label: o.label, starts_at: o.starts_at, ends_at: o.ends_at, count: ov.length,
+          voters: p.anonymous ? undefined : ov.map((v) => v.user_id),
+        };
       }),
     };
   });
@@ -35,20 +50,36 @@ async function createPoll(ctx) {
   if (!ctx.perms.canPoll) throw new HttpError(403, 'Only exec editors can create polls');
   const b = ctx.body;
   const question = str(b.question, 'Question', { min: 2, max: 200 });
-  const opts = (Array.isArray(b.options) ? b.options : []).map((o) => String(o || '').trim()).filter(Boolean);
-  if (opts.length < 2) throw new HttpError(400, 'Add at least two options');
+  const kind = b.kind === 'time' ? 'time' : 'question';
+  const raw = Array.isArray(b.options) ? b.options : [];
+  let opts;
+  if (kind === 'time') {
+    // Each option is a proposed time slot in NY wall time; the label is built here so it's consistent.
+    opts = raw.map((o) => {
+      const s = o && o.start, e = o && o.end;
+      if (!parseLocal(s) || s.length !== 16) throw new HttpError(400, 'Each time option needs a date and start time');
+      if (e && (!parseLocal(e) || e <= s)) throw new HttpError(400, 'An end time is before its start time');
+      const startIso = localToIso(s), endIso = e ? localToIso(e) : null;
+      const label = `${fmtDate(s.slice(0, 10))} · ${fmtTime(startIso)}${endIso ? `–${fmtTime(endIso)}` : ''}`;
+      return { label, starts_at: startIso, ends_at: endIso };
+    }).sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+    if (opts.length < 1) throw new HttpError(400, 'Add at least one time');
+  } else {
+    opts = raw.map((o) => String(o || '').trim()).filter(Boolean).map((label) => ({ label: str(label, 'Option', { max: 100 }) }));
+    if (opts.length < 2) throw new HttpError(400, 'Add at least two options');
+  }
   if (opts.length > 20) throw new HttpError(400, 'At most 20 options');
-  opts.forEach((o) => str(o, 'Option', { max: 100 }));
   let deadline = null;
   if (b.deadline) {
     if (!parseLocal(b.deadline)) throw new HttpError(400, 'Deadline is invalid');
     deadline = localToIso(b.deadline);
   }
   const db = ctx.env.DB;
-  const p = await db.prepare('INSERT INTO polls (question, multi_select, anonymous, deadline, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(question, bool(b.multi_select), bool(b.anonymous), deadline, ctx.user.id, now()).first();
+  const p = await db.prepare('INSERT INTO polls (question, kind, multi_select, anonymous, deadline, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(question, kind, bool(b.multi_select), bool(b.anonymous), deadline, ctx.user.id, now()).first();
   await db.batch([
-    ...opts.map((label, i) => db.prepare('INSERT INTO poll_options (poll_id, label, sort) VALUES (?, ?, ?)').bind(p.id, label, i)),
+    ...opts.map((o, i) => db.prepare('INSERT INTO poll_options (poll_id, label, starts_at, ends_at, sort) VALUES (?, ?, ?, ?, ?)')
+      .bind(p.id, o.label, o.starts_at || null, o.ends_at || null, i)),
     auditStmt(ctx, { action: 'poll.create', entity_type: 'poll', entity_id: p.id, summary: `${firstName(ctx.user.name)} created the poll "${question}"` }),
   ]);
   return { id: p.id };

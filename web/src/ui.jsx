@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { cls } from './lib.js';
+import { cls, haptic } from './lib.js';
 import { fmtMinutes } from '../../shared/time.js';
 
 const P = {
@@ -43,18 +43,38 @@ export function Icon({ name, className, size }) {
   );
 }
 
+// Animate out, then unmount. Returns [closing, close].
+function useExit(onDone, ms) {
+  const [closing, setClosing] = useState(false);
+  const close = useCallback(() => {
+    setClosing(true);
+    setTimeout(onDone, ms);
+  }, [onDone, ms]);
+  return [closing, close];
+}
+
+// Modal sheet from the bottom (create/edit tasks). Drag the header down to dismiss.
 export function Sheet({ title, onClose, children, full, left = 'Cancel', right, onRight, rightDisabled }) {
+  const [closing, close] = useExit(onClose, 220);
+  const [drag, setDrag] = useState(0);
+  const startY = useRef(null);
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [close]);
+  const touch = {
+    onTouchStart: (e) => { startY.current = e.touches[0].clientY; },
+    onTouchMove: (e) => { if (startY.current !== null) setDrag(Math.max(0, e.touches[0].clientY - startY.current)); },
+    onTouchEnd: () => { startY.current = null; if (drag > 100) close(); else setDrag(0); },
+  };
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={cls('sheet', full && 'full')} role="dialog" aria-label={title}>
-        <div className="sheet-head">
+    <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className={cls('sheet', full && 'full', closing && 'closing')} role="dialog" aria-label={title}
+        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+        <div className="sheet-head" {...touch}>
           <div className="grabber" />
-          <button className="left" onClick={onClose}>{left}</button>
+          <button className="left" onClick={close}>{left}</button>
           <h2>{title}</h2>
           {right && <button className="right" onClick={onRight} disabled={rightDisabled}>{right}</button>}
         </div>
@@ -64,31 +84,82 @@ export function Sheet({ title, onClose, children, full, left = 'Cancel', right, 
   );
 }
 
-export function ActionSheet({ title, options, onClose }) {
+// Pushed page (drill-down). Slides in from the right; swipe from the left edge or tap Back to go back.
+export function Page({ title, back = 'Back', onBack, right, children }) {
+  const [closing, close] = useExit(onBack, 260);
+  const [dx, setDx] = useState(0);
+  const start = useRef(null);
+  const touch = {
+    onTouchStart: (e) => { const t = e.touches[0]; start.current = t.clientX < 30 ? t.clientX : null; },
+    onTouchMove: (e) => { if (start.current !== null) setDx(Math.max(0, e.touches[0].clientX - start.current)); },
+    onTouchEnd: () => {
+      if (start.current === null) return;
+      start.current = null;
+      if (dx > window.innerWidth * 0.3) close(); else setDx(0);
+    },
+  };
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="action-sheet">
+    <div className={cls('push-page', closing && 'closing')} {...touch}
+      style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}>
+      <div className="navbar">
+        <button className="nav-back" onClick={close}><Icon name="left" />{back}</button>
+        <div className="nav-title">{title}</div>
+        <div className="nav-right">{right}</div>
+      </div>
+      <div className="scroll page"><div className="page-pad">{children}</div></div>
+    </div>
+  );
+}
+
+// Top-level tab screen with an iOS large title that shrinks into the bar on scroll.
+export function Screen({ title, right, children }) {
+  const [small, setSmall] = useState(false);
+  return (
+    <>
+      <div className={cls('navbar tabnav', small && 'scrolled')}>
+        <div className="nav-back" />
+        <div className="nav-title">{title}</div>
+        <div className="nav-right">{right}</div>
+      </div>
+      <div className="scroll page" onScroll={(e) => setSmall(e.currentTarget.scrollTop > 30)}>
+        <h1 className="large-title">{title}</h1>
+        <div className="page-pad">{children}</div>
+      </div>
+    </>
+  );
+}
+
+export function ActionSheet({ title, options, onClose }) {
+  const [closing, close] = useExit(onClose, 200);
+  const pick = (o) => { close(); setTimeout(o.onClick, 0); };
+  return (
+    <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className={cls('action-sheet', closing && 'closing')}>
         <div className="action-group">
           {title && <div className="title">{title}</div>}
           {options.map((o) => (
-            <button key={o.label} className={o.destructive ? 'destructive' : ''} onClick={() => { onClose(); o.onClick(); }}>{o.label}</button>
+            <button key={o.label} className={o.destructive ? 'destructive' : ''} onClick={() => pick(o)}>{o.label}</button>
           ))}
         </div>
-        <div className="action-group"><button className="cancel" onClick={onClose}>Cancel</button></div>
+        <div className="action-group"><button className="cancel" onClick={close}>Cancel</button></div>
       </div>
     </div>
   );
 }
 
 export function Toggle({ checked, onChange, disabled, label }) {
-  return <button type="button" role="switch" aria-checked={!!checked} aria-label={label} className={cls('toggle', checked && 'on')} disabled={disabled} onClick={() => onChange(!checked)} />;
+  return <button type="button" role="switch" aria-checked={!!checked} aria-label={label} className={cls('toggle', checked && 'on')} disabled={disabled}
+    onClick={() => { haptic(); onChange(!checked); }} />;
 }
 
 export function Segmented({ options, value, onChange }) {
+  const i = Math.max(0, options.findIndex(([v]) => v === value));
   return (
-    <div className="seg" role="tablist">
+    <div className="seg" role="tablist" style={{ '--n': options.length, '--i': i }}>
+      <span className="seg-thumb" />
       {options.map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{label}</button>
+        <button key={v} role="tab" aria-selected={v === value} className={v === value ? 'on' : ''}
+          onClick={() => { if (v !== value) { haptic(); onChange(v); } }}>{label}</button>
       ))}
     </div>
   );

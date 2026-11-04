@@ -50,7 +50,7 @@ async function deliver(env, n, userIds) {
       const chunk = userIds.slice(i, i + 90);
       const { results } = await db.prepare(
         `SELECT s.* FROM push_subscriptions s JOIN users u ON u.id = s.user_id
-         WHERE u.notify_enabled = 1 AND u.status = 'active' AND s.user_id IN (${chunk.map(() => '?').join(',')})`
+         WHERE u.status = 'active' AND s.user_id IN (${chunk.map(() => '?').join(',')})`
       ).bind(...chunk).all();
       subs.push(...results);
     }

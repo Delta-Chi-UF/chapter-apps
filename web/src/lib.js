@@ -77,18 +77,58 @@ export async function enablePush(vapidKey) {
   if (!vapidKey) throw new Error('Notifications are not configured on the server yet.');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Notifications are blocked. Turn them on in Settings › Notifications › ΔΧ Calendar.');
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await swReady();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) });
   await api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() });
 }
 
-// Re-register this device's subscription with the server (e.g. after switching accounts).
-export async function syncPush() {
-  if (!pushSupported || Notification.permission !== 'granted') return;
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  if (sub) await api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() }).catch(() => {});
+const swReady = () => Promise.race([
+  navigator.serviceWorker.ready,
+  new Promise((_, reject) => setTimeout(() => reject(new Error('sw-timeout')), 6000)),
+]);
+
+// 'on' | 'off' | 'denied' | 'needs-install' | 'unsupported' | 'error'. When 'on', the
+// subscription is re-registered with the server (covers account switches and DB resets).
+export async function pushStatus() {
+  if (!pushSupported) return isIOS && !isStandalone ? 'needs-install' : 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  if (Notification.permission !== 'granted') return 'off';
+  try {
+    const sub = await (await swReady()).pushManager.getSubscription();
+    if (!sub) return 'off';
+    api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() }).catch(() => {});
+    return 'on';
+  } catch {
+    return 'error';
+  }
+}
+
+// Light tap on iOS 18+ (toggling a hidden native switch) and a short vibration elsewhere.
+let hapticLabel;
+export function haptic() {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(8); return; }
+    if (!isIOS) return;
+    if (!hapticLabel) {
+      hapticLabel = document.createElement('label');
+      hapticLabel.setAttribute('aria-hidden', 'true');
+      hapticLabel.style.display = 'none';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      hapticLabel.appendChild(input);
+      document.body.appendChild(hapticLabel);
+    }
+    hapticLabel.click();
+  } catch {}
+}
+
+export function setAppBadge(n) {
+  try {
+    if (!('setAppBadge' in navigator)) return;
+    n ? navigator.setAppBadge(n) : navigator.clearAppBadge();
+  } catch {}
 }
 
 export async function resizeImage(file, size = 320) {
