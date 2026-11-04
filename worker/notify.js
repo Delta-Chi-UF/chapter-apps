@@ -112,13 +112,20 @@ async function log(ctx) {
   return results.map((n) => ({ ...n, audience: JSON.parse(n.audience) }));
 }
 
-async function cancel(ctx) {
+// Removes a notification from the log and from everyone's inbox. A scheduled one is never sent.
+// Pushes that already reached phones can't be pulled back.
+async function remove(ctx) {
+  const db = ctx.env.DB;
   const id = int(ctx.params.id, 'id');
-  const n = await ctx.env.DB.prepare("SELECT * FROM notifications WHERE id = ? AND status = 'scheduled'").bind(id).first();
-  if (!n) throw new HttpError(404, 'Not a scheduled notification');
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare("UPDATE notifications SET status = 'canceled' WHERE id = ?").bind(id),
-    auditStmt(ctx, { action: 'notification.cancel', entity_type: 'notification', entity_id: id, summary: `${firstName(ctx.user.name)} cancelled the scheduled notification "${n.title}"` }),
+  const n = await db.prepare('SELECT * FROM notifications WHERE id = ?').bind(id).first();
+  if (!n) throw new HttpError(404, 'Notification not found');
+  await db.batch([
+    db.prepare('DELETE FROM notification_recipients WHERE notification_id = ?').bind(id),
+    db.prepare('DELETE FROM notifications WHERE id = ?').bind(id),
+    auditStmt(ctx, {
+      action: 'notification.delete', entity_type: 'notification', entity_id: id,
+      summary: `${firstName(ctx.user.name)} deleted ${n.status === 'scheduled' ? 'the scheduled' : 'the'} notification "${n.title}"`,
+    }),
   ]);
   return { ok: true };
 }
@@ -210,7 +217,7 @@ const A = { admin: true };
 export const notifyRoutes = [
   ['POST', '/api/admin/notifications', compose, A],
   ['GET', '/api/admin/notifications', log, A],
-  ['DELETE', '/api/admin/notifications/:id', cancel, A],
+  ['DELETE', '/api/admin/notifications/:id', remove, A],
   ['GET', '/api/inbox', inbox],
   ['POST', '/api/inbox/read', markRead],
   ['POST', '/api/push/subscribe', subscribe],

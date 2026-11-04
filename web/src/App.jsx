@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ago, pushStatus, haptic, setAppBadge } from './lib.js';
-import { Icon, Sheet, Spinner } from './ui.jsx';
+import { Icon, Sheet, Spinner, LayerContext } from './ui.jsx';
 import Auth, { ProfileSetup, NotifyGate } from './Auth.jsx';
 import Calendar from './Calendar.jsx';
 import Polls from './Polls.jsx';
@@ -128,10 +128,10 @@ function Main({ me, refreshMe }) {
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
-        <div className="screen" hidden={tab !== 'calendar'}><Calendar /></div>
-        <div className="screen" hidden={tab !== 'polls'}><Polls active={tab === 'polls'} /></div>
-        <div className="screen" hidden={tab !== 'profile'}><Profile /></div>
-        {me.perms.admin && <div className="screen" hidden={tab !== 'admin'}><Admin /></div>}
+        <TabScreen hidden={tab !== 'calendar'}><Calendar /></TabScreen>
+        <TabScreen hidden={tab !== 'polls'}><Polls active={tab === 'polls'} /></TabScreen>
+        <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
+        {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
         <nav className="tabbar">
           {tabs.map(([id, label, icon]) => (
             <button key={id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => pick(id)} aria-current={tab === id}>
@@ -145,6 +145,16 @@ function Main({ me, refreshMe }) {
       {inboxOpen && <Inbox onClose={() => { setInboxOpen(false); refreshMe(); }} follow={(l) => { setInboxOpen(false); follow(l); }} />}
       <Toast toast={toast} />
     </AppCtx.Provider>
+  );
+}
+
+function TabScreen({ hidden, children }) {
+  const [layer, setLayer] = useState(null);
+  return (
+    <div className="screen" hidden={hidden}>
+      <LayerContext.Provider value={layer}>{children}</LayerContext.Provider>
+      <div className="layer" ref={setLayer} />
+    </div>
   );
 }
 

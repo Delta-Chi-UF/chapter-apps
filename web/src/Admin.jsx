@@ -369,6 +369,7 @@ function Compose({ onSent }) {
 function NotifyLog() {
   const { toast } = useApp();
   const { data, reload } = useLoad(() => api('/api/admin/notifications'), []);
+  const [ask, setAsk] = useState(null);
   if (!data) return <Spinner />;
   return (
     <>
@@ -386,10 +387,16 @@ function NotifyLog() {
                 {n.status === 'canceled' && 'Cancelled'}
               </div>
             </div>
-            {n.status === 'scheduled' && <button className="link-btn danger" onClick={() => run(toast, () => api(`/api/admin/notifications/${n.id}`, { method: 'DELETE' }), 'Cancelled').then(reload)}>Cancel</button>}
+            <button className="icon-btn" style={{ color: '#ff3b30' }} onClick={() => setAsk(n)} aria-label={`Delete ${n.title}`}><Icon name="trash" size={20} /></button>
           </div>
         ))}
       </div>
+      {ask && (
+        <ActionSheet
+          title={ask.status === 'scheduled' ? `Delete "${ask.title}"? It won't be sent.` : `Delete "${ask.title}" from the log and everyone's inbox? Phones that already got the push keep it.`}
+          onClose={() => setAsk(null)}
+          options={[{ label: 'Delete', destructive: true, onClick: () => run(toast, () => api(`/api/admin/notifications/${ask.id}`, { method: 'DELETE' }), 'Deleted').then(reload) }]} />
+      )}
     </>
   );
 }

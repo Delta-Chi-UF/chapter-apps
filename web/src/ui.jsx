@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { cls, haptic } from './lib.js';
 import { fmtMinutes } from '../../shared/time.js';
 
@@ -43,6 +44,14 @@ export function Icon({ name, className, size }) {
   );
 }
 
+// Each tab provides a layer outside its scroll area. Pages and sheets render there: on iPhone, a fixed
+// overlay nested inside a scrolling list moves with that list and can hide its own back button.
+export const LayerContext = createContext(null);
+function useLayer(node) {
+  const layer = useContext(LayerContext);
+  return layer ? createPortal(node, layer) : node;
+}
+
 // Animate out, then unmount. Returns [closing, close].
 function useExit(onDone, ms) {
   const [closing, setClosing] = useState(false);
@@ -68,7 +77,7 @@ export function Sheet({ title, onClose, children, full, left = 'Cancel', right, 
     onTouchMove: (e) => { if (startY.current !== null) setDrag(Math.max(0, e.touches[0].clientY - startY.current)); },
     onTouchEnd: () => { startY.current = null; if (drag > 100) close(); else setDrag(0); },
   };
-  return (
+  return useLayer(
     <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
       <div className={cls('sheet', full && 'full', closing && 'closing')} role="dialog" aria-label={title}
         style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
@@ -98,7 +107,7 @@ export function Page({ title, back = 'Back', onBack, right, children }) {
       if (dx > window.innerWidth * 0.3) close(); else setDx(0);
     },
   };
-  return (
+  return useLayer(
     <div className={cls('push-page', closing && 'closing')} {...touch}
       style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}>
       <div className="navbar">
@@ -134,7 +143,7 @@ export function Screen({ title, right, children }) {
 export function ActionSheet({ title, options, onClose }) {
   const [closing, close] = useExit(onClose, 200);
   const pick = (o) => { close(); setTimeout(o.onClick, 0); };
-  return (
+  return useLayer(
     <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
       <div className={cls('action-sheet', closing && 'closing')}>
         <div className="action-group">
