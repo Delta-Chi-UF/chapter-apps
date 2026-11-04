@@ -1,5 +1,5 @@
-import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName } from './lib.js';
-import { localToIso, isoToLocal, dateKey, addDays, daysBetween, expandSeries, parseLocal, fmtTime, fmtDate } from '../shared/time.js';
+import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName } from '../../lib.js';
+import { localToIso, isoToLocal, dateKey, addDays, daysBetween, expandSeries, parseLocal, fmtTime, fmtDate } from '../../../shared/time.js';
 
 const SELECT = `SELECT e.*, s.rule AS series_rule, s.until AS series_until,
   cu.name AS created_by_name, uu.name AS updated_by_name

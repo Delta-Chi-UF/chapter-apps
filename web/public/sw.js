@@ -1,5 +1,5 @@
 // Service worker: offline app shell + Web Push. API responses are never cached.
-const CACHE = 'dc-shell-v1';
+const CACHE = 'dc-shell-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])).then(() => self.skipWaiting()));

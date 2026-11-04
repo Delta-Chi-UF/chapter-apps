@@ -13,10 +13,15 @@ const art = `
   <path fill-rule="evenodd" fill="#C8102E" d="M128 378L186 236L244 378Z M156 354L186 282L216 354Z"/>
   <path stroke="#C8102E" stroke-width="28" d="M276 238L382 378M382 238L276 378"/>`;
 
-const icon = (scale = 1) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+// Hub icon: just the letters. The calendar art lives on as the Calendar app's tile.
+const hubArt = `
+  <path fill="none" stroke="#fff" stroke-width="44" stroke-linejoin="miter" d="M80 370L162 170L244 370Z"/>
+  <path stroke="#fff" stroke-width="46" stroke-linecap="square" d="M306 160L432 356M432 160L306 356"/>`;
+
+const icon = (scale = 1, inner = hubArt) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9213F"/><stop offset="1" stop-color="#A50C25"/></linearGradient></defs>
   <rect width="512" height="512" fill="url(#g)"/>
-  <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">${art}</g></svg>`);
+  <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">${inner}</g></svg>`);
 
 const badge = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <path fill-rule="evenodd" fill="#fff" d="M10 84L30 20L50 84Z M22 74L30 46L38 74Z"/>
@@ -28,5 +33,6 @@ await Promise.all([
   sharp(icon()).resize(180).png().toFile(`${out}/apple-touch-icon.png`),
   sharp(icon(0.78)).resize(512).png().toFile(`${out}/icon-maskable-512.png`),
   sharp(badge).resize(96).png().toFile(`${out}/badge-96.png`),
+  sharp(icon(1, art)).resize(180).png().toFile(`${out}/app-calendar.png`),
 ]);
 console.log('Icons written to', out);

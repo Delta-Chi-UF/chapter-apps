@@ -79,8 +79,9 @@ export function daysInMonth(y, m) {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+// Weeks start on Monday.
 export function startOfWeek(key) {
-  return addDays(key, -dayOfWeek(key));
+  return addDays(key, -((dayOfWeek(key) + 6) % 7));
 }
 
 export function minutesToHHMM(min) {

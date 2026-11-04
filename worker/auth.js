@@ -3,7 +3,7 @@ import {
   randomToken, sha256Hex, isLimited, bump, clearLimit, auditStmt, getSetting,
 } from './lib.js';
 import { sendSystemNotification, adminUserIds } from './notify.js';
-import { openPollCount } from './polls.js';
+import { openPollCount } from './apps/calendar/polls.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;

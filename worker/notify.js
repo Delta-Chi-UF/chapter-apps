@@ -201,6 +201,9 @@ export async function scheduled(event, env) {
   const { results } = await db.prepare("SELECT * FROM notifications WHERE status = 'scheduled' AND kind = 'manual' AND scheduled_for <= ? LIMIT 20")
     .bind(now()).all();
   for (const n of results) {
+    // Claim it first so two Workers sharing this database (hub + legacy calendar) never send it twice.
+    const claim = await db.prepare("UPDATE notifications SET status = 'sent', sent_at = ? WHERE id = ? AND status = 'scheduled'").bind(now(), n.id).run();
+    if (!claim.meta.changes) continue;
     const audience = JSON.parse(n.audience);
     await deliver(env, n, await resolveAudience(db, audience));
   }

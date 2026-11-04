@@ -1,7 +1,8 @@
 {
-  "name": "Delta Chi Calendar",
-  "short_name": "ΔΧ Calendar",
-  "description": "Official calendar of the Florida Chapter of Delta Chi",
+  "name": "Delta Chi",
+  "short_name": "Delta Chi",
+  "description": "Every Florida Chapter of Delta Chi app in one place",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,9 +1,9 @@
 import { HttpError, json, readJson, SECURITY_HEADERS } from './lib.js';
 import { authRoutes, loadSession } from './auth.js';
-import { eventRoutes } from './events.js';
+import { eventRoutes } from './apps/calendar/events.js';
 import { auditRoutes } from './audit.js';
 import { adminRoutes } from './admin.js';
-import { pollRoutes } from './polls.js';
+import { pollRoutes } from './apps/calendar/polls.js';
 import { notifyRoutes, scheduled } from './notify.js';
 
 const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {

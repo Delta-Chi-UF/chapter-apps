@@ -1,6 +1,6 @@
-import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName, getSetting } from './lib.js';
-import { canStartAvailability } from './auth.js';
-import { localToIso, parseLocal, daysBetween, fmtDate, fmtTime, todayKey } from '../shared/time.js';
+import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName, getSetting } from '../../lib.js';
+import { canStartAvailability } from '../../auth.js';
+import { localToIso, parseLocal, daysBetween, fmtDate, fmtTime, todayKey } from '../../../shared/time.js';
 
 // Active polls and availability requests this brother hasn't answered yet (drives the Polls tab badge).
 export async function openPollCount(db, userId) {

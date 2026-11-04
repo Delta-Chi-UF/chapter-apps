@@ -1,5 +1,5 @@
 import { HttpError, now, int, auditStmt, firstName, dateStr } from './lib.js';
-import { snapshot as eventSnapshot } from './events.js';
+import { snapshot as eventSnapshot } from './apps/calendar/events.js';
 import { localToIso, addDays, fmtDate, fmtTime, dateKey } from '../shared/time.js';
 
 // Tables that undo/redo may write, with their keys. `cols` limits a table to those columns

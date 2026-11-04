@@ -2,8 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { api, ago, pushStatus, haptic, setAppBadge } from './lib.js';
 import { Icon, Sheet, Spinner, LayerContext } from './ui.jsx';
 import Auth, { ProfileSetup, NotifyGate } from './Auth.jsx';
-import Calendar from './Calendar.jsx';
-import Polls from './Polls.jsx';
+import Home from './Home.jsx';
+import { APPS, appById, appByPath, appForTab } from './apps.jsx';
 import Profile from './Profile.jsx';
 import Admin from './Admin.jsx';
 
@@ -11,7 +11,7 @@ const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
 // Local development has no push service in the preview browser.
-const SKIP_PUSH_GATE = location.hostname === 'localhost';
+const SKIP_PUSH_GATE = ['localhost', '127.0.0.1'].includes(location.hostname);
 
 export default function App() {
   const [me, setMe] = useState(undefined);
@@ -64,10 +64,14 @@ function readLink(href) {
   };
 }
 
-const TABS = [['calendar', 'Calendar', 'cal'], ['polls', 'Polls', 'poll'], ['profile', 'Profile', 'person'], ['admin', 'Admin', 'shield']];
+// Hub-wide tabs that sit next to whichever app is open.
+const SHARED_TABS = [{ id: 'profile', label: 'Profile', icon: 'person' }, { id: 'admin', label: 'Admin', icon: 'shield' }];
 
 function Main({ me, refreshMe }) {
-  const [tab, setTab] = useState('calendar');
+  // appId = the app that is open (null = hub Home). Opening /calendar directly works like the old calendar link.
+  const [appId, setAppId] = useState(() => (appByPath(location.pathname) || {}).id || null);
+  const [tab, setTab] = useState(() => { const a = appById(appId); return a ? a.tabs[0].id : 'home'; });
+  const [opened, setOpened] = useState(() => new Set(appId ? [appId] : []));
   const [toast, setToast] = useState(null);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [openEventId, setOpenEventId] = useState(null);
@@ -81,20 +85,44 @@ function Main({ me, refreshMe }) {
     timer.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
+  const openApp = useCallback((id, t) => {
+    const a = appById(id);
+    if (!a) return;
+    setOpened((s) => (s.has(id) ? s : new Set([...s, id])));
+    setAppId(id);
+    setTab(t || a.tabs[0].id);
+  }, []);
+  const goHome = useCallback(() => { setAppId(null); setTab('home'); }, []);
+  // Switch to any tab: an app's tab opens that app; Profile/Admin keep the current app.
+  const go = useCallback((t, f) => {
+    const a = appForTab(t);
+    if (a) openApp(a.id, t); else if (t === 'home') goHome(); else setTab(t);
+    if (f) setFocus(f);
+  }, [openApp, goHome]);
+
+  // Keep the address bar on the open app, so a copied link or a Home Screen install lands in the same place.
+  useEffect(() => {
+    const path = (appById(appId) || { path: '/' }).path;
+    if (location.pathname !== path) history.replaceState(null, '', path + location.search);
+  }, [appId]);
+
   const follow = useCallback((href) => {
+    const u = new URL(href, location.origin);
     const l = readLink(href);
-    if (l.event) { setTab('calendar'); setOpenEventId(Number(l.event)); }
-    else if (l.poll) { setTab('polls'); setFocus({ poll: Number(l.poll) }); }
-    else if (l.availability) { setTab('polls'); setFocus({ availability: Number(l.availability) }); }
-    else if (l.admin && me.perms.admin) { setTab('admin'); setFocus({ admin: l.admin }); }
+    const a = appByPath(u.pathname);
+    if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
+    else if (l.poll) go('polls', { poll: Number(l.poll) });
+    else if (l.availability) go('polls', { availability: Number(l.availability) });
+    else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
     else if (l.inbox) setInboxOpen(true);
-    else if (l.tab) setTab(l.tab);
-  }, [me.perms.admin]);
+    else if (l.tab) go(l.tab);
+    else if (a) openApp(a.id);
+  }, [me.perms.admin, go, openApp]);
 
   useEffect(() => {
     if (location.search) {
       follow(location.href);
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', location.pathname);
     }
     const onMsg = (e) => e.data && e.data.type === 'navigate' && follow(e.data.url);
     navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', onMsg);
@@ -117,29 +145,42 @@ function Main({ me, refreshMe }) {
     openEvent: setOpenEventId, openEventId,
     focus, clearFocus: () => setFocus(null),
     dataVersion, bump: () => setDataVersion((v) => v + 1),
-    go: (t, f) => { setTab(t); if (f) setFocus(f); },
-  }), [me, refreshMe, showToast, openEventId, focus, dataVersion]);
+    go, openApp, goHome, appId,
+  }), [me, refreshMe, showToast, openEventId, focus, dataVersion, go, openApp, goHome, appId]);
 
-  const tabs = TABS.filter(([id]) => id !== 'admin' || me.perms.admin);
-  const badge = { polls: me.badges.polls, admin: me.pendingResets + me.pendingRoles };
-  const pick = (id) => { if (id !== tab) haptic(); setTab(id); };
+  const app = appById(appId);
+  const tabs = [
+    { id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' },
+    ...(app ? app.tabs : []),
+    ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin),
+  ];
+  const badge = (t) => (t.badge ? t.badge(me) : t.id === 'admin' ? me.pendingResets + me.pendingRoles : 0);
+  const pick = (id) => {
+    if (id !== tab) haptic();
+    if (id === 'home') goHome(); else setTab(id);
+  };
 
   // Every tab stays mounted so switching back keeps your place, like a native tab bar.
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
-        <TabScreen hidden={tab !== 'calendar'}><Calendar /></TabScreen>
-        <TabScreen hidden={tab !== 'polls'}><Polls active={tab === 'polls'} /></TabScreen>
+        <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
+        {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
+          <TabScreen key={`${a.id}:${t.id}`} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
+        )))}
         <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
         {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
         <nav className="tabbar">
-          {tabs.map(([id, label, icon]) => (
-            <button key={id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => pick(id)} aria-current={tab === id}>
-              <Icon name={icon} />
-              {label}
-              {badge[id] > 0 && <span className="badge-dot">{badge[id] > 9 ? '9+' : badge[id]}</span>}
-            </button>
-          ))}
+          {tabs.map((t) => {
+            const n = badge(t);
+            return (
+              <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} aria-current={tab === t.id}>
+                <Icon name={t.icon} />
+                {t.label}
+                {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+              </button>
+            );
+          })}
         </nav>
       </div>
       {inboxOpen && <Inbox onClose={() => { setInboxOpen(false); refreshMe(); }} follow={(l) => { setInboxOpen(false); follow(l); }} />}

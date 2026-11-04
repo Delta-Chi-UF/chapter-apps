@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useApp, BellButton } from './App.jsx';
-import { api, cls, fmtStamp, haptic } from './lib.js';
-import { Icon, Sheet, Page, Screen, Toggle, Spinner, useLoad, timeOptions, ActionSheet } from './ui.jsx';
+import { useApp, BellButton } from '../../App.jsx';
+import { api, cls, fmtStamp, haptic } from '../../lib.js';
+import { Icon, Sheet, Page, Screen, Toggle, Spinner, useLoad, timeOptions, ActionSheet } from '../../ui.jsx';
 import { EventForm } from './Events.jsx';
-import { addDays, daysBetween, dayOfWeek, dowName, fmtDate, fmtMinutes, todayKey, dateKey, timeOf } from '../../shared/time.js';
+import { addDays, daysBetween, dayOfWeek, dowName, fmtDate, fmtMinutes, todayKey, dateKey, timeOf } from '../../../../shared/time.js';
 
 export default function Polls({ active }) {
   const { me, focus, clearFocus, refreshMe, cats, canEdit, bump } = useApp();

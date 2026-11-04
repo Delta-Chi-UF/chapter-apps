@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useApp, BellButton } from './App.jsx';
-import { api, catStyle, cls, store } from './lib.js';
-import { Icon, Segmented, useLoad } from './ui.jsx';
+import { useApp, BellButton } from '../../App.jsx';
+import { api, catStyle, cls, store } from '../../lib.js';
+import { Icon, Segmented, useLoad } from '../../ui.jsx';
 import { EventDetail, EventForm } from './Events.jsx';
 import {
   todayKey, dateKey, addDays, addMonths, startOfWeek, dayOfWeek, monthName, dowName, fmtDate, fmtTime, isoToLocal, timeOf,
-} from '../../shared/time.js';
+} from '../../../../shared/time.js';
 
 const HOUR = 52;
 const SCHOOL_LABEL = { no_class: 'No class', reading: 'Reading day', finals: 'Finals' };
@@ -157,7 +157,7 @@ function MonthGrid({ sel, today, byDay, schoolMap, onPick }) {
   const rows = cells[35].slice(0, 7) === month ? 6 : 5;
   return (
     <>
-      <div className="dow-row">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
+      <div className="dow-row">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
       <div className="month-grid">
         {cells.slice(0, rows * 7).map((d) => {
           const evs = byDay.get(d) || [];

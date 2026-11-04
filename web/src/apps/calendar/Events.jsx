@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { useApp } from './App.jsx';
-import { api, catStyle, cls, fmtStamp, ago } from './lib.js';
-import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, useLoad } from './ui.jsx';
-import { UndoSheet } from './Admin.jsx';
-import { dateKey, timeOf, addDays, fmtDate, fmtTime } from '../../shared/time.js';
+import { useApp } from '../../App.jsx';
+import { api, catStyle, cls, fmtStamp, ago } from '../../lib.js';
+import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, useLoad } from '../../ui.jsx';
+import { UndoSheet } from '../../Admin.jsx';
+import { dateKey, timeOf, addDays, fmtDate, fmtTime } from '../../../../shared/time.js';
 
 const lastDay = (ev) => {
   const s = dateKey(ev.start_at);
