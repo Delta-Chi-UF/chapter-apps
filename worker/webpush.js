@@ -18,7 +18,9 @@ async function hkdf(salt, ikm, info, length) {
 let vapidKeyCache = null;
 async function vapidKey(env) {
   if (!vapidKeyCache) {
-    vapidKeyCache = await crypto.subtle.importKey('jwk', JSON.parse(env.VAPID_PRIVATE_JWK), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    // Tolerate a byte-order mark or stray whitespace that some shells add when the secret is piped in.
+    const jwk = JSON.parse(env.VAPID_PRIVATE_JWK.replace(/^﻿/, '').trim());
+    vapidKeyCache = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   }
   return vapidKeyCache;
 }
@@ -70,8 +72,13 @@ export async function sendPush(env, sub, data) {
       body,
     });
     if (res.status === 404 || res.status === 410) return 'gone';
-    return res.ok ? 'ok' : 'error';
-  } catch {
-    return 'error';
+    if (res.ok) return 'ok';
+    lastPushError = `${new URL(sub.endpoint).host} ${res.status} ${(await res.text()).slice(0, 200)}`;
+  } catch (err) {
+    lastPushError = `exception: ${err && err.stack ? err.stack : err}`;
   }
+  console.error('push failed:', lastPushError);
+  return 'error';
 }
+
+export let lastPushError = null;

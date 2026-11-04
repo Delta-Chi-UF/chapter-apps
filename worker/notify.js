@@ -1,5 +1,5 @@
 import { HttpError, now, str, int, auditStmt, firstName } from './lib.js';
-import { sendPush } from './webpush.js';
+import { sendPush, lastPushError } from './webpush.js';
 import { localToIso, parseLocal } from '../shared/time.js';
 
 export async function adminUserIds(db) {
@@ -170,7 +170,7 @@ async function testPush(ctx) {
   }).then((r) => [s, r])));
   const gone = outcomes.filter(([, r]) => r === 'gone').map(([s]) => s.id);
   if (gone.length) await ctx.env.DB.prepare(`DELETE FROM push_subscriptions WHERE id IN (${gone.map(() => '?').join(',')})`).bind(...gone).run();
-  return { devices: results.length, sent: outcomes.filter(([, r]) => r === 'ok').length };
+  return { devices: results.length, sent: outcomes.filter(([, r]) => r === 'ok').length, error: lastPushError };
 }
 
 // ---------- cron ----------
