@@ -106,7 +106,7 @@ export function Page({ title, back = 'Back', onBack, right, children }) {
         <div className="nav-title">{title}</div>
         <div className="nav-right">{right}</div>
       </div>
-      <div className="scroll page"><div className="page-pad">{children}</div></div>
+      <div className="scroll page"><div className="page-pad scroll-inner">{children}</div></div>
     </div>
   );
 }
@@ -122,8 +122,10 @@ export function Screen({ title, right, children }) {
         <div className="nav-right">{right}</div>
       </div>
       <div className="scroll page" onScroll={(e) => setSmall(e.currentTarget.scrollTop > 30)}>
-        <h1 className="large-title">{title}</h1>
-        <div className="page-pad">{children}</div>
+        <div className="scroll-inner">
+          <h1 className="large-title">{title}</h1>
+          <div className="page-pad">{children}</div>
+        </div>
       </div>
     </>
   );

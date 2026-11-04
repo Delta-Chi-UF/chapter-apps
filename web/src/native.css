@@ -87,7 +87,12 @@ button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .f
 .row.title-input input { text-align: left !important; }
 .opt.best .fillbar { background: color-mix(in srgb, var(--good) 20%, transparent); }
 
-/* No rubber-band overscroll: the page itself never moves, and scroll areas stop hard at their edges. */
+/* Scrolling like a native app: the app frame (bars, tab bar) never moves. Each scroll area gets
+   iOS's own short rubber-band at its edges and never hands the drag on to the page behind it. */
 html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
-#root { position: fixed; inset: 0; overflow: hidden; }
-.scroll, .sheet-body, .filter-row, .agrid-wrap { overscroll-behavior: none; }
+#root { position: fixed; inset: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+.scroll, .sheet-body { overscroll-behavior-y: contain; }
+.filter-row, .agrid-wrap { overscroll-behavior-x: contain; }
+/* One pixel taller than the screen so short pages still give the small tug, like UIScrollView. */
+.auth { min-height: calc(100% + 1px); }
+.scroll-inner { min-height: calc(100% + 1px); }

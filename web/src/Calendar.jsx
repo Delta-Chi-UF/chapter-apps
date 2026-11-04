@@ -123,6 +123,7 @@ export default function Calendar() {
         )}
       </div>
       <div className="scroll" ref={scrollRef} {...(view === 'list' ? {} : swipe)}>
+        <div className="scroll-inner">
         {view === 'month' && (
           <>
             <div key={sel.slice(0, 7)} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} /></div>
@@ -137,6 +138,7 @@ export default function Calendar() {
           </>
         )}
         {view === 'list' && <ListView events={events.filter((e) => !hidden.has(e.category_id))} today={today} onOpen={openEvent} onMore={() => setListDays(listDays + 120)} />}
+        </div>
       </div>
       {openEventId && (
         <EventDetail id={openEventId} onClose={() => openEvent(null)}
