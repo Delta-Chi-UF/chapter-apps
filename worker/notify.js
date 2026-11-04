@@ -184,7 +184,7 @@ async function testPush(ctx) {
 
 const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 'role_categories', 'reset_requests', 'event_series', 'events',
   'school_days', 'groups', 'group_members', 'polls', 'poll_options', 'poll_votes', 'availability_requests', 'availability_slots',
-  'availability_responses', 'notifications', 'notification_recipients', 'push_subscriptions', 'audit_log', 'settings'];
+  'availability_responses', 'notifications', 'notification_recipients', 'push_subscriptions', 'audit_log', 'settings', 'calendar_feeds'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

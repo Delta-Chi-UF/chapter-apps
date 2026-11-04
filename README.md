@@ -1,17 +1,20 @@
 # chapter-apps
 
-Apps for the Florida Chapter of Delta Chi. The first one is the **Delta Chi Calendar**: a phone-first, installable web app (PWA) on Cloudflare.
+The **Delta Chi main app** for the Florida Chapter of Delta Chi: one phone-first, installable web app (PWA) on Cloudflare that holds every chapter app. Calendar is the first app inside it.
+
+**Working on this repo (people or Claude Code): start with [CLAUDE.md](CLAUDE.md). To add an app, follow [docs/adding-an-app.md](docs/adding-an-app.md).**
 
 | Environment | URL |
 | --- | --- |
-| Staging (test here first) | https://dc-calendar-staging.delta-chi-calendar.workers.dev |
-| Production | https://dc-calendar.delta-chi-calendar.workers.dev |
+| Staging (test here first) | https://deltachi-staging.delta-chi-calendar.workers.dev |
+| Production | https://deltachi.delta-chi-calendar.workers.dev |
+| Old calendar address (same app, kept for early installs) | https://dc-calendar.delta-chi-calendar.workers.dev |
 
 ## How it's built
 
 - **Frontend:** React + Vite (`web/`), installable PWA with manifest, icons and a service worker (`web/public/sw.js`) for offline shell and Web Push.
 - **Backend:** one Cloudflare Worker (`worker/`) that serves the API under `/api/*` and the static app for everything else. Every permission check happens here.
-- **Database:** Cloudflare D1 with migrations in `migrations/`. `users`, `roles`, `user_roles` and `sessions` are app-neutral so the future hub and other apps can share them.
+- **Database:** Cloudflare D1 with migrations in `migrations/`. Accounts, roles, sessions and notifications are shared by every app; each app adds its own tables.
 - **Push:** standard Web Push (VAPID + aes128gcm), implemented with WebCrypto in `worker/webpush.js`.
 - **Time:** events are stored in UTC and shown in America/New_York (`shared/time.js`, used by both the Worker and the app).
 - **Cron:** runs every minute to send scheduled notifications; at 07:00 UTC it backs up every table to KV (kept 31 days) and cleans up expired sessions.
@@ -38,7 +41,7 @@ Create `.dev.vars` (gitignored) with `VAPID_PRIVATE_JWK=...`, `VAPID_PUBLIC_KEY=
 ```bash
 npm run migrate:local
 npm run dev                   # builds the app and serves everything on http://localhost:8787
-npm run test:api              # 51 end-to-end API checks against the local server
+npm run test:api              # end-to-end API checks against the local server
 ```
 
 ## Deploying
@@ -78,4 +81,4 @@ npx wrangler d1 time-travel restore DB --env production --timestamp=2026-11-03T1
 
 ## Adding a custom domain later
 
-Add the domain in Cloudflare and attach it to the `dc-calendar` Worker (Settings › Domains & Routes). No code changes are needed. When the hub app exists on sibling subdomains, set a `COOKIE_DOMAIN` var (for example `.deltachiuf.com`) so all apps share one login.
+Add the domain in Cloudflare and attach it to the `deltachi` Worker (Settings › Domains & Routes). No code changes are needed. Moving brothers to a new address means they reinstall, log in again and re-allow notifications, so do it before the whole chapter installs.
