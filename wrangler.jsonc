@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dc-calendar",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "dc-calendar-staging",
+      "vars": {
+        "APP_ENV": "staging",
+        "VAPID_PUBLIC_KEY": "BO1hf6nrBvq4UFp0lJnAHnV4cA7PLlAHFjfs2Kreh38G7zK8TXj1VQEGCYGzPJUsya9Vq6akFaJO1MfEaIBCFD4",
+        "VAPID_SUBJECT": "https://github.com/Delta-Chi-UF/chapter-apps"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "dc-calendar-staging", "database_id": "91adb6e9-225a-461d-afab-2318f4a91711", "migrations_dir": "migrations" }
+      ],
+      "kv_namespaces": [{ "binding": "BACKUPS", "id": "2990163f8ccd4867a4ef0a35e28cf6c5" }]
+    },
+    "production": {
+      "name": "dc-calendar",
+      "vars": {
+        "APP_ENV": "production",
+        "VAPID_PUBLIC_KEY": "BO1hf6nrBvq4UFp0lJnAHnV4cA7PLlAHFjfs2Kreh38G7zK8TXj1VQEGCYGzPJUsya9Vq6akFaJO1MfEaIBCFD4",
+        "VAPID_SUBJECT": "https://github.com/Delta-Chi-UF/chapter-apps"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "dc-calendar", "database_id": "bb172e30-c171-4c85-8b62-b03aee6fb088", "migrations_dir": "migrations" }
+      ],
+      "kv_namespaces": [{ "binding": "BACKUPS", "id": "ffc4b69bcf1d4652951f511374180fdf" }]
+    }
+  }
+}

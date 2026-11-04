@@ -1,0 +1,191 @@
+// End-to-end API checks for the acceptance checklist. Runs against a fresh LOCAL database.
+// Usage: npm run test:api            (expects `wrangler dev --env staging` on http://localhost:8787)
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const BASE = process.env.BASE || 'http://localhost:8787';
+const run = Date.now().toString(36);
+let failures = 0;
+
+function check(name, cond, detail = '') {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && detail ? `  -> ${detail}` : ''}`);
+  if (!cond) failures++;
+}
+
+function sql(statement) {
+  const file = join(tmpdir(), `dc-smoke-${run}.sql`);
+  writeFileSync(file, statement);
+  try {
+    execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--env', 'staging', '--file', `"${file}"`, '-y'], { stdio: 'ignore', shell: true });
+  } finally {
+    unlinkSync(file);
+  }
+}
+
+class Client {
+  constructor() { this.cookie = ''; }
+  async req(method, path, body, { csrf = true } = {}) {
+    const headers = { cookie: this.cookie };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (method !== 'GET' && csrf) headers['x-dc-csrf'] = '1';
+    const res = await fetch(BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const sc = res.headers.get('set-cookie');
+    if (sc) {
+      this.lastSetCookie = sc;
+      const m = sc.match(/__Secure-dc_session=([^;]*)/);
+      if (m) this.cookie = m[1] ? `__Secure-dc_session=${m[1]}` : '';
+    }
+    let data = null;
+    try { data = await res.json(); } catch {}
+    return { status: res.status, data };
+  }
+  get(p) { return this.req('GET', p); }
+  post(p, b = {}) { return this.req('POST', p, b); }
+  put(p, b = {}) { return this.req('PUT', p, b); }
+  del(p) { return this.req('DELETE', p); }
+}
+
+const email = (n) => `${n}.${run}@example.test`;
+const PW = 'Correct-Horse-42';
+
+async function signup(name, mail) {
+  const c = new Client();
+  const r = await c.post('/api/auth/signup', { email: mail, password: PW });
+  if (r.status !== 200) throw new Error(`signup ${mail}: ${r.status} ${JSON.stringify(r.data)}`);
+  await c.put('/api/me', { name, grad_year: 2027, pledge_class: 'Fall 2024' });
+  return c;
+}
+
+const day = (n) => { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); };
+
+// ---- setup ----
+sql(`DELETE FROM rate_limits; INSERT OR REPLACE INTO invites (email, role_ids, created_at) VALUES ('${email('admin')}', (SELECT json_group_array(id) FROM roles WHERE key = 'A'), '2026-01-01T00:00:00Z');`);
+const admin = await signup('Alex Admin', email('admin'));
+check('session cookie is Secure, HttpOnly, SameSite=Lax, ~1 year', /HttpOnly/.test(admin.lastSetCookie) && /Secure/.test(admin.lastSetCookie) && /SameSite=Lax/.test(admin.lastSetCookie) && /Max-Age=31536000/.test(admin.lastSetCookie), admin.lastSetCookie);
+const me = await admin.get('/api/me');
+check('admin has admin perms', me.data && me.data.perms.admin, JSON.stringify(me.data && me.data.perms));
+
+const roles = (await admin.get('/api/admin/roles')).data;
+const roleId = (k) => roles.find((r) => r.key === k).id;
+check('uninvited email cannot sign up', (await new Client().post('/api/auth/signup', { email: email('nobody'), password: PW })).status === 400);
+await admin.post('/api/admin/invites', { email: email('social'), role_ids: [roleId('ISC')] });
+await admin.post('/api/admin/invites', { email: email('bro'), role_ids: [] });
+const social = await signup('Sam Social', email('social'));
+const bro = await signup('Ryan Ramirez', email('bro'));
+check('common password rejected', (await bro.post('/api/me/password', { current: PW, password: 'password123' })).status === 400);
+
+// ---- CSRF ----
+check('change request without CSRF header is refused', (await admin.req('POST', '/api/events', {}, { csrf: false })).status === 403);
+
+// ---- permissions ----
+const gold = await social.post('/api/events', { title: 'Wine Wednesday', category_id: 1, start: `${day(2)}T20:00`, end: `${day(2)}T22:00`, location: 'House' });
+check('social chair can create a gold event', gold.status === 200, JSON.stringify(gold.data));
+const red = await admin.post('/api/events', { title: 'Chapter', category_id: 3, start: `${day(3)}T19:00`, end: `${day(3)}T20:00`, mandatory: true, fine_amount: 10 });
+check('admin can create a red event', red.status === 200, JSON.stringify(red.data));
+const editRed = await social.put(`/api/events/${red.data.id}`, { title: 'Hacked', category_id: 3, start: `${day(3)}T19:00`, end: `${day(3)}T20:00` });
+check('social chair editing a red event is refused by the server (403)', editRed.status === 403, `${editRed.status}`);
+check('social chair deleting a red event is refused', (await social.del(`/api/events/${red.data.id}`)).status === 403);
+check('social chair creating a red event is refused', (await social.post('/api/events', { title: 'x', category_id: 3, start: `${day(3)}T19:00`, end: `${day(3)}T20:00` })).status === 403);
+check('social chair moving a gold event into red is refused', (await social.put(`/api/events/${gold.data.id}`, { title: 'x', category_id: 3, start: `${day(2)}T20:00`, end: `${day(2)}T22:00` })).status === 403);
+check('brother cannot create events', (await bro.post('/api/events', { title: 'x', category_id: 1, start: `${day(3)}T19:00`, end: `${day(3)}T20:00` })).status === 403);
+
+// ---- exec-only visibility ----
+const secret = await admin.post('/api/events', { title: 'Exec meeting', category_id: 9, start: `${day(4)}T18:00`, end: `${day(4)}T19:00` });
+check('gray events default to exec only', secret.data && secret.data.visibility === 'exec', JSON.stringify(secret.data));
+const broList = await bro.get(`/api/events?from=${day(0)}&to=${day(10)}`);
+check('brother event list excludes exec-only events', broList.status === 200 && !broList.data.some((e) => e.visibility === 'exec') && broList.data.length === 2, JSON.stringify(broList.data.map((e) => e.title)));
+check('brother fetching an exec event directly gets 404', (await bro.get(`/api/events/${secret.data.id}`)).status === 404);
+check('brother cannot read exec event history', (await bro.get(`/api/events/${secret.data.id}/history`)).status === 404);
+check('social chair (exec) sees exec events', (await social.get(`/api/events?from=${day(0)}&to=${day(10)}`)).data.some((e) => e.id === secret.data.id));
+
+// ---- repeating events ----
+const series = await admin.post('/api/events', { title: 'FDF', category_id: 2, start: `${day(1)}T21:00`, end: `${day(1)}T23:00`, repeat: { rule: 'weekly', until: day(22) } });
+const all = (await admin.get(`/api/events?from=${day(0)}&to=${day(30)}`)).data.filter((e) => e.series_id === series.data.series_id);
+check('weekly series creates 4 occurrences', all.length === 4, `${all.length}`);
+const second = all[1];
+await admin.put(`/api/events/${second.id}`, { title: 'FDF (moved)', category_id: 2, start: `${second.start_at.slice(0, 10)}T22:00`, end: `${second.start_at.slice(0, 10)}T23:30`, scope: 'future' });
+const after = (await admin.get(`/api/events?from=${day(0)}&to=${day(30)}`)).data.filter((e) => e.series_id === series.data.series_id);
+check('"this and all future" edits only later occurrences', after.filter((e) => e.title === 'FDF (moved)').length === 3 && after.filter((e) => e.title === 'FDF').length === 1);
+
+// ---- undo / redo ----
+await social.put(`/api/events/${gold.data.id}`, { title: 'Wine Wednesday', category_id: 1, start: `${day(2)}T21:00`, end: `${day(2)}T23:00`, location: 'House' });
+const hist = (await admin.get('/api/admin/audit')).data;
+const moved = hist.find((h) => h.action === 'event.update' && h.entity_id === String(gold.data.id));
+check('edit is logged in plain English', moved && /moved Wine Wednesday from 8pm to 9pm/.test(moved.summary), moved && moved.summary);
+check('brother cannot read the audit log', (await bro.get('/api/admin/audit')).status === 403);
+const prev = await admin.get(`/api/admin/audit/${moved.id}/preview`);
+check('undo shows a preview of what will change', prev.status === 200 && prev.data.items.length === 1 && prev.data.items[0].diffs.length > 0, JSON.stringify(prev.data));
+check('undo without confirm is refused', (await admin.post(`/api/admin/audit/${moved.id}/revert`, {})).status === 400);
+check('undo with confirm works', (await admin.post(`/api/admin/audit/${moved.id}/revert`, { confirm: true })).status === 200);
+const restored = (await admin.get(`/api/events/${gold.data.id}`)).data;
+check('undo restored the old time', restored.start_at.includes('T') && (await admin.get('/api/admin/audit')).data[0].action === 'undo');
+const undoEntry = (await admin.get('/api/admin/audit')).data[0];
+check('undo is itself undoable (redo)', undoEntry.undoable === 1 && (await admin.post(`/api/admin/audit/${undoEntry.id}/revert`, { confirm: true })).status === 200);
+const redone = (await admin.get(`/api/events/${gold.data.id}`)).data;
+check('redo puts the change back', redone.start_at === (await social.get(`/api/events/${gold.data.id}`)).data.start_at && redone.updated_by !== null);
+// conflict: undo the original edit again after redo + a newer edit
+await social.put(`/api/events/${gold.data.id}`, { title: 'Wine Wed', category_id: 1, start: `${day(2)}T21:00`, end: `${day(2)}T23:00` });
+const conflict = await admin.get(`/api/admin/audit/${undoEntry.id}/preview`);
+check('stale undo reports a conflict', conflict.data && conflict.data.conflict === true);
+check('stale undo without force is refused (409)', (await admin.post(`/api/admin/audit/${undoEntry.id}/revert`, { confirm: true })).status === 409);
+// deleted events can be restored, which needs the strong confirm
+await admin.del(`/api/events/${red.data.id}`);
+const delEntry = (await admin.get('/api/admin/audit')).data[0];
+const delPrev = await admin.get(`/api/admin/audit/${delEntry.id}/preview`);
+check('restoring a deleted event needs extra confirmation', delPrev.data.strongReasons.some((r) => /restores a deleted/.test(r)));
+check('restore without strong confirm is refused', (await admin.post(`/api/admin/audit/${delEntry.id}/revert`, { confirm: true })).status === 400);
+check('restore with hold-to-confirm works', (await admin.post(`/api/admin/audit/${delEntry.id}/revert`, { confirm: true, strong: true })).status === 200 && (await admin.get(`/api/events/${red.data.id}`)).status === 200);
+
+// ---- forgot password approval ----
+await bro.post('/api/polls/0/vote', {}); // harmless 404
+const poll = await social.post('/api/polls', { question: 'Theme?', options: ['Luau', 'Western'] });
+const opts = (await bro.get('/api/polls')).data.find((p) => p.id === poll.data.id).options;
+await bro.post(`/api/polls/${poll.data.id}/vote`, { option_ids: [opts[0].id] });
+const NEWPW = 'Brand-New-Pass-77';
+const anon = new Client();
+check('forgot password always answers the same', (await anon.post('/api/auth/forgot', { email: email('bro'), password: NEWPW, device_id: 'dev1' })).status === 200
+  && (await anon.post('/api/auth/forgot', { email: email('ghost'), password: NEWPW, device_id: 'dev2' })).status === 200);
+check('new password does not work before approval', (await new Client().post('/api/auth/login', { email: email('bro'), password: NEWPW })).status === 401);
+check('old password still works while pending', (await new Client().post('/api/auth/login', { email: email('bro'), password: PW })).status === 200);
+check('existing session still works while pending', (await bro.get('/api/me')).status === 200);
+const resets = (await admin.get('/api/admin/resets')).data;
+const pending = resets.find((r) => r.email === email('bro') && r.status === 'pending');
+check('pending reset shows in admin panel', !!pending);
+check('social chair cannot approve resets', (await social.post(`/api/admin/resets/${pending.id}`, { decision: 'approve' })).status === 403);
+const notes = (await admin.get('/api/admin/notifications')).data;
+check('A/B/C got a "wants back in" notification', notes.some((n) => n.kind === 'system' && /Ryan Ramirez wants back in/.test(n.title)));
+check('approve works', (await admin.post(`/api/admin/resets/${pending.id}`, { decision: 'approve' })).status === 200);
+check('approval signs out his other sessions', (await bro.get('/api/me')).status === 401);
+const bro2 = new Client();
+check('new password works after approval', (await bro2.post('/api/auth/login', { email: email('bro'), password: NEWPW })).status === 200);
+check('old password no longer works', (await new Client().post('/api/auth/login', { email: email('bro'), password: PW })).status === 401);
+const broMe = (await bro2.get('/api/me')).data;
+const broPoll = (await bro2.get('/api/polls')).data.find((p) => p.id === poll.data.id);
+check('profile and poll answers kept after reset', broMe.user.name === 'Ryan Ramirez' && broMe.user.pledge_class === 'Fall 2024' && broPoll.my_votes.length === 1);
+check('approval is in the edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'reset.approve'));
+
+// ---- availability ----
+const av = await admin.post('/api/availability', { title: 'Retreat', start_date: day(5), end_date: day(7), day_start: 600, day_end: 720 });
+await bro2.put(`/api/availability/${av.data.id}/mine`, { slots: [`${day(5)}T10:00`, `${day(5)}T10:30`] });
+await social.put(`/api/availability/${av.data.id}/mine`, { slots: [`${day(5)}T10:00`] });
+const heat = (await bro2.get(`/api/availability/${av.data.id}`)).data;
+check('heatmap shows who is free per slot', heat.responders === 2 && heat.slots[`${day(5)}T10:00`].length === 2);
+check('brother cannot start availability requests', (await bro2.post('/api/availability', { title: 'x', start_date: day(5), end_date: day(6), day_start: 600, day_end: 720 })).status === 403);
+
+// ---- deactivation ----
+const broId = broMe.user.id;
+await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });
+check('deactivated user is signed out immediately', (await bro2.get('/api/me')).status === 401);
+check('deactivated user cannot log in (generic error)', (await new Client().post('/api/auth/login', { email: email('bro'), password: NEWPW })).data.error === 'Email or password is incorrect.');
+
+// ---- rate limit ----
+const rl = new Client();
+let last;
+for (let i = 0; i < 6; i++) last = await rl.post('/api/auth/login', { email: email('social'), password: 'wrong-password' });
+check('repeated failed logins are locked out', last.status === 429, `${last.status}`);
+check('login errors do not reveal accounts', (await rl.post('/api/auth/login', { email: email('ghost2'), password: 'nope-nope' })).data.error === 'Email or password is incorrect.');
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);

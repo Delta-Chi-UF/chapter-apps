@@ -1,0 +1,287 @@
+import {
+  HttpError, now, str, int, email as emailOf, checkPasswordStrength, hashPassword, verifyPassword, DUMMY_HASH,
+  randomToken, sha256Hex, isLimited, bump, clearLimit, auditStmt, getSetting,
+} from './lib.js';
+import { sendSystemNotification, adminUserIds } from './notify.js';
+
+const COOKIE = '__Secure-dc_session';
+const YEAR = 365 * 24 * 3600;
+const RENEW_AFTER_MS = 60 * 60 * 1000;
+const RESET_TTL_DAYS = 7;
+
+export function sessionCookie(env, token, maxAge = YEAR) {
+  const domain = env.COOKIE_DOMAIN ? `; Domain=${env.COOKIE_DOMAIN}` : '';
+  return `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax${domain}`;
+}
+
+function readCookie(req) {
+  const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)__Secure-dc_session=([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.grad_year, u.pledge_class, u.phone, u.status, u.notify_enabled, u.created_at';
+
+export async function loadPerms(db, userId) {
+  const { results } = await db.prepare(
+    `SELECT r.id, r.key, r.name, r.is_admin, r.can_poll, r.enabled,
+            (SELECT group_concat(category_id) FROM role_categories rc WHERE rc.role_id = r.id) AS cats
+     FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.sort`
+  ).bind(userId).all();
+  const editCats = new Set();
+  for (const r of results) if (r.enabled && r.cats) r.cats.split(',').forEach((c) => editCats.add(Number(c)));
+  return {
+    roles: results.map((r) => ({ id: r.id, key: r.key, name: r.name, enabled: !!r.enabled })),
+    isExec: results.length > 0,
+    admin: results.some((r) => r.is_admin && r.enabled),
+    canPoll: results.some((r) => r.can_poll && r.enabled),
+    editCats,
+  };
+}
+
+export async function loadSession(ctx) {
+  const token = readCookie(ctx.req);
+  if (!token) return;
+  const id = await sha256Hex(token);
+  const db = ctx.env.DB;
+  const row = await db.prepare(
+    `SELECT s.last_seen_at, ${USER_COLS} FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.id = ? AND s.expires_at > ? AND u.status = 'active'`
+  ).bind(id, now()).first();
+  if (!row) {
+    ctx.setCookie = sessionCookie(ctx.env, '', 0);
+    return;
+  }
+  ctx.sessionId = id;
+  const { last_seen_at, ...user } = row;
+  ctx.user = user;
+  ctx.perms = await loadPerms(db, user.id);
+  // Sliding expiry: every time the app is opened the year restarts.
+  if (Date.now() - Date.parse(last_seen_at) > RENEW_AFTER_MS) {
+    const expires = new Date(Date.now() + YEAR * 1000).toISOString();
+    await db.prepare('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?').bind(now(), expires, id).run();
+    ctx.setCookie = sessionCookie(ctx.env, token);
+  }
+}
+
+async function createSession(ctx, userId, deviceLabel) {
+  const token = randomToken();
+  const t = now();
+  await ctx.env.DB.prepare(
+    'INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, device_label) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(await sha256Hex(token), userId, t, t, new Date(Date.now() + YEAR * 1000).toISOString(),
+    (deviceLabel || '').slice(0, 120) || null).run();
+  ctx.setCookie = sessionCookie(ctx.env, token);
+}
+
+const deviceLabel = (ctx) => (ctx.req.headers.get('user-agent') || '').slice(0, 120);
+
+// ---------- routes ----------
+
+async function login(ctx) {
+  const db = ctx.env.DB;
+  const e = String(ctx.body.email || '').trim().toLowerCase();
+  const pw = String(ctx.body.password || '');
+  const ek = `login:e:${e}`, ik = `login:ip:${ctx.ip}`;
+  if (await isLimited(db, ek, 5, 900) || await isLimited(db, ik, 30, 900)) {
+    throw new HttpError(429, 'Too many attempts. Wait a few minutes and try again.');
+  }
+  const user = e ? await db.prepare('SELECT id, password_hash, status FROM users WHERE email = ?').bind(e).first() : null;
+  const ok = (await verifyPassword(pw, user ? user.password_hash : DUMMY_HASH)) && user && user.status === 'active';
+  if (!ok) {
+    await Promise.all([bump(db, ek, 900), bump(db, ik, 900)]);
+    throw new HttpError(401, 'Email or password is incorrect.');
+  }
+  await clearLimit(db, ek);
+  await createSession(ctx, user.id, deviceLabel(ctx));
+  return { ok: true };
+}
+
+async function signup(ctx) {
+  const db = ctx.env.DB;
+  const ik = `signup:ip:${ctx.ip}`;
+  if (await isLimited(db, ik, 10, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
+  await bump(db, ik, 3600);
+  const e = emailOf(ctx.body.email);
+  checkPasswordStrength(ctx.body.password);
+  const invite = await db.prepare('SELECT * FROM invites WHERE email = ? AND used_at IS NULL').bind(e).first();
+  const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(e).first();
+  if (!invite || existing) {
+    throw new HttpError(400, "We couldn't create an account for that email. Make sure exec invited this exact address, or log in if you already have an account.");
+  }
+  const t = now();
+  const hash = await hashPassword(ctx.body.password);
+  const user = await db.prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id')
+    .bind(e, hash, t).first();
+  const stmts = [db.prepare('UPDATE invites SET used_at = ? WHERE email = ?').bind(t, e)];
+  let roleIds = [];
+  try { roleIds = JSON.parse(invite.role_ids || '[]'); } catch {}
+  for (const rid of roleIds) {
+    stmts.push(db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, assigned_by, assigned_at) SELECT ?, id, ?, ? FROM roles WHERE id = ?')
+      .bind(user.id, invite.invited_by, t, rid));
+  }
+  stmts.push(auditStmt({ env: ctx.env, user: { id: user.id } }, {
+    action: 'user.signup', entity_type: 'user', entity_id: user.id, summary: `${e} created an account`,
+  }));
+  await db.batch(stmts);
+  await createSession(ctx, user.id, deviceLabel(ctx));
+  return { ok: true };
+}
+
+async function logout(ctx) {
+  if (ctx.sessionId) await ctx.env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(ctx.sessionId).run();
+  ctx.setCookie = sessionCookie(ctx.env, '', 0);
+  return { ok: true };
+}
+
+// Forgot password creates a pending request. Nothing changes until A, B or C approves.
+async function forgot(ctx) {
+  const db = ctx.env.DB;
+  const e = String(ctx.body.email || '').trim().toLowerCase();
+  checkPasswordStrength(ctx.body.password);
+  const device = String(ctx.body.device_id || '').slice(0, 64) || 'none';
+  const keys = [[`reset:e:${e}`, 3], [`reset:ip:${ctx.ip}`, 10], [`reset:d:${device}`, 3]];
+  for (const [k, limit] of keys) {
+    if (await isLimited(db, k, limit, 86400)) throw new HttpError(429, 'Too many reset requests today. Ask an exec for help.');
+  }
+  await Promise.all(keys.map(([k]) => bump(db, k, 86400)));
+
+  const user = await db.prepare("SELECT id, name, email FROM users WHERE email = ? AND status = 'active'").bind(e).first();
+  if (user) {
+    await expireResets(db);
+    const open = await db.prepare("SELECT id FROM reset_requests WHERE user_id = ? AND status = 'pending'").bind(user.id).first();
+    if (!open) {
+      const hash = await hashPassword(ctx.body.password);
+      const req = await db.prepare('INSERT INTO reset_requests (user_id, new_password_hash, created_at) VALUES (?, ?, ?) RETURNING id')
+        .bind(user.id, hash, now()).first();
+      const who = user.name || user.email;
+      await auditStmt({ env: ctx.env, user: { id: user.id } }, {
+        action: 'reset.request', entity_type: 'reset_request', entity_id: req.id, summary: `${who} requested a password reset`,
+      }).run();
+      ctx.waitUntil(adminUserIds(db).then((ids) => sendSystemNotification(ctx.env, {
+        title: `${who} wants back in.`,
+        body: 'Confirm it is really them, then approve or deny in the Admin tab.',
+        link: '/?admin=resets',
+        userIds: ids,
+      })));
+    }
+  }
+  // Same answer whether or not the email has an account.
+  return { ok: true };
+}
+
+export async function expireResets(db) {
+  const cutoff = new Date(Date.now() - RESET_TTL_DAYS * 86400000).toISOString();
+  await db.prepare("UPDATE reset_requests SET status = 'expired', decided_at = ? WHERE status = 'pending' AND created_at < ?")
+    .bind(now(), cutoff).run();
+}
+
+export function photoUrl(u) {
+  return u.has_photo ? `/api/users/${u.id}/photo?v=${u.photo_version}` : null;
+}
+
+async function me(ctx) {
+  const db = ctx.env.DB;
+  const u = ctx.user, p = ctx.perms;
+  const [cats, unread, resets, availSetting] = await Promise.all([
+    db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
+    db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
+    p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
+      .bind(new Date(Date.now() - RESET_TTL_DAYS * 86400000).toISOString()).first() : null,
+    getSetting(db, 'exec_can_start_availability', '0'),
+  ]);
+  return {
+    user: {
+      id: u.id, email: u.email, name: u.name, photo_url: photoUrl(u), grad_year: u.grad_year,
+      pledge_class: u.pledge_class, phone: u.phone, notify_enabled: !!u.notify_enabled,
+    },
+    perms: {
+      roles: p.roles, isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
+      canAvail: canStartAvailability(p, availSetting),
+    },
+    categories: cats.results,
+    settings: { exec_can_start_availability: availSetting === '1' },
+    vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
+    unread: unread.n,
+    pendingResets: resets ? resets.n : 0,
+  };
+}
+
+export function canStartAvailability(perms, setting) {
+  return perms.admin || (setting === '1' && perms.editCats.size > 0);
+}
+
+async function updateMe(ctx) {
+  const b = ctx.body;
+  const name = str(b.name, 'Name', { min: 2, max: 80 });
+  const grad = int(b.grad_year, 'Grad year', { min: 1950, max: 2100, optional: true });
+  const pledge = str(b.pledge_class, 'Pledge class', { max: 60, optional: true });
+  const phone = str(b.phone, 'Phone', { max: 30, optional: true });
+  if (phone && !/^[0-9+()\-.\s]{7,30}$/.test(phone)) throw new HttpError(400, 'Phone number looks wrong');
+  await ctx.env.DB.prepare('UPDATE users SET name = ?, grad_year = ?, pledge_class = ?, phone = ?, notify_enabled = ? WHERE id = ?')
+    .bind(name, grad, pledge, phone, b.notify_enabled === false ? 0 : 1, ctx.user.id).run();
+  return { ok: true };
+}
+
+async function updatePhoto(ctx) {
+  const data = ctx.body.data;
+  if (data === null) {
+    await ctx.env.DB.prepare('UPDATE users SET photo = NULL, photo_version = photo_version + 1 WHERE id = ?').bind(ctx.user.id).run();
+    return { ok: true };
+  }
+  if (typeof data !== 'string' || data.length > 400000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) {
+    throw new HttpError(400, 'Photo must be a JPEG, PNG or WebP under 300 KB');
+  }
+  await ctx.env.DB.prepare('UPDATE users SET photo = ?, photo_version = photo_version + 1 WHERE id = ?').bind(data, ctx.user.id).run();
+  return { ok: true };
+}
+
+async function photo(ctx) {
+  const row = await ctx.env.DB.prepare('SELECT photo FROM users WHERE id = ?').bind(ctx.params.id).first();
+  if (!row || !row.photo) throw new HttpError(404, 'No photo');
+  const [, type, b64] = row.photo.match(/^data:([^;]+);base64,(.*)$/);
+  return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), {
+    headers: { 'content-type': type, 'cache-control': 'private, max-age=31536000, immutable' },
+  });
+}
+
+async function changePassword(ctx) {
+  const db = ctx.env.DB;
+  const k = `pw:u:${ctx.user.id}`;
+  if (await isLimited(db, k, 10, 3600)) throw new HttpError(429, 'Too many attempts. Try again later.');
+  await bump(db, k, 3600);
+  const row = await db.prepare('SELECT password_hash FROM users WHERE id = ?').bind(ctx.user.id).first();
+  if (!(await verifyPassword(String(ctx.body.current || ''), row.password_hash))) throw new HttpError(400, 'Current password is incorrect');
+  checkPasswordStrength(ctx.body.password);
+  await db.batch([
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(ctx.body.password), ctx.user.id),
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').bind(ctx.user.id, ctx.sessionId),
+  ]);
+  return { ok: true };
+}
+
+// Directory of active brothers. Phone numbers only go to exec; emails only to admins.
+async function directory(ctx) {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT ${USER_COLS}, (SELECT group_concat(r.name, '|') FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS role_names
+     FROM users u WHERE u.status = 'active' ORDER BY u.name COLLATE NOCASE`
+  ).all();
+  return results.map((u) => ({
+    id: u.id, name: u.name || u.email.split('@')[0], photo_url: photoUrl(u), grad_year: u.grad_year,
+    pledge_class: u.pledge_class, roles: u.role_names ? u.role_names.split('|') : [],
+    phone: ctx.perms.isExec ? u.phone : undefined,
+    email: ctx.perms.admin ? u.email : undefined,
+  }));
+}
+
+export const authRoutes = [
+  ['POST', '/api/auth/login', login, { public: true }],
+  ['POST', '/api/auth/signup', signup, { public: true }],
+  ['POST', '/api/auth/forgot', forgot, { public: true }],
+  ['POST', '/api/auth/logout', logout, { public: true }],
+  ['GET', '/api/me', me],
+  ['PUT', '/api/me', updateMe],
+  ['PUT', '/api/me/photo', updatePhoto],
+  ['POST', '/api/me/password', changePassword],
+  ['GET', '/api/users', directory],
+  ['GET', '/api/users/:id/photo', photo],
+];

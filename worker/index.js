@@ -1,0 +1,71 @@
+import { HttpError, json, readJson, SECURITY_HEADERS } from './lib.js';
+import { authRoutes, loadSession } from './auth.js';
+import { eventRoutes } from './events.js';
+import { auditRoutes } from './audit.js';
+import { adminRoutes } from './admin.js';
+import { pollRoutes } from './polls.js';
+import { notifyRoutes, scheduled } from './notify.js';
+
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+  const keys = [];
+  const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
+  return { method, re, keys, handler, opts };
+});
+
+async function handleApi(req, env, execCtx) {
+  const url = new URL(req.url);
+  const ctx = { req, env, url, params: {}, body: {}, ip: req.headers.get('cf-connecting-ip') || 'local', waitUntil: (p) => execCtx.waitUntil(p) };
+  try {
+    const candidates = routes.filter((r) => r.re.test(url.pathname));
+    if (!candidates.length) throw new HttpError(404, 'Not found');
+    const route = candidates.find((r) => r.method === req.method);
+    if (!route) throw new HttpError(405, 'Method not allowed');
+    route.keys.forEach((k, i) => { ctx.params[k] = route.re.exec(url.pathname)[i + 1]; });
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      // CSRF: a custom header can't be sent cross-site without a CORS preflight (which we never allow),
+      // and the Origin, when present, must be ours.
+      const origin = req.headers.get('origin');
+      if (req.headers.get('x-dc-csrf') !== '1' || (origin && origin !== url.origin)) throw new HttpError(403, 'Bad request origin');
+      if ((req.headers.get('content-type') || '').includes('application/json')) ctx.body = (await readJson(req)) || {};
+    }
+
+    await loadSession(ctx);
+    if (!route.opts.public && !ctx.user) throw new HttpError(401, 'Please log in');
+    if (route.opts.admin && !ctx.perms.admin) throw new HttpError(403, 'Only A, B and C can do that');
+
+    const result = await route.handler(ctx);
+    const res = result instanceof Response ? result : json(result ?? { ok: true });
+    if (ctx.setCookie) res.headers.append('set-cookie', ctx.setCookie);
+    return res;
+  } catch (err) {
+    if (err instanceof HttpError) {
+      const res = json({ error: err.message, ...(err.extra || {}) }, err.status);
+      if (ctx.setCookie) res.headers.append('set-cookie', ctx.setCookie);
+      return res;
+    }
+    console.error(err && err.stack ? err.stack : err);
+    return json({ error: 'Something went wrong. Try again.' }, 500);
+  }
+}
+
+function withHeaders(res) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
+export default {
+  async fetch(req, env, execCtx) {
+    const url = new URL(req.url);
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
+    if (url.pathname.startsWith('/api/')) return withHeaders(await handleApi(req, env, execCtx));
+    return withHeaders(await env.ASSETS.fetch(req));
+  },
+  scheduled(event, env, execCtx) {
+    execCtx.waitUntil(scheduled(event, env));
+  },
+};

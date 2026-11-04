@@ -1,0 +1,37 @@
+{
+  "name": "delta-chi-calendar",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev:web": "vite",
+    "build": "vite build",
+    "dev": "vite build && wrangler dev --env staging",
+    "icons": "node scripts/icons.mjs",
+    "vapid": "node scripts/vapid.mjs",
+    "migrate:local": "wrangler d1 migrations apply DB --local --env staging",
+    "migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
+    "migrate:prod": "wrangler d1 migrations apply DB --remote --env production",
+    "deploy:staging": "vite build && wrangler deploy --env staging",
+    "deploy:prod": "vite build && wrangler deploy --env production",
+    "invite": "node scripts/invite.mjs",
+    "test:api": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "sharp": "^0.33.5",
+    "vite": "^6.0.7",
+    "wrangler": "^4.20.0"
+  },
+  "allowScripts": {
+    "sharp@0.35.5": true,
+    "sharp@0.33.5": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20261103.1": true
+  }
+}
