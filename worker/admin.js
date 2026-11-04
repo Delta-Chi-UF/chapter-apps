@@ -138,7 +138,7 @@ async function listRoles(ctx) {
             (SELECT COUNT(*) FROM user_roles WHERE role_id = r.id) AS holders
      FROM roles r ORDER BY r.sort`
   ).all();
-  return results.map((r) => ({ ...r, enabled: !!r.enabled, is_admin: !!r.is_admin, can_poll: !!r.can_poll, cats: r.cats ? r.cats.split(',').map(Number) : [] }));
+  return results.map((r) => ({ ...r, enabled: !!r.enabled, is_admin: !!r.is_admin, can_poll: !!r.can_poll, is_exec: !!r.is_exec, cats: r.cats ? r.cats.split(',').map(Number) : [] }));
 }
 
 async function setRoleEnabled(ctx) {

@@ -197,7 +197,7 @@ function Roles() {
           {data.map((r) => (
             <div className="row" key={r.id}>
               <div className="grow">
-                <div>{r.name} <span className="muted small">· {r.holders} {r.holders === 1 ? 'holder' : 'holders'}</span></div>
+                <div>{r.name} <span className="muted small">· {r.holders} {r.holders === 1 ? 'holder' : 'holders'}{!r.is_exec && ' · not exec'}</span></div>
                 <div className="sub" style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
                   {r.is_admin ? 'All categories · Admin' : r.cats.length ? r.cats.map((c) => (
                     <span key={c} style={{ ...catStyle(c), display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 6 }}>

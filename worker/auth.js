@@ -24,7 +24,7 @@ const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL)
 
 export async function loadPerms(db, userId) {
   const { results } = await db.prepare(
-    `SELECT r.id, r.key, r.name, r.is_admin, r.can_poll, r.enabled,
+    `SELECT r.id, r.key, r.name, r.is_admin, r.can_poll, r.enabled, r.is_exec,
             (SELECT group_concat(category_id) FROM role_categories rc WHERE rc.role_id = r.id) AS cats
      FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.sort`
   ).bind(userId).all();
@@ -32,7 +32,7 @@ export async function loadPerms(db, userId) {
   for (const r of results) if (r.enabled && r.cats) r.cats.split(',').forEach((c) => editCats.add(Number(c)));
   return {
     roles: results.map((r) => ({ id: r.id, key: r.key, name: r.name, enabled: !!r.enabled })),
-    isExec: results.length > 0,
+    isExec: results.some((r) => r.is_exec),
     admin: results.some((r) => r.is_admin && r.enabled),
     canPoll: results.some((r) => r.can_poll && r.enabled),
     editCats,
@@ -150,7 +150,7 @@ async function joinInfo(ctx) {
   const type = await joinType(db, ctx.params.token);
   if (!type) throw new HttpError(404, 'This invite link is no longer active. Ask exec for a new one.');
   if (type === 'brother') return { type };
-  const { results } = await db.prepare('SELECT id, name FROM roles ORDER BY sort').all();
+  const { results } = await db.prepare('SELECT id, name FROM roles WHERE is_exec = 1 ORDER BY sort').all();
   return { type, roles: results };
 }
 
@@ -166,7 +166,7 @@ async function join(ctx) {
   checkPasswordStrength(ctx.body.password);
   let role = null;
   if (type === 'exec') {
-    role = await db.prepare('SELECT id, name FROM roles WHERE id = ?').bind(int(ctx.body.role_id, 'Position')).first();
+    role = await db.prepare('SELECT id, name FROM roles WHERE id = ? AND is_exec = 1').bind(int(ctx.body.role_id, 'Position')).first();
     if (!role) throw new HttpError(400, 'Pick your position');
   }
   if (await db.prepare('SELECT id FROM users WHERE email = ?').bind(e).first()) {

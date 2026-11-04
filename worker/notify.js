@@ -14,7 +14,7 @@ async function resolveAudience(db, a) {
   let q;
   switch (a.type) {
     case 'everyone': q = db.prepare("SELECT id FROM users WHERE status = 'active'"); break;
-    case 'exec': q = db.prepare("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE u.status = 'active'"); break;
+    case 'exec': q = db.prepare("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.status = 'active' AND r.is_exec = 1"); break;
     case 'group': q = db.prepare("SELECT u.id FROM users u JOIN group_members g ON g.user_id = u.id WHERE u.status = 'active' AND g.group_id = ?").bind(a.value); break;
     case 'role': q = db.prepare("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE u.status = 'active' AND ur.role_id = ?").bind(a.value); break;
     case 'people': {

@@ -218,6 +218,17 @@ await admin.post('/api/admin/invites', { email: email('preinv'), role_ids: [role
 const jp = new Client();
 const jpr = await jp.post('/api/auth/join', { token: eTok, name: 'Amy Amc', email: email('preinv'), password: PW, role_id: roleId('AMC') });
 check('email-invited exec gets the role right away via the link', jpr.data.pendingRole === null && (await jp.get('/api/me')).data.perms.roles.some((r) => r.key === 'AMC'), JSON.stringify(jpr.data));
+// ---- non-exec Social Editor ----
+const seRole = (await admin.get('/api/admin/roles')).data.find((r) => r.key === 'SOCIAL_EDITOR');
+check('Social Editor role exists and is not exec', seRole && seRole.is_exec === false && seRole.enabled);
+await admin.post(`/api/admin/users/${jbMe.user.id}/roles`, { role_id: seRole.id, on: true });
+const seMe = (await jb.get('/api/me')).data;
+check('Social Editor can edit only Social and is not exec', seMe.perms.editCats.join() === '1' && seMe.perms.isExec === false, JSON.stringify(seMe.perms));
+check('Social Editor can add a gold event', (await jb.post('/api/events', { title: 'Mixer', category_id: 1, start: `${day(6)}T21:00`, end: `${day(6)}T23:00` })).status === 200);
+check('Social Editor is refused on a red event', (await jb.post('/api/events', { title: 'x', category_id: 3, start: `${day(6)}T21:00`, end: `${day(6)}T23:00` })).status === 403);
+check('Social Editor still never receives exec-only events', !(await jb.get(`/api/events?from=${day(0)}&to=${day(10)}`)).data.some((e) => e.visibility === 'exec'));
+check('Social Editor is not offered on the exec link', !(await new Client().get(`/api/auth/join/${eTok}`)).data.roles.some((r) => r.name === 'Social Editor'));
+
 await admin.post('/api/admin/join-links', { type: 'brother', action: 'off' });
 check('turned-off link stops working', (await new Client().post('/api/auth/join', { token: bTok, name: 'Late Guy', email: email('late'), password: PW })).status === 404);
 
