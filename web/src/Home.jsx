@@ -9,12 +9,12 @@ export default function Home() {
   const { me, openApp, openEvent, dataVersion } = useApp();
   const first = (me.user.name || '').split(' ')[0];
 
-  // Next few events, so Home is useful before you even open the calendar.
+  // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.
   const today = todayKey();
-  const { data: events } = useLoad(() => api(`/api/events?from=${today}&to=${addDays(today, 21)}`), [today, dataVersion]);
+  const { data: events } = useLoad(() => api(`/api/events?from=${today}&to=${addDays(today, 60)}`), [today, dataVersion]);
   const now = Date.now();
   const next = (events || []).filter((e) => new Date(e.end_at).getTime() > now)
-    .sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 3);
+    .sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 10);
 
   return (
     <Screen title="Delta Chi" right={<BellButton />}>
@@ -40,7 +40,7 @@ export default function Home() {
       <div className="list-title">Up next</div>
       <div className="list">
         {!events ? <div className="row"><div className="grow sub">Loading…</div></div>
-          : !next.length ? <div className="row"><div className="grow sub">Nothing on the calendar for the next three weeks.</div></div>
+          : !next.length ? <div className="row"><div className="grow sub">Nothing on the calendar for the next two months.</div></div>
           : next.map((e) => (
             <button key={e.id} className="row" onClick={() => { openApp('calendar'); openEvent(e.id); }}>
               <span className="up-dot" style={catStyle(e.category_id)} />
