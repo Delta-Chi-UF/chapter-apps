@@ -86,3 +86,8 @@ button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .f
 
 .row.title-input input { text-align: left !important; }
 .opt.best .fillbar { background: color-mix(in srgb, var(--good) 20%, transparent); }
+
+/* No rubber-band overscroll: the page itself never moves, and scroll areas stop hard at their edges. */
+html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+#root { position: fixed; inset: 0; overflow: hidden; }
+.scroll, .sheet-body, .filter-row, .agrid-wrap { overscroll-behavior: none; }
