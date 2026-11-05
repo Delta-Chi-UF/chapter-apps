@@ -120,8 +120,13 @@ async function signup(ctx) {
     await createAccount(ctx, { email: e, name: '', invite, summary: `${e} created an account` });
     return { ok: true };
   }
-  // Anyone else asks to join. Nothing is created until A, B or C approves.
   const name = str(ctx.body.name, 'Name', { min: 2, max: 80 });
+  // Approval is a switch in Admin › People (off while the chapter signs up). Off: the account is made right away.
+  if (await getSetting(db, 'signup_needs_approval', '0') !== '1') {
+    await createAccount(ctx, { email: e, name, invite: null, summary: `${name} created an account` });
+    return { ok: true };
+  }
+  // On: they ask to join. Nothing is created until A, B or C approves.
   if (await db.prepare("SELECT id FROM join_requests WHERE email = ? AND status = 'pending'").bind(e).first()) {
     throw new HttpError(400, 'A request for that email is already waiting for exec. You can log in once they approve it.');
   }
@@ -276,7 +281,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -285,6 +290,7 @@ async function me(ctx) {
     openPollCount(db, u.id),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM role_requests WHERE status = 'pending'").first() : null,
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM join_requests WHERE status = 'pending'").first() : null,
+    getSetting(db, 'signup_needs_approval', '0'),
   ]);
   return {
     user: {
@@ -297,7 +303,7 @@ async function me(ctx) {
       canAvail: canStartAvailability(p, availSetting),
     },
     categories: cats.results,
-    settings: { exec_can_start_availability: availSetting === '1' },
+    settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
     unread: unread.n,
     pendingResets: resets ? resets.n : 0,

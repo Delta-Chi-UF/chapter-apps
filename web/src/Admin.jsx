@@ -91,6 +91,7 @@ function People() {
   return (
     <>
       <JoinLinks />
+      <SignupApproval />
       <JoinRequests onChanged={users.reload} />
       <RoleRequests onChanged={users.reload} />
       <div className="list-title">Invite one person by email</div>
@@ -676,6 +677,23 @@ function JoinLinks() {
       {card('exec', 'Exec link', 'Exec sign up and pick their position. You approve the position before they get exec access.')}
       {ask && <ActionSheet title={ask.action === 'off' ? 'Turn off this link? Nobody new can join with it.' : 'Make a new link? The old one stops working.'}
         onClose={() => setAsk(null)} options={[{ label: ask.action === 'off' ? 'Turn Off' : 'Make New Link', destructive: true, onClick: () => act(ask.type, ask.action) }]} />}
+    </>
+  );
+}
+
+function SignupApproval() {
+  const { me, toast, refreshMe } = useApp();
+  const on = me.settings.signup_needs_approval;
+  return (
+    <>
+      <div className="list-title">New sign-ups</div>
+      <div className="list">
+        <div className="row">
+          <div className="grow">Approve new sign-ups<div className="sub">{on ? 'On: people who create an account wait for A, B or C.' : 'Off: anyone with the app link can create an account.'}</div></div>
+          <Toggle checked={on} label="Approve new sign-ups"
+            onChange={(v) => run(toast, () => api('/api/admin/settings', { method: 'PUT', body: { signup_needs_approval: v } }), 'Saved').then(refreshMe)} />
+        </div>
+      </div>
     </>
   );
 }

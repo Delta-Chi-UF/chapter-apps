@@ -306,18 +306,25 @@ async function setSchoolDays(ctx) {
 
 // ---------- settings ----------
 
+// On/off switches stored in settings, with the history line for each.
+const SWITCHES = {
+  exec_can_start_availability: (on) => `${on ? 'let' : 'stopped'} exec editors ${on ? '' : 'from '}start${on ? '' : 'ing'} availability requests`,
+  signup_needs_approval: (on) => on ? 'turned on approval for new sign-ups' : 'let new sign-ups in without approval',
+};
+
 async function setSettings(ctx) {
   const db = ctx.env.DB;
-  if ('exec_can_start_availability' in ctx.body) {
-    const value = ctx.body.exec_can_start_availability ? '1' : '0';
-    const before = await db.prepare("SELECT * FROM settings WHERE key = 'exec_can_start_availability'").first();
-    const row = { key: 'exec_can_start_availability', value };
+  for (const [key, summary] of Object.entries(SWITCHES)) {
+    if (!(key in ctx.body)) continue;
+    const value = ctx.body[key] ? '1' : '0';
+    const before = await db.prepare('SELECT * FROM settings WHERE key = ?').bind(key).first();
+    const row = { key, value };
     await db.batch([
-      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(row.key, value),
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, value),
       auditStmt(ctx, {
-        action: 'settings.update', entity_type: 'settings', entity_id: row.key, undoable: true,
-        before: [{ t: 'settings', k: { key: row.key }, r: before || null }], after: [{ t: 'settings', k: { key: row.key }, r: row }],
-        summary: `${who(ctx)} ${value === '1' ? 'let' : 'stopped'} exec editors ${value === '1' ? '' : 'from '}start${value === '1' ? '' : 'ing'} availability requests`,
+        action: 'settings.update', entity_type: 'settings', entity_id: key, undoable: true,
+        before: [{ t: 'settings', k: { key }, r: before || null }], after: [{ t: 'settings', k: { key }, r: row }],
+        summary: `${who(ctx)} ${summary(value === '1')}`,
       }),
     ]);
   }

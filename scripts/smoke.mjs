@@ -69,7 +69,16 @@ check('admin has admin perms', me.data && me.data.perms.admin, JSON.stringify(me
 
 const roles = (await admin.get('/api/admin/roles')).data;
 const roleId = (k) => roles.find((r) => r.key === k).id;
-// ---- asking to join without an invite ----
+// ---- signing up without an invite ----
+sql("DELETE FROM settings WHERE key = 'signup_needs_approval';");
+const open1 = new Client();
+const o1 = await open1.post('/api/auth/signup', { email: email('open'), password: PW, name: 'Owen Open' });
+const o1me = (await open1.get('/api/me')).data;
+check('with approval off, anyone can create an account right away', o1.status === 200 && !o1.data.pending && o1me && o1me.user.name === 'Owen Open' && o1me.perms.roles.length === 0, JSON.stringify(o1.data));
+check('approval is off by default', o1me.settings.signup_needs_approval === false);
+check('brother cannot turn approval on', (await open1.put('/api/admin/settings', { signup_needs_approval: true })).status === 403);
+await admin.put('/api/admin/settings', { signup_needs_approval: true });
+check('admin can turn approval on', (await admin.get('/api/me')).data.settings.signup_needs_approval === true);
 check('request to join needs a name', (await new Client().post('/api/auth/signup', { email: email('asker'), password: PW })).status === 400);
 const ask = new Client();
 const askr = await ask.post('/api/auth/signup', { email: email('asker'), password: PW, name: 'Andy Asker' });
@@ -91,6 +100,7 @@ await new Client().post('/api/auth/signup', { email: email('denied'), password: 
 const dq = (await admin.get('/api/admin/join-requests')).data.find((q) => q.email === email('denied'));
 await admin.post(`/api/admin/join-requests/${dq.id}`, { decision: 'deny' });
 check('denied asker cannot log in', (await new Client().post('/api/auth/login', { email: email('denied'), password: PW })).status === 401);
+await admin.put('/api/admin/settings', { signup_needs_approval: false });
 sql('DELETE FROM rate_limits;');
 await admin.post('/api/admin/invites', { email: email('social'), role_ids: [roleId('ISC')] });
 await admin.post('/api/admin/invites', { email: email('bro'), role_ids: [] });

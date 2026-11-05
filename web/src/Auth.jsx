@@ -182,7 +182,7 @@ function LoginFlow({ onDone }) {
       <InstallGuide />
       <form className="form-gap" onSubmit={submit}>
         <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>{titles[mode]}</h2>
-        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use any email you like and pick a password. A, B or C approves you before you can log in.</p>}
+        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use any email you like and pick a password. You'll need to turn on notifications to use the app.</p>}
         {mode === 'signup' && <input className="text-input" autoComplete="name" placeholder="First and last name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />}
         {mode === 'forgot' && <p className="muted small" style={{ margin: '0 0 8px' }}>Pick a new password. It starts working once A, B or C approves the request. No email is sent.</p>}
         <input className="text-input" type="email" autoComplete="username" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -190,7 +190,7 @@ function LoginFlow({ onDone }) {
           placeholder={mode === 'login' ? 'Password' : 'New password (8+ characters)'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === 'login' ? 1 : 8} />
         {mode !== 'login' && <input className="text-input" type="password" autoComplete="new-password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />}
         {err && <div className="err">{err}</div>}
-        <button className="btn" disabled={busy}>{busy ? 'One sec…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Ask to join' : 'Send request'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'One sec…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Create account' : 'Send request'}</button>
       </form>
       <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
         {mode === 'login' ? (
