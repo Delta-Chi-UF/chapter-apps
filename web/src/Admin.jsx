@@ -91,6 +91,7 @@ function People() {
   return (
     <>
       <JoinLinks />
+      <JoinRequests onChanged={users.reload} />
       <RoleRequests onChanged={users.reload} />
       <div className="list-title">Invite one person by email</div>
       <form className="card" onSubmit={invite}>
@@ -675,6 +676,32 @@ function JoinLinks() {
       {card('exec', 'Exec link', 'Exec sign up and pick their position. You approve the position before they get exec access.')}
       {ask && <ActionSheet title={ask.action === 'off' ? 'Turn off this link? Nobody new can join with it.' : 'Make a new link? The old one stops working.'}
         onClose={() => setAsk(null)} options={[{ label: ask.action === 'off' ? 'Turn Off' : 'Make New Link', destructive: true, onClick: () => act(ask.type, ask.action) }]} />}
+    </>
+  );
+}
+
+function JoinRequests({ onChanged }) {
+  const { toast, refreshMe } = useApp();
+  const { data, reload } = useLoad(() => api('/api/admin/join-requests'), []);
+  const [ask, setAsk] = useState(null);
+  if (!data || !data.length) return null;
+  const decide = (q, decision) => run(toast, () => api(`/api/admin/join-requests/${q.id}`, { method: 'POST', body: { decision } }),
+    decision === 'approve' ? `${q.name} can log in now` : 'Request denied').then(() => { reload(); onChanged(); refreshMe(); });
+  return (
+    <>
+      <div className="list-title">Asking to join ({data.length})</div>
+      {data.map((q) => (
+        <div className="card" key={q.id}>
+          <h3>{q.name} wants to join</h3>
+          <div className="meta">{q.email} · {ago(q.created_at)}</div>
+          <div className="btn-row">
+            <button className="btn sm danger" onClick={() => setAsk({ q, decision: 'deny' })}>Deny</button>
+            <button className="btn sm" onClick={() => setAsk({ q, decision: 'approve' })}>Approve</button>
+          </div>
+        </div>
+      ))}
+      {ask && <ActionSheet title={ask.decision === 'approve' ? `Let ${ask.q.name} in as a brother? Only approve if this is really him.` : `Deny ${ask.q.name}? He can't log in.`}
+        onClose={() => setAsk(null)} options={[{ label: ask.decision === 'approve' ? 'Approve' : 'Deny', destructive: ask.decision === 'deny', onClick: () => decide(ask.q, ask.decision) }]} />}
     </>
   );
 }

@@ -90,6 +90,13 @@ async function login(ctx) {
   const ok = (await verifyPassword(pw, user ? user.password_hash : DUMMY_HASH)) && user && user.status === 'active';
   if (!ok) {
     await Promise.all([bump(db, ek, 900), bump(db, ik, 900)]);
+    // Someone who asked to join gets a clear answer, but only with the password they picked.
+    if (!user && e) {
+      const req = await db.prepare("SELECT password_hash FROM join_requests WHERE email = ? AND status = 'pending'").bind(e).first();
+      if (req && await verifyPassword(pw, req.password_hash)) {
+        throw new HttpError(403, "Exec hasn't approved your request yet. You'll be able to log in once A, B or C does.");
+      }
+    }
     throw new HttpError(401, 'Email or password is incorrect.');
   }
   await clearLimit(db, ek);
@@ -104,13 +111,32 @@ async function signup(ctx) {
   await bump(db, ik, 3600);
   const e = emailOf(ctx.body.email);
   checkPasswordStrength(ctx.body.password);
-  const invite = await db.prepare('SELECT * FROM invites WHERE email = ? AND used_at IS NULL').bind(e).first();
-  const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(e).first();
-  if (!invite || existing) {
-    throw new HttpError(400, "We couldn't create an account for that email. Make sure exec invited this exact address, or log in if you already have an account.");
+  if (await db.prepare('SELECT id FROM users WHERE email = ?').bind(e).first()) {
+    throw new HttpError(400, 'That email already has an account. Log in instead.');
   }
-  await createAccount(ctx, { email: e, name: '', invite, summary: `${e} created an account` });
-  return { ok: true };
+  // An email invite from exec is already approved, so the account is made right away.
+  const invite = await db.prepare('SELECT * FROM invites WHERE email = ? AND used_at IS NULL').bind(e).first();
+  if (invite) {
+    await createAccount(ctx, { email: e, name: '', invite, summary: `${e} created an account` });
+    return { ok: true };
+  }
+  // Anyone else asks to join. Nothing is created until A, B or C approves.
+  const name = str(ctx.body.name, 'Name', { min: 2, max: 80 });
+  if (await db.prepare("SELECT id FROM join_requests WHERE email = ? AND status = 'pending'").bind(e).first()) {
+    throw new HttpError(400, 'A request for that email is already waiting for exec. You can log in once they approve it.');
+  }
+  const req = await db.prepare('INSERT INTO join_requests (email, name, password_hash, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+    .bind(e, name, await hashPassword(ctx.body.password), now()).first();
+  await auditStmt({ env: ctx.env, user: null }, {
+    action: 'join.request', entity_type: 'join_request', entity_id: req.id, summary: `${name} (${e}) asked to join`,
+  }).run();
+  ctx.waitUntil(adminUserIds(db).then((ids) => sendSystemNotification(ctx.env, {
+    title: `${name} wants to join`,
+    body: 'Approve or deny it in Admin › People & invites.',
+    link: '/?admin=people',
+    userIds: ids,
+  })));
+  return { ok: true, pending: true };
 }
 
 // Creates the user, applies any email invite's pre-approved roles, logs it and signs them in.
@@ -250,7 +276,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -258,6 +284,7 @@ async function me(ctx) {
     getSetting(db, 'exec_can_start_availability', '0'),
     openPollCount(db, u.id),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM role_requests WHERE status = 'pending'").first() : null,
+    p.admin ? db.prepare("SELECT COUNT(*) AS n FROM join_requests WHERE status = 'pending'").first() : null,
   ]);
   return {
     user: {
@@ -274,7 +301,7 @@ async function me(ctx) {
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
     unread: unread.n,
     pendingResets: resets ? resets.n : 0,
-    pendingRoles: roleReqs ? roleReqs.n : 0,
+    pendingRoles: (roleReqs ? roleReqs.n : 0) + (joinReqs ? joinReqs.n : 0),
   };
 }
 

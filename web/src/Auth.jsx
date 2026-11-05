@@ -105,6 +105,8 @@ function Join({ token, onDone, onLogin }) {
 function LoginFlow({ onDone }) {
   const [mode, setMode] = useState(store('dc_waiting') ? 'waiting' : 'login');
   const [email, setEmail] = useState(store('dc_waiting') || '');
+  const [name, setName] = useState('');
+  const [waitFor, setWaitFor] = useState(store('dc_waiting_kind') || 'reset');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [err, setErr] = useState('');
@@ -121,13 +123,21 @@ function LoginFlow({ onDone }) {
       if (mode === 'login') {
         await api('/api/auth/login', { method: 'POST', body: { email, password } });
         store('dc_waiting', null);
+        store('dc_waiting_kind', null);
         onDone();
       } else if (mode === 'signup') {
-        await api('/api/auth/signup', { method: 'POST', body: { email, password } });
-        onDone();
+        const r = await api('/api/auth/signup', { method: 'POST', body: { email, password, name } });
+        if (r.pending) {
+          store('dc_waiting', email.trim().toLowerCase());
+          store('dc_waiting_kind', 'join');
+          setWaitFor('join');
+          go('waiting');
+        } else onDone();
       } else if (mode === 'forgot') {
         await api('/api/auth/forgot', { method: 'POST', body: { email, password, device_id: deviceId() } });
         store('dc_waiting', email.trim().toLowerCase());
+        store('dc_waiting_kind', 'reset');
+        setWaitFor('reset');
         go('waiting');
       }
     } catch (e2) {
@@ -145,12 +155,18 @@ function LoginFlow({ onDone }) {
         <div className="brand">
           <img src="/icons/icon-192.png" alt="" />
           <h1>Waiting for approval</h1>
-          <p>Your reset request for <b>{email}</b> was sent to A, B and C.</p>
+          <p>Your {waitFor === 'join' ? 'request to join' : 'reset request'} for <b>{email}</b> was sent to A, B and C.</p>
         </div>
-        <div className="note">
-          An exec will confirm it's really you (text, Flare or in person) and approve it. Until then your old password still works.
-          Once approved, log in with your <b>new</b> password.
-        </div>
+        {waitFor === 'join' ? (
+          <div className="note">
+            An exec will check it's really you and approve it. Once they do, log in with this email and the password you just picked.
+          </div>
+        ) : (
+          <div className="note">
+            An exec will confirm it's really you (text, Flare or in person) and approve it. Until then your old password still works.
+            Once approved, log in with your <b>new</b> password.
+          </div>
+        )}
         <button className="btn" onClick={() => { store('dc_waiting', null); go('login'); }}>Log in</button>
       </div>
     );
@@ -166,14 +182,15 @@ function LoginFlow({ onDone }) {
       <InstallGuide />
       <form className="form-gap" onSubmit={submit}>
         <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>{titles[mode]}</h2>
-        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use the email exec invited. Then pick a password. You'll need to turn on notifications to use the app.</p>}
+        {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use any email you like and pick a password. A, B or C approves you before you can log in.</p>}
+        {mode === 'signup' && <input className="text-input" autoComplete="name" placeholder="First and last name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />}
         {mode === 'forgot' && <p className="muted small" style={{ margin: '0 0 8px' }}>Pick a new password. It starts working once A, B or C approves the request. No email is sent.</p>}
         <input className="text-input" type="email" autoComplete="username" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="text-input" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           placeholder={mode === 'login' ? 'Password' : 'New password (8+ characters)'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === 'login' ? 1 : 8} />
         {mode !== 'login' && <input className="text-input" type="password" autoComplete="new-password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />}
         {err && <div className="err">{err}</div>}
-        <button className="btn" disabled={busy}>{busy ? 'One sec…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Create account' : 'Send request'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'One sec…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Ask to join' : 'Send request'}</button>
       </form>
       <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
         {mode === 'login' ? (

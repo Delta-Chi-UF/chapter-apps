@@ -387,12 +387,52 @@ async function decideRoleRequest(ctx) {
   return { ok: true };
 }
 
+// ---------- requests to join (from "Create your account" without an invite) ----------
+
+async function listJoinRequests(ctx) {
+  const { results } = await ctx.env.DB.prepare(
+    "SELECT id, email, name, created_at FROM join_requests WHERE status = 'pending' ORDER BY id"
+  ).all();
+  return results;
+}
+
+async function decideJoinRequest(ctx) {
+  const db = ctx.env.DB;
+  const id = int(ctx.params.id, 'id');
+  const approve = ctx.body.decision === 'approve';
+  const q = await db.prepare("SELECT * FROM join_requests WHERE id = ? AND status = 'pending'").bind(id).first();
+  if (!q) throw new HttpError(404, 'That request is no longer pending');
+  const t = now();
+  const done = db.prepare("UPDATE join_requests SET status = ?, decided_by = ?, decided_at = ?, password_hash = '' WHERE id = ?");
+  if (!approve) {
+    await db.batch([
+      done.bind('denied', ctx.user.id, t, id),
+      auditStmt(ctx, { action: 'join.deny', entity_type: 'join_request', entity_id: id, summary: `${who(ctx)} denied ${q.name}'s request to join (${q.email})` }),
+    ]);
+    return { ok: true };
+  }
+  if (await db.prepare('SELECT id FROM users WHERE email = ?').bind(q.email).first()) {
+    await done.bind('denied', ctx.user.id, t, id).run();
+    throw new HttpError(400, `${q.email} already has an account, so this request was cleared.`);
+  }
+  // Claim the request first so two admins tapping Approve at once can't both create the account.
+  const claim = await db.prepare("UPDATE join_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = '' WHERE id = ? AND status = 'pending'")
+    .bind(ctx.user.id, t, id).run();
+  if (!claim.meta.changes) throw new HttpError(404, 'That request is no longer pending');
+  const user = await db.prepare('INSERT INTO users (email, password_hash, name, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+    .bind(q.email, q.password_hash, q.name, t).first();
+  await auditStmt(ctx, { action: 'join.approve', entity_type: 'user', entity_id: user.id, summary: `${who(ctx)} approved ${q.name} (${q.email}) to join` }).run();
+  return { ok: true };
+}
+
 const A = { admin: true };
 export const adminRoutes = [
   ['GET', '/api/admin/join-links', getJoinLinks, A],
   ['POST', '/api/admin/join-links', setJoinLink, A],
   ['GET', '/api/admin/role-requests', listRoleRequests, A],
   ['POST', '/api/admin/role-requests/:id', decideRoleRequest, A],
+  ['GET', '/api/admin/join-requests', listJoinRequests, A],
+  ['POST', '/api/admin/join-requests/:id', decideJoinRequest, A],
   ['GET', '/api/admin/invites', listInvites, A],
   ['POST', '/api/admin/invites', createInvite, A],
   ['DELETE', '/api/admin/invites/:email', deleteInvite, A],

@@ -69,7 +69,29 @@ check('admin has admin perms', me.data && me.data.perms.admin, JSON.stringify(me
 
 const roles = (await admin.get('/api/admin/roles')).data;
 const roleId = (k) => roles.find((r) => r.key === k).id;
-check('uninvited email cannot sign up', (await new Client().post('/api/auth/signup', { email: email('nobody'), password: PW })).status === 400);
+// ---- asking to join without an invite ----
+check('request to join needs a name', (await new Client().post('/api/auth/signup', { email: email('asker'), password: PW })).status === 400);
+const ask = new Client();
+const askr = await ask.post('/api/auth/signup', { email: email('asker'), password: PW, name: 'Andy Asker' });
+check('uninvited email sends a request instead of an account', askr.status === 200 && askr.data.pending === true && (await ask.get('/api/me')).status === 401, JSON.stringify(askr.data));
+check('a second request for the same email is refused', (await new Client().post('/api/auth/signup', { email: email('asker'), password: PW, name: 'Andy Again' })).status === 400);
+const askLogin = await new Client().post('/api/auth/login', { email: email('asker'), password: PW });
+check('pending asker is told to wait for approval', askLogin.status === 403 && /approved/.test(askLogin.data.error), JSON.stringify(askLogin.data));
+check('wrong password does not reveal a pending request', (await new Client().post('/api/auth/login', { email: email('asker'), password: 'Wrong-Horse-99' })).status === 401);
+const jreqs = (await admin.get('/api/admin/join-requests')).data;
+const jq = jreqs.find((q) => q.email === email('asker'));
+check('join request shows for admins with a badge', !!jq && !('password_hash' in jq) && (await admin.get('/api/me')).data.pendingRoles >= 1);
+check('brother cannot see join requests', (await new Client().get('/api/admin/join-requests')).status === 401);
+await admin.post(`/api/admin/join-requests/${jq.id}`, { decision: 'approve' });
+check('approving twice is refused', (await admin.post(`/api/admin/join-requests/${jq.id}`, { decision: 'approve' })).status === 404);
+const asker = new Client();
+check('approved asker logs in with their own password', (await asker.post('/api/auth/login', { email: email('asker'), password: PW })).status === 200
+  && (await asker.get('/api/me')).data.user.name === 'Andy Asker');
+await new Client().post('/api/auth/signup', { email: email('denied'), password: PW, name: 'Dan Denied' });
+const dq = (await admin.get('/api/admin/join-requests')).data.find((q) => q.email === email('denied'));
+await admin.post(`/api/admin/join-requests/${dq.id}`, { decision: 'deny' });
+check('denied asker cannot log in', (await new Client().post('/api/auth/login', { email: email('denied'), password: PW })).status === 401);
+sql('DELETE FROM rate_limits;');
 await admin.post('/api/admin/invites', { email: email('social'), role_ids: [roleId('ISC')] });
 await admin.post('/api/admin/invites', { email: email('bro'), role_ids: [] });
 const social = await signup('Sam Social', email('social'));

@@ -45,7 +45,7 @@ worker/
   webpush.js          Web Push encryption + VAPID signing
   apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
-migrations/           0001–0007, applied in order; never edit one that has run, add a new number
+migrations/           0001–0008, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -61,8 +61,8 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 
 ## Accounts, roles, permissions
 
-- Tables shared by all apps: `users`, `roles`, `user_roles`, `sessions`, `invites`, `role_requests`, `reset_requests`, `push_subscriptions`, `notifications`, `notification_recipients`, `groups`, `group_members`, `audit_log`, `rate_limits`, `settings`.
-- Ways in: brother join link (no role), exec join link (position needs A/B/C approval), email invite with roles. Join tokens live in `settings` (`join_brother`, `join_exec`), and links are built from the request's address, so share them from the main app address.
+- Tables shared by all apps: `users`, `roles`, `user_roles`, `sessions`, `invites`, `role_requests`, `reset_requests`, `push_subscriptions`, `notifications`, `notification_recipients`, `groups`, `group_members`, `join_requests`, `role_requests`, `audit_log`, `rate_limits`, `settings`.
+- Ways in: **Create your account** with any email sends a join request (`join_requests`; no account exists until A/B/C approves in Admin › People), brother join link (instant, no role), exec join link (position needs A/B/C approval), email invite with roles (instant). Join tokens live in `settings` (`join_brother`, `join_exec`), and links are built from the request's address, so share them from the main app address.
 - `loadPerms()` (worker/auth.js) builds `ctx.perms`: `roles`, `isExec`, `admin` (role `is_admin` AND `enabled`), `canPoll`, `editCats` (calendar categories from enabled roles). A role's `enabled` switch (Admin › Roles) turns all of its rights on or off.
 - Current production roles: **A, B, C** are admin with every calendar category. **E, G, H, Rush Chair, AMC, Director of Philanthropy, Internal/External Social Chair** each edit only their own category (G = Brotherhood, H = House, E = Alumni and family, Rush = Recruitment, AMC = Associate members, Philanthropy = Philanthropy, Social chairs = Social). **D and F** are exec but view-only on purpose. **Social Editor** is non-exec, Social only. Brothers with no role view, vote and fill in availability.
 - Calendar categories are calendar-only. For a new app that needs per-role rights, see "Permissions" in docs/adding-an-app.md.
