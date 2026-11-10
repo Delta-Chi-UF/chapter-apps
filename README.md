@@ -2,7 +2,7 @@
 
 The **Delta Chi main app** for the Florida Chapter of Delta Chi: one phone-first, installable web app (PWA) on Cloudflare that holds every chapter app. Calendar is the first app inside it.
 
-**Working on this repo (people or Claude Code): start with [CLAUDE.md](CLAUDE.md). To add an app, follow [docs/adding-an-app.md](docs/adding-an-app.md).**
+**Working on this repo (people or Claude Code): start with [CLAUDE.md](CLAUDE.md). To add an app, follow [docs/adding-an-app.md](docs/adding-an-app.md). The full handbook is [docs/handbook.md](docs/handbook.md).**
 
 | Environment | URL |
 | --- | --- |

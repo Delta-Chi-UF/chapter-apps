@@ -5,3 +5,6 @@ web/dist/
 *.local
 .DS_Store
 vapid-keys.json
+
+# QR codes hold the secret join link
+*-qr.png

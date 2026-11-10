@@ -1,0 +1,328 @@
+# Delta Chi Main App — Technical Handbook
+
+Nov 10, 2026 · @Zack · Paste this whole file into any Claude chat so it understands the chapter app. Lives in the repo at `docs/handbook.md`; keep it current when the app changes.
+
+## Summary
+
+The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** is the first app inside it. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
+
+| What | Where |
+| --- | --- |
+| Main app (production) | https://deltachi.delta-chi-calendar.workers.dev (Worker `deltachi`) |
+| Main app (staging, test here first) | https://deltachi-staging.delta-chi-calendar.workers.dev (Worker `deltachi-staging`) |
+| Old calendar addresses | https://dc-calendar.delta-chi-calendar.workers.dev and `dc-calendar-staging`: same build, same database, cron off, kept so early installs keep working |
+| Code | https://github.com/Delta-Chi-UF/chapter-apps (private, branch `main`, pushed as `execdeltachi`) |
+| Hosting | Cloudflare account execdeltachi@gmail.com, ID `027460c7db2b767ed41def2f119c8634`, Workers Paid plan ($5/month, chosen Nov 4) |
+| Local copy | `C:\Users\zfarb\OneDrive\chapter-apps` |
+| Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
+| In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
+
+**Status on Nov 10, 2026:** 108 active brothers, 99 phones registered for push, 6 calendar-sync links in use, 15 events. In the Git history, the last commit is `eb5ea74`.
+
+**Open problem:** the `deltachi` and `deltachi-staging` Workers don't have the push secret `VAPID_PRIVATE_JWK` yet; only the old `dc-calendar` Worker has it. Until Zack sets it, notifications from the main app land in the bell inbox but never reach lock screens. Fix it from Git Bash in the project folder (Claude's auto mode can't write secrets):
+
+```bash
+node -e "process.stdout.write(require('./vapid-keys.json').privateJwk)" | npx wrangler secret put VAPID_PRIVATE_JWK --env production
+node -e "process.stdout.write(require('./vapid-keys.json').privateJwk)" | npx wrangler secret put VAPID_PRIVATE_JWK --env staging
+```
+
+## How the chapter uses it alongside Flare
+
+The chapter already uses **Flare** for group chats, the announcements wall, attendance check-in (QR, passcode, location), points, contacts, birthdays and photos. The main app is **not** meant to copy Flare. It fills the gaps Flare handles badly or not at all. The calendar exists because Flare's calendar is poor. Good next apps are the ones Flare lacks:
+
+1. **Dues and fines:** a balance for each brother made of dues, fines from missed mandatory events (each event already stores a fine amount) and payments the treasurer records. No card payments in the app.
+2. **Requests:** excuse requests for mandatory events, reimbursements and maintenance issues, each sent to the right exec member to approve.
+3. **Recruitment:** potential new members with notes, who has met each one, and bid votes. Exec and Rush Chair only.
+4. **House duties:** a weekly chore rotation with reminders and sign-off from the H.
+
+Don't build chat, attendance check-in, points, a directory or announcements; Flare already covers those.
+
+## Architecture
+
+One Cloudflare Worker serves the API (`/api/*`) and the built React app (every other path, with single-page fallback) from one address. That gives one login cookie, one service worker, one push registration and one Home Screen icon for every app. All apps live in this repo and this Worker and share one D1 database per environment.
+
+- **Frontend:** React 18 and Vite in `web/`, built to `web/dist`. It's an installable PWA: the manifest is named "Delta Chi" and uses a ΔΧ icon. The service worker `web/public/sw.js` caches the app shell and shows push notifications. Pages load network-first, so a reload picks up a new deploy.
+- **Backend:** `worker/index.js` has a route table, the CSRF check, session loading, security headers and the cron entry point. Every permission check happens here, never only in the UI.
+- **Database:** Cloudflare D1 (SQLite). The schema changes only through numbered files in `migrations/`.
+- **Push:** standard Web Push (VAPID plus aes128gcm), written with WebCrypto in `worker/webpush.js`.
+- **Cron:** only the main app Worker runs it. Every minute it sends scheduled notifications, and each one is claimed before sending so it never goes out twice. At 07:00 UTC it backs up every table to KV (kept 31 days) and deletes expired sessions.
+- **Time:** stored as UTC ISO strings and shown in America/New_York through `shared/time.js`, which the app and the Worker share. Weeks start on Monday.
+
+What happens on a typical request:
+
+1. The phone opens the URL, and Cloudflare returns `index.html` plus the hashed JS and CSS.
+2. The app calls `/api/me` with its session cookie.
+3. The Worker checks the CSRF header on any write, looks up the hashed session token, and loads the user's roles into `ctx.perms`.
+4. The handler runs parameterized SQL on D1, writes an audit row for any change, and returns JSON.
+5. For a notification, the Worker encrypts the message once per phone and posts it to Apple or Google.
+
+## The main app shell (how apps fit in)
+
+- **App registry** (`web/src/apps.jsx`): one entry per app with `id`, `name`, `blurb`, `icon`, `path` (such as `/calendar`), its `tabs` and an optional `badge(me)`.
+- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, the app tiles, and an "Up next" list showing the next 10 events in the coming two months.
+- **Gates** (`web/src/App.jsx`), in order:
+  1. No session shows the login screen.
+  2. No name shows profile setup.
+  3. If notifications aren't allowed, the app stays locked (skipped on localhost).
+- **Tab bar:** `[Home or Apps] + the open app's tabs + Profile + Admin (A, B and C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
+- **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)`. Tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (such as `/calendar`), so links and Home Screen installs from that page land in that app.
+- **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
+- **`useApp()` context:**
+  - Shared values: `me`, `refreshMe`, `toast`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus`, `dataVersion`/`bump()`.
+  - Calendar-only values: `cats`, `canEdit`, `openEvent`.
+  - New apps keep their own state in their own components.
+- **Shared, owned by the main app:** accounts, roles, login, join links, password resets, profile, notifications, bell inbox, admin, backups and the iOS-style UI kit (`ui.jsx`).
+
+**To add an app**, follow `docs/adding-an-app.md`. In short:
+
+1. Add a numbered migration for the app's tables, and add them to `BACKUP_TABLES`.
+2. Write the routes in `worker/apps/<id>/`.
+3. Build the screens in `web/src/apps/<id>/`.
+4. Add an entry to the registry.
+5. Set up permissions. The plan is a `role_permissions(role_id, app, permission)` table so each app gets its own rights.
+6. Add notifications, an icon made with `npm run icons`, and API checks in `scripts/smoke.mjs`.
+7. Release: staging first, then production.
+
+## Repo map
+
+The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (not counting icons). There's no TypeScript and no UI library.
+
+| Path | What it does |
+| --- | --- |
+| `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
+| `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
+| `migrations/0001`–`0008` | Schema and seed data (see Data model) |
+| `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
+| `worker/index.js` | Router, CSRF, sessions, headers, cron |
+| `worker/lib.js` | `HttpError`, `json`, validation (`str/int/bool/dateStr/email`), tokens, hashing, rate limits, `auditStmt`, `getSetting` |
+| `worker/auth.js` | Sessions, `loadPerms`, `/api/me`, login, sign-up (with optional approval), join links, forgot password, profile, directory |
+| `worker/admin.js` | People, invites, join links, position and join approvals, roles, resets, groups, settings switches, school days |
+| `worker/notify.js` | Notifications, inbox, push subscribe, `sendSystemNotification`, cron sends, nightly backup (`BACKUP_TABLES`) |
+| `worker/audit.js` | Edit history, undo/redo (`TABLES` registry) |
+| `worker/webpush.js` | Web Push encryption and VAPID signing |
+| `worker/apps/calendar/` | `events.js`, `polls.js`, `feed.js` (Google and iPhone Calendar subscription) |
+| `web/src/main.jsx`, `App.jsx` | Entry point; main app shell (gates, tab bar, app switching, deep links, inbox, `useApp`) |
+| `web/src/apps.jsx`, `Home.jsx` | App registry; Home screen |
+| `web/src/Auth.jsx` | Log in, create account, join-link sign-up, forgot password, waiting screens, profile setup, notification gate |
+| `web/src/Profile.jsx` | Profile, test push, "Your calendar" sync link, password, log out |
+| `web/src/Admin.jsx` | Every admin screen plus the undo preview |
+| `web/src/ui.jsx`, `lib.js`, `styles.css`, `native.css` | UI kit, API client and helpers, look and iOS behaviors |
+| `web/src/apps/calendar/` | `Calendar.jsx`, `Events.jsx`, `Polls.jsx` |
+| `web/public/` | Manifest, `sw.js` (cache `dc-shell-v2`), icons, `_headers` |
+| `scripts/` | `smoke.mjs` (end-to-end API checks), `invite.mjs`, `vapid.mjs`, `icons.mjs` |
+
+Not in the repo on purpose: `node_modules/`, `web/dist/`, `.dev.vars`, `vapid-keys.json` (the push private key), and `*-qr.png` (QR codes hold the secret join link).
+
+## Data model
+
+There are 28 tables. Tables used by every app belong to the main app; each app adds its own tables.
+
+| Table | Holds | Owner |
+| --- | --- | --- |
+| `users` | Email, password hash, name, photo, grad year, pledge class, phone, active/deactivated | Main app |
+| `roles`, `user_roles` | Positions with `is_admin`, `can_poll`, `enabled`, `is_exec`; who holds which | Main app |
+| `sessions` | SHA-256 of each login token, last seen, expiry (1 year, sliding) | Main app |
+| `invites` | Emails invited ahead of time, with pre-approved roles | Main app |
+| `join_requests` | Sign-ups waiting for approval (used only while the approval switch is on) | Main app |
+| `role_requests` | Positions picked through the exec link, waiting for approval | Main app |
+| `reset_requests` | Forgot-password requests (new hash held until approved) | Main app |
+| `push_subscriptions` | Each registered phone | Main app |
+| `notifications`, `notification_recipients` | Sent and scheduled notifications, the inbox and read state | Main app |
+| `groups`, `group_members` | Named groups used as notification audiences | Main app |
+| `audit_log` | Every change with a plain-English summary; before and after rows for undo | Main app |
+| `rate_limits`, `settings` | Lockouts; settings, switches and join-link tokens | Main app |
+| `categories`, `role_categories` | The 9 colored event categories and which roles edit which | Calendar |
+| `events`, `event_series` | Events (UTC times, soft-deleted) and repeat rules | Calendar |
+| `school_days` | No-class, reading and finals days | Calendar |
+| `polls`, `poll_options`, `poll_votes` | Question and pick-a-time polls | Calendar |
+| `availability_requests`, `availability_slots`, `availability_responses` | Full-week availability grids | Calendar |
+| `calendar_feeds` | Each brother's secret calendar-subscription token | Calendar |
+
+Migrations, applied in order (never edit one that has run; add a new number):
+
+| File | Change |
+| --- | --- |
+| `0008_join_requests.sql` | `join_requests` table for sign-up approval |
+| `0007_calendar_feeds.sql` | `calendar_feeds` for Google and iPhone Calendar sync |
+| `0006_exec_edit_rights.sql` | Turned on edit rights for C and every exec position that has a category (D and F stay off) |
+| `0005_non_exec_roles.sql` | `roles.is_exec`; Social Editor role |
+| `0004_join_links.sql` | `role_requests` |
+| `0003_time_polls.sql` | Pick-a-time polls |
+| `0002_seed.sql` | Categories, roles, role-to-category rights, Social Committee group |
+| `0001_init.sql` | All original tables |
+
+Settings keys in `settings`:
+
+- `join_brother` and `join_exec`: the join-link tokens.
+- `exec_can_start_availability`: a switch, default off.
+- `signup_needs_approval`: a switch, currently off.
+
+## Accounts, roles and security
+
+**Ways to get an account**
+
+| Route | Result | Approval |
+| --- | --- | --- |
+| **Create your account** on the login screen | Account with name, no roles, any email | None while **Admin › People › Approve new sign-ups** is off (current). When it's on, the person waits in `join_requests`, and A, B and C get a push and approve or deny. |
+| Brother join link (`/?join=<token>`, also printed as a QR code) | Account with name, no roles | None |
+| Exec join link | Account plus a requested position | A, B or C approves the position |
+| Email invite (Admin › People) | Account with roles picked in advance | None |
+| `npm run invite -- <email> A production` | Bootstrap invite for the first admin | None |
+
+Join links are 24-character random tokens. Admin › People can share them, make a new one (which kills the old link and any QR code made from it), or turn them off. The app never sends email.
+
+**Getting in on an iPhone:**
+
+1. The brother creates his account in Safari.
+2. The app then has him add it to the Home Screen and log in there. iPhones only allow push from Home Screen apps, and Safari and the Home Screen app keep separate logins.
+3. The app stays locked until notifications are allowed, and locks again if they're turned off.
+
+**Sessions:** a random 256-bit token is kept in the `__Secure-dc_session` cookie (HttpOnly, Secure, SameSite=Lax). It lasts a year and renews on use, and only its SHA-256 is stored. Deactivating a user deletes all of his sessions.
+
+**Forgot password:** the brother picks a new password, which is held as a hash while his old one keeps working. A, B and C get a push. Approving swaps the hash and signs out his other devices. He can have one open request at a time; it expires after 7 days and is rate-limited.
+
+**Roles** (production, Nov 10). Roles belong to the position, so a new exec member takes over by having the role reassigned. Each role's `enabled` switch (Admin › Roles) turns all of its rights on or off.
+
+| Role | Can add and edit | Extra | Exec? |
+| --- | --- | --- | --- |
+| A, B, C | Every category | Admin tab, edit history with undo, notifications, all approvals | Yes |
+| G (Brotherhood), H (House), E (Alumni and family), Rush Chair (Recruitment), AMC (Associate members), Director of Philanthropy (Philanthropy), Internal and External Social Chair (Social) | Only their own category | Polls | Yes |
+| D, F | Nothing (view-only on purpose) | None | Yes |
+| Social Editor | Social only | None | No |
+| Brother (no role) | Nothing | View, vote, fill in availability, inbox | No |
+
+Exec status decides who sees exec-only events and phone numbers, and who is in the "Exec" notification audience. `loadPerms()` builds `admin` (role `is_admin` AND `enabled`) and `editCats` (categories from enabled roles).
+
+**Security measures**
+
+- **Passwords:** PBKDF2-SHA256 at 100,000 iterations (the Workers maximum, about 22 ms of CPU per login) with a 16-byte salt. Minimum 8 characters, and common passwords are blocked.
+- **CSRF:** every write needs the `x-dc-csrf: 1` header and a matching `Origin`.
+- **Rate limits:**
+  - Logins: 5 per email and 30 per IP every 15 minutes.
+  - Sign-ups: 10 per IP per hour.
+  - Password changes and resets are limited too.
+- **No account hints:** login errors never reveal whether an account exists. The one exception: someone waiting for approval who enters their own correct password is told they're still waiting.
+- **Exec-only data:** exec-only events are filtered in SQL, and the calendar feed applies the same rule.
+- **Headers, SQL and input:** CSP, HSTS and no framing on every response. All SQL is parameterized, and input is validated on the server.
+- **Secrets:** only `VAPID_PRIVATE_JWK`, stored as a Worker secret and never in the repo.
+
+## Features
+
+| Area | As built |
+| --- | --- |
+| Main app | Delta Chi Home with app tiles and the next 10 events; one install, login and notification permission for every app; ΔΧ icon |
+| Calendar | Month (default), week, day and list views; weeks start Monday; swipe between periods; Today button; category chips that filter and double as the legend; light and dark mode |
+| Events | 9 color-coded categories; mandatory events shown solid, optional ones tinted; fine amounts; deadlines; Everyone or Exec-only; weekly, every-other-week or monthly repeats with "this event" or "this and all future" edits; soft delete |
+| Calendar sync | Profile › Your calendar gives each brother a secret `.ics` link with "Add to Google Calendar" and "Add to iPhone Calendar" buttons. It covers 60 days back and 400 days ahead, exec-only events go only to exec, it refreshes about hourly, the brother can reset it, and it stops working if he's deactivated. |
+| Edit history | Every change logged in plain English; undo and redo with a preview and conflict warning |
+| Polls | Question and pick-a-time polls; single or multiple choice; named or anonymous; end time; the winning time can become an event; badge counts unanswered polls |
+| Availability | Full-week grids in 30-minute slots with a heatmap |
+| Notifications | Written by A, B or C to everyone, exec, a group, a role or picked people; send now or schedule; push plus a bell inbox; recipients are fixed when it sends |
+| Profiles | Photo, grad year, pledge class, phone (visible to exec only), role badges, test push, change password, calendar link |
+| Admin | People and invites, join links, the Approve new sign-ups switch, join and position approvals, roles and edit-rights switches, password resets, groups, history, school-calendar shading |
+| Feel | iOS-style pushed pages with edge-swipe back, swipe-down sheets, large titles, haptics |
+
+Change log, newest first:
+
+| Date | Change | Why |
+| --- | --- | --- |
+| Nov 8 | Brother sign-up QR code (`brother-signup-qr.png`, kept out of Git) | Easy sign-up in person |
+| Nov 5 | **Approve new sign-ups** switch, turned off | Zack wants everyone in without approval until the whole chapter has signed up; he'll turn it back on later |
+| Nov 5 | Create your account works with any email (it used to require an email invite) | Brothers sent the plain link were told they needed an invite |
+| Nov 4 | Handoff docs (`CLAUDE.md`, `docs/adding-an-app.md`); `calendar_feeds` added to backups | So any Claude Code session can continue the work |
+| Nov 4 | Up next shows 10 events over the next two months | Only 3 showed before |
+| Nov 4 | Google and iPhone Calendar sync; the app is called "Delta Chi" everywhere with a ΔΧ icon | Brothers wanted events in their own calendar |
+| Nov 4 | Edit rights on for C and every exec position with a category; D and F view-only | A, B and C have full rights; each chair edits only their own category |
+| Nov 4 | Calendar became the main app (hub); weeks start Monday; old addresses serve the same build | One link and one install for every future app |
+| Nov 4 | Non-exec Social Editor role | One brother needed to add social events without exec access |
+| Nov 4 | Pages render outside scroll areas; push fix; join links with position approval; notifications required; pick-a-time polls; iOS-style navigation | Problems found in real use |
+| Nov 3 | First launch of Delta Chi Calendar | |
+
+Still out of scope: email of any kind, card payments, Face ID, RSVPs, attendance check-in (Flare does it).
+
+## Operating it
+
+Release order: run locally and test, then staging, then check on a phone, then production, then commit, then push. Zack has said Claude should run production migrations and deploys itself once staging passes. Commit and push only when Zack asks.
+
+**Run it locally** (on Zack's PC, Node is portable, so in Git Bash first run `export PATH="$LOCALAPPDATA/Programs/node-v26.13.0-win-x64:$PATH"`):
+
+1. `npm install`
+2. `.dev.vars` (gitignored) holds `VAPID_PRIVATE_JWK`, `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT`.
+3. `npm run migrate:local`
+4. `npm run dev`, or `npx vite build` then `npx wrangler dev --env staging --port 8787`. The app runs at http://127.0.0.1:8787, and the notification gate is skipped on localhost.
+5. `BASE=http://127.0.0.1:8787 npm run test:api` runs about 100 end-to-end checks covering permissions, exec-only events, resets, undo, polls, join links, sign-up approval and the calendar feed.
+
+**Deploy**
+
+1. `npm run migrate:staging`, then `npm run deploy:staging`
+2. Check on a phone against the staging URL.
+3. `npm run migrate:prod`, then `npm run deploy:prod`
+4. `git commit`, then `GCM_INTERACTIVE=always git push`
+
+**Backups:** every night at 07:00 UTC, each table is saved to KV as `backup/YYYY-MM-DD/<table>.json` and kept 31 days. D1 Time Travel can restore the database to any minute in the last 7 days: `npx wrangler d1 time-travel restore DB --env production --timestamp=<ISO time>`.
+
+**Cost:** Workers Paid at $5/month covers 10 million requests and 30 million CPU-ms. The chapter uses far less than that, so expect $5 a month flat. GitHub is free.
+
+**Common tasks**
+
+| Task | How |
+| --- | --- |
+| Add brothers | Share the main app link (Create your account), the brother join link, or the QR code |
+| Require approval again | Admin › People & invites › New sign-ups › turn on Approve new sign-ups |
+| Add exec | Send the exec link, then approve each position |
+| New exec on Jan 1 | Admin › People: switch roles per person |
+| Remove someone | Admin › People › Deactivate (signs him out everywhere and kills his calendar link; history is kept) |
+| Approve a password reset | Admin › Password resets, after confirming it's really him |
+| Undo a bad change | Admin › Edit history › Undo |
+| Kill a leaked join link | Admin › People › New link or Turn off (then make a new QR code) |
+| Look at live data | `npx wrangler d1 execute DB --remote --env production --command "SELECT …"` |
+
+**Gotchas learned the hard way**
+
+- **Push secret:**
+  - Set `VAPID_PRIVATE_JWK` from Git Bash using the `privateJwk` field of `vapid-keys.json` (command at the top of this file). Windows PowerShell adds an invisible byte-order mark, which once broke all push.
+  - Never run `npm run vapid` again: new keys break every phone's notifications.
+- **Two Workers per database:** the main app and the old address share it, and only the main app runs cron. Every deploy script deploys both.
+- **Transient Cloudflare errors:** wrangler sometimes fails with Cloudflare error 7403 ("account is not valid or not authorized"). It's temporary; just run the command again.
+- **Editing files:** PowerShell `Get-Content`/`Set-Content` garbles · – Δ. Use Git Bash, Python or the editor.
+- **Command quirks:**
+  - `git push` from a non-interactive shell needs `GCM_INTERACTIVE=always`.
+  - `wrangler d1 migrations apply` has no `-y`; it runs without asking when not interactive.
+  - If `localhost` hangs for the API checks, use `127.0.0.1`.
+- **iPhone behavior:**
+  - A fixed overlay inside a scrolling list moves with the list, so pages and sheets render into a per-tab layer (`LayerContext` in `ui.jsx`).
+  - iPhone locks a web app's name and icon at install time.
+  - When changing `sw.js`, bump its `CACHE` name.
+- **The URL is permanent:** don't change the main app's address. Every brother would have to reinstall, log in again and re-allow notifications.
+
+## Reference
+
+| Item | Value |
+| --- | --- |
+| GitHub | `Delta-Chi-UF/chapter-apps`, pushed as `execdeltachi` |
+| Cloudflare account ID | `027460c7db2b767ed41def2f119c8634` |
+| workers.dev subdomain | `delta-chi-calendar.workers.dev` |
+| Workers | `deltachi`, `deltachi-staging` (main app); `dc-calendar`, `dc-calendar-staging` (old addresses, cron off) |
+| D1 staging / production | `dc-calendar-staging` `91adb6e9-225a-461d-afab-2318f4a91711` / `dc-calendar` `bb172e30-c171-4c85-8b62-b03aee6fb088` |
+| KV backups staging / production | `2990163f8ccd4867a4ef0a35e28cf6c5` / `ffc4b69bcf1d4652951f511374180fdf` |
+| VAPID | Public key in `wrangler.jsonc` vars; private key = Worker secret `VAPID_PRIVATE_JWK` plus local `vapid-keys.json`; subject `https://github.com/Delta-Chi-UF/chapter-apps` |
+| Cron | `* * * * *` on the main app only; backup at 07:00 UTC |
+| Compatibility date | `2025-06-01` |
+| Stack | React 18.3, Vite 6, Wrangler 4, Node 26 |
+
+**Commands**
+
+| Do this | Command |
+| --- | --- |
+| Install | `npm install` |
+| Run locally | `npm run dev` |
+| API checks | `BASE=http://127.0.0.1:8787 npm run test:api` |
+| Migrations | `npm run migrate:local` · `migrate:staging` · `migrate:prod` |
+| Deploy (main app plus old address) | `npm run deploy:staging` · `npm run deploy:prod` |
+| Bootstrap an admin | `npm run invite -- <email> A production` |
+| Icons | `npm run icons` |
+| Log in to Cloudflare | `npx wrangler login` |
+| Live logs | `npx wrangler tail --env production` |
+| List secrets (names only) | `npx wrangler secret list --env production` |
+| Query production | `npx wrangler d1 execute DB --remote --env production --command "…"` |
+| Restore to a time | `npx wrangler d1 time-travel restore DB --env production --timestamp=<ISO>` |
