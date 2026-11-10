@@ -4,7 +4,7 @@ Nov 10, 2026 · @Zack · Paste this whole file into any Claude chat so it unders
 
 ## Summary
 
-The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** is the first app inside it. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
+The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** was the first app inside it; **Resources** (exec, committees, forms and chapter info with a smart search bar) is the second. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
 
 | What | Where |
 | --- | --- |
@@ -17,7 +17,7 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Nov 10, 2026:** 108 active brothers, 99 phones registered for push, 6 calendar-sync links in use, 15 events. In the Git history, the last commit is `eb5ea74`.
+**Status on Nov 10, 2026:** 138 active brothers, 99 phones registered for push, 6 calendar-sync links in use, 15 events. In the Git history, the last commit is `eb5ea74`.
 
 **Open problem:** the `deltachi` and `deltachi-staging` Workers don't have the push secret `VAPID_PRIVATE_JWK` yet; only the old `dc-calendar` Worker has it. Until Zack sets it, notifications from the main app land in the bell inbox but never reach lock screens. Fix it from Git Bash in the project folder (Claude's auto mode can't write secrets):
 
@@ -35,7 +35,7 @@ The chapter already uses **Flare** for group chats, the announcements wall, atte
 3. **Recruitment:** potential new members with notes, who has met each one, and bid votes. Exec and Rush Chair only.
 4. **House duties:** a weekly chore rotation with reminders and sign-off from the H.
 
-Don't build chat, attendance check-in, points, a directory or announcements; Flare already covers those.
+Don't build chat, attendance check-in, points, a directory or announcements; Flare already covers those. (Resources lists who holds each position and sits on each committee so brothers know who to ask; it is not a contact directory and shows no phone numbers.)
 
 ## Architecture
 
@@ -66,7 +66,7 @@ What happens on a typical request:
   3. If notifications aren't allowed, the app stays locked (skipped on localhost).
 - **Tab bar:** `[Home or Apps] + the open app's tabs + Profile + Admin (A, B and C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)`. Tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (such as `/calendar`), so links and Home Screen installs from that page land in that app.
-- **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, `?resource=ID`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
 - **`useApp()` context:**
   - Shared values: `me`, `refreshMe`, `toast`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus`, `dataVersion`/`bump()`.
   - Calendar-only values: `cats`, `canEdit`, `openEvent`.
@@ -91,7 +91,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | --- | --- |
 | `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
 | `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
-| `migrations/0001`–`0008` | Schema and seed data (see Data model) |
+| `migrations/0001`–`0009` | Schema and seed data (see Data model) |
 | `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
 | `worker/index.js` | Router, CSRF, sessions, headers, cron |
 | `worker/lib.js` | `HttpError`, `json`, validation (`str/int/bool/dateStr/email`), tokens, hashing, rate limits, `auditStmt`, `getSetting` |
@@ -101,6 +101,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | `worker/audit.js` | Edit history, undo/redo (`TABLES` registry) |
 | `worker/webpush.js` | Web Push encryption and VAPID signing |
 | `worker/apps/calendar/` | `events.js`, `polls.js`, `feed.js` (Google and iPhone Calendar subscription) |
+| `worker/apps/resources/` | `resources.js`: list, add, edit, delete (A, B, C), missed searches |
 | `web/src/main.jsx`, `App.jsx` | Entry point; main app shell (gates, tab bar, app switching, deep links, inbox, `useApp`) |
 | `web/src/apps.jsx`, `Home.jsx` | App registry; Home screen |
 | `web/src/Auth.jsx` | Log in, create account, join-link sign-up, forgot password, waiting screens, profile setup, notification gate |
@@ -108,14 +109,15 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | `web/src/Admin.jsx` | Every admin screen plus the undo preview |
 | `web/src/ui.jsx`, `lib.js`, `styles.css`, `native.css` | UI kit, API client and helpers, look and iOS behaviors |
 | `web/src/apps/calendar/` | `Calendar.jsx`, `Events.jsx`, `Polls.jsx` |
+| `web/src/apps/resources/` | `Resources.jsx` (search, browse, detail, editor), `search.js` (the search engine), `synonyms.js` (built-in "same idea" word groups) |
 | `web/public/` | Manifest, `sw.js` (cache `dc-shell-v2`), icons, `_headers` |
-| `scripts/` | `smoke.mjs` (end-to-end API checks), `invite.mjs`, `vapid.mjs`, `icons.mjs` |
+| `scripts/` | `smoke.mjs` (end-to-end API checks), `invite.mjs`, `vapid.mjs`, `icons.mjs`, `load-resources.mjs` (bulk-loads Resources entries from JSON; refuses if entries exist unless `--replace`) |
 
 Not in the repo on purpose: `node_modules/`, `web/dist/`, `.dev.vars`, `vapid-keys.json` (the push private key), and `*-qr.png` (QR codes hold the secret join link).
 
 ## Data model
 
-There are 28 tables. Tables used by every app belong to the main app; each app adds its own tables.
+There are 31 tables. Tables used by every app belong to the main app; each app adds its own tables.
 
 | Table | Holds | Owner |
 | --- | --- | --- |
@@ -137,11 +139,14 @@ There are 28 tables. Tables used by every app belong to the main app; each app a
 | `polls`, `poll_options`, `poll_votes` | Question and pick-a-time polls | Calendar |
 | `availability_requests`, `availability_slots`, `availability_responses` | Full-week availability grids | Calendar |
 | `calendar_feeds` | Each brother's secret calendar-subscription token | Calendar |
+| `resources_items`, `resources_members` | Resources entries (people, form or info; section, link, details, hidden search words, exec-only, order) and who holds each position or sits on each committee | Resources |
+| `resources_misses` | Searches that found nothing (text and count only, no names) | Resources |
 
 Migrations, applied in order (never edit one that has run; add a new number):
 
 | File | Change |
 | --- | --- |
+| `0009_resources.sql` | Resources app tables |
 | `0008_join_requests.sql` | `join_requests` table for sign-up approval |
 | `0007_calendar_feeds.sql` | `calendar_feeds` for Google and iPhone Calendar sync |
 | `0006_exec_edit_rights.sql` | Turned on edit rights for C and every exec position that has a category (D and F stay off) |
@@ -220,12 +225,18 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | Notifications | Written by A, B or C to everyone, exec, a group, a role or picked people; send now or schedule; push plus a bell inbox; recipients are fixed when it sends |
 | Profiles | Photo, grad year, pledge class, phone (visible to exec only), role badges, test push, change password, calendar link |
 | Admin | People and invites, join links, the Approve new sign-ups switch, join and position approvals, roles and edit-rights switches, password resets, groups, history, school-calendar shading |
+| Resources | Tile on Home (`/resources`, one tab). Three kinds of entry: **People** (an exec position or committee, with brothers from the app or typed names, each with an optional role like "Chair". A linked brother can show a full name that differs from his account name, e.g. "Erik Sandler" for the account "Erik"; both are searchable), **Form** (a link plus instructions) and **Info**. Grouped by section in browse view, with All/People/Forms/Info filters. Only A, B and C add, edit and delete (undo in Edit history); entries can be exec-only. |
+| Resources search | Runs on the phone, updates as you type. Matches word endings, unfinished words and small typos; built-in "same idea" groups (`synonyms.js`) link wording like "give me my money back" and "refund" to reimbursement; each entry also has hidden **Search words**. Title hits count most, then search words and people, then section, then details. The top result shows as a "Best match" card with an Open Form button. Searches that find nothing are saved without names, and A, B and C see them under Resources › Searches that found nothing. Details hold up to 10,000 characters, and indented lines (4 spaces per level) keep their indent. |
+| Resources content (Nov 10) | Sections: Exec Board, Committees, Forms, Chapter Info, Bylaws. Bylaws from `Delta-Chi-Bylaws 09.14.2026.docx.pdf`; each section's title is `Art. IX §F · Fines` style and its search words include every way to write the reference. The app is now the source of truth: edit there, not in the loader file. |
 | Feel | iOS-style pushed pages with edge-swipe back, swipe-down sheets, large titles, haptics |
 
 Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 10 | Resources shows people's full names (linked brothers keep their account link); N. Ta corrected to Brady Ta; people load in one query (D1 allows only 100 bound values per query) | Account names like "Erik" or "Jordan" were too short |
+| Nov 10 | Resources loaded on production: 2027 exec board, committees (Internal and External Social, Rush, Assistant H's, J Board, Finance), 6 forms, alumni database, and the full bylaws split into 66 searchable sections, each with a plain summary on top | Brothers can look up any bylaw by number ("Article IX Section F", "art 9 f") or by question ("fine for missing chapter") |
+| Nov 10 | **Resources** app: exec, committees, forms and info with smart search; deep link `?resource=ID` | One place to find every form and who to ask, by any wording |
 | Nov 8 | Brother sign-up QR code (`brother-signup-qr.png`, kept out of Git) | Easy sign-up in person |
 | Nov 5 | **Approve new sign-ups** switch, turned off | Zack wants everyone in without approval until the whole chapter has signed up; he'll turn it back on later |
 | Nov 5 | Create your account works with any email (it used to require an email invite) | Brothers sent the plain link were told they needed an invite |

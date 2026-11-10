@@ -15,6 +15,8 @@ const TABLES = {
   availability_requests: { key: ['id'], cols: ['closed_at'] },
   group_members: { key: ['group_id', 'user_id'] },
   settings: { key: ['key'] },
+  resources_items: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
+  resources_members: { key: ['id'] },
 };
 
 const COL_RE = /^[a-z_]+$/;
@@ -108,6 +110,7 @@ const FIELD_NAMES = {
   location: 'Location', description: 'Notes', mandatory: 'Mandatory', fine_amount: 'Fine', visibility: 'Visibility',
   series_id: 'Series', status: 'Status', enabled: 'Edit rights', closed_at: 'Closed', deleted_at: 'Deleted',
   kind: 'Type', label: 'Label', value: 'Value', role_ids: 'Roles on signup',
+  section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
 };
 
 function fmtVal(field, v, L, row) {
@@ -117,7 +120,7 @@ function fmtVal(field, v, L, row) {
     if (row && row.all_day) return fmtDate(dateKey(field === 'end_at' ? new Date(Date.parse(v) - 1).toISOString() : v), { year: true });
     return `${fmtDate(dateKey(v), { year: true })} ${fmtTime(v)}`;
   }
-  if (['all_day', 'is_deadline', 'mandatory', 'enabled'].includes(field)) return v ? 'Yes' : 'No';
+  if (['all_day', 'is_deadline', 'mandatory', 'enabled', 'exec_only'].includes(field)) return v ? 'Yes' : 'No';
   if (field === 'fine_amount') return `$${v}`;
   if (field === 'closed_at' || field === 'deleted_at') return 'Yes';
   return String(v);
@@ -135,6 +138,8 @@ function labelFor(ch, row, L) {
     case 'group_members': return `${L.users.get(ch.k.user_id) || 'Brother'} in ${L.groups.get(ch.k.group_id) || 'group'}`;
     case 'polls': return 'Poll';
     case 'availability_requests': return 'Availability request';
+    case 'resources_items': return `Resources: ${r.title || 'entry'}`;
+    case 'resources_members': return `Person: ${r.user_id ? L.users.get(r.user_id) || 'Brother' : r.name || 'Brother'}`;
     default: return ch.t;
   }
 }

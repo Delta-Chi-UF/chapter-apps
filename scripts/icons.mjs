@@ -13,6 +13,15 @@ const art = `
   <path fill-rule="evenodd" fill="#C8102E" d="M128 378L186 236L244 378Z M156 354L186 282L216 354Z"/>
   <path stroke="#C8102E" stroke-width="28" d="M276 238L382 378M382 238L276 378"/>`;
 
+// Resources tile: a page with a magnifying glass.
+const resourcesArt = `
+  <rect x="118" y="84" width="236" height="300" rx="34" fill="#fff"/>
+  <rect x="158" y="146" width="156" height="22" rx="11" fill="#F3D9A4"/>
+  <rect x="158" y="196" width="120" height="22" rx="11" fill="#F3D9A4"/>
+  <rect x="158" y="246" width="80" height="22" rx="11" fill="#F3D9A4"/>
+  <circle cx="318" cy="314" r="72" fill="#fff" stroke="#7A0A1C" stroke-width="30"/>
+  <path stroke="#7A0A1C" stroke-width="34" stroke-linecap="round" d="M370 366L420 416"/>`;
+
 // Hub icon: just the letters. The calendar art lives on as the Calendar app's tile.
 const hubArt = `
   <path fill="none" stroke="#fff" stroke-width="44" stroke-linejoin="miter" d="M80 370L162 170L244 370Z"/>
@@ -34,5 +43,6 @@ await Promise.all([
   sharp(icon(0.78)).resize(512).png().toFile(`${out}/icon-maskable-512.png`),
   sharp(badge).resize(96).png().toFile(`${out}/badge-96.png`),
   sharp(icon(1, art)).resize(180).png().toFile(`${out}/app-calendar.png`),
+  sharp(icon(1, resourcesArt)).resize(180).png().toFile(`${out}/app-resources.png`),
 ]);
 console.log('Icons written to', out);

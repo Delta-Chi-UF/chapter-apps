@@ -60,7 +60,7 @@ function readLink(href) {
   const q = new URL(href, location.origin).searchParams;
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
-    admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'),
+    admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
   };
 }
 
@@ -113,6 +113,7 @@ function Main({ me, refreshMe }) {
     if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
     else if (l.poll) go('polls', { poll: Number(l.poll) });
     else if (l.availability) go('polls', { availability: Number(l.availability) });
+    else if (l.resource) go('resources', { resource: Number(l.resource) });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
     else if (l.inbox) setInboxOpen(true);
     else if (l.tab) go(l.tab);

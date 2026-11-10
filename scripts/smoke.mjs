@@ -279,6 +279,45 @@ check('calendar link needs a login', (await new Client().get('/api/me/calendar-l
 const newLink = (await bro2.post('/api/me/calendar-link/reset')).data;
 check('reset makes a new link and kills the old one', newLink.url !== broLink.url && (await rawGet(broLink.url)).status === 404 && (await rawGet(newLink.url)).status === 200);
 
+// ---- resources app ----
+const resBro = await bro2.get('/api/resources');
+check('brother can read Resources', resBro.status === 200 && Array.isArray(resBro.data));
+const formBody = { kind: 'form', section: 'Money', title: 'Reimbursement Form', url: 'https://forms.example.com/reimburse', body: 'Bring your receipt.', keywords: 'refund\npay me back' };
+check('brother cannot add to Resources', (await bro2.post('/api/resources', formBody)).status === 403);
+check('exec without A/B/C cannot add to Resources', (await social.post('/api/resources', formBody)).status === 403);
+check('Resources links must be web links', (await admin.post('/api/resources', { ...formBody, url: 'javascript:alert(1)' })).status === 400);
+const resForm = await admin.post('/api/resources', formBody);
+check('A/B/C can add a form', resForm.status === 200 && resForm.data.id > 0, JSON.stringify(resForm.data));
+const resExec = await admin.post('/api/resources', { kind: 'info', section: 'Exec', title: 'Exec meeting agenda', exec_only: true });
+const resPeople = await admin.post('/api/resources', { kind: 'people', section: 'Committees', title: 'Social Committee',
+  members: [{ user_id: broMe.user.id, label: 'Chair' }, { name: 'Pat Pending', label: '' }] });
+check('A/B/C can add a committee with people', resPeople.status === 200);
+const broRes = (await bro2.get('/api/resources')).data;
+const comm = broRes.find((i) => i.id === resPeople.data.id);
+check('committee shows its people (account and typed name)', comm && comm.members.length === 2 && comm.members[0].name === 'Ryan Ramirez' && comm.members[0].label === 'Chair' && comm.members[1].name === 'Pat Pending', JSON.stringify(comm));
+check('brother does not get exec-only Resources', broRes.some((i) => i.id === resForm.data.id) && !broRes.some((i) => i.id === resExec.data.id));
+check('exec gets exec-only Resources', (await social.get('/api/resources')).data.some((i) => i.id === resExec.data.id));
+await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
+const fullName = await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ user_id: broMe.user.id, name: 'Ryan Q. Ramirez', label: 'Chair' }] });
+const fn = (await bro2.get('/api/resources')).data.find((i) => i.id === resPeople.data.id).members[0];
+check('a linked brother can show a full name', fullName.status === 200 && fn.name === 'Ryan Q. Ramirez' && fn.user_id === broMe.user.id && fn.account_name === 'Ryan Ramirez', JSON.stringify(fn));
+await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
+check('editing replaces the people list', (await bro2.get('/api/resources')).data.find((i) => i.id === resPeople.data.id).members.length === 1);
+check('brother cannot delete from Resources', (await bro2.del(`/api/resources/${resForm.data.id}`)).status === 403);
+check('A/B/C can delete from Resources', (await admin.del(`/api/resources/${resPeople.data.id}`)).status === 200
+  && !(await bro2.get('/api/resources')).data.some((i) => i.id === resPeople.data.id));
+const resDel = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'resources.delete' && h.entity_id === String(resPeople.data.id));
+check('Resources delete is in the edit history', resDel && resDel.undoable === 1 && /deleted "Social Committee"/.test(resDel.summary), resDel && resDel.summary);
+const resUndo = await admin.post(`/api/admin/audit/${resDel.id}/revert`, { confirm: true });
+const resBack = (await bro2.get('/api/resources')).data.find((i) => i.id === resPeople.data.id);
+check('undo brings back a deleted entry with its people', resUndo.status === 200 && resBack && resBack.members.length === 1 && resBack.members[0].label === 'Chair', JSON.stringify(resUndo.data));
+await bro2.post('/api/resources/miss', { q: '  Where Is The Pizza  ' });
+const missList = await admin.get('/api/resources/misses');
+check('searches that find nothing reach A/B/C (no names)', missList.data.some((m) => m.q === 'where is the pizza' && !('user_id' in m)), JSON.stringify(missList.data));
+check('brother cannot read missed searches', (await bro2.get('/api/resources/misses')).status === 403);
+await admin.post('/api/resources/misses/clear', { q: 'where is the pizza' });
+check('A/B/C can clear a missed search', !(await admin.get('/api/resources/misses')).data.some((m) => m.q === 'where is the pizza'));
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });
