@@ -47,10 +47,10 @@ worker/
   webpush.js          Web Push encryption + VAPID signing
   apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
-  apps/dodgebeer/     dodgebeer.js (roster + account links, games, shoeys/miles, player pushes)
+  apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
-migrations/           0001–0010, applied in order; never edit one that has run, add a new number
+migrations/           0001–0011, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -108,6 +108,7 @@ Release order: local tests → staging → check on a phone → production → c
 - Don't rewrite files with PowerShell `Get-Content`/`Set-Content` (they garble · – Δ). Use Git Bash, Python or the editor.
 - `git push` from a non-interactive shell needs `GCM_INTERACTIVE=always`.
 - `wrangler d1 migrations apply` has no `-y`; it runs without asking when not interactive.
+- Remote migrations sometimes fail once with Cloudflare error `7403` ("account is not valid or not authorized") and work on a retry. Check the exit code and deploy only after the migration succeeds; new code without its columns breaks that app.
 - If `localhost` hangs for the API checks, use `BASE=http://127.0.0.1:8787`.
 - Workers cap PBKDF2 at 100,000 iterations. A login uses about 22 ms of CPU (fine on the Paid plan).
 - Safari and the Home Screen app keep separate logins and storage, so join links must be used in Safari first.

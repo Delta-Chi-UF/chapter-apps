@@ -24,7 +24,7 @@ export function GameCard({ game, stats, focusId, onOpen }) {
                 {p ? p.name : 'Removed brother'}
                 {c != null && <span className={cls('db-delta', c >= 0 ? 'up' : 'down')}>{signed(c)}</span>}
               </div>
-              <div className="db-line">{x.knocks} knocked · got knocked {x.knocked}{x.finished ? ' · 🍺 finished' : ''}</div>
+              <div className="db-line">{x.knocks} knocked · got knocked {x.knocked}{x.finished ? ' · 🍺 finished' : ''}{x.shoeys ? ` · 👟 ${x.shoeys}` : ''}{x.miles ? ` · 🏃 ${x.miles}` : ''}</div>
             </div>
           );
         })}
@@ -111,22 +111,6 @@ export function PlayerPage({ id, data, stats, onClose, onOpenGame, back }) {
       setBusy(false);
     }
   }
-  const addFeat = (type) => { haptic(); call(() => api('/api/dodgebeer/feats', { method: 'POST', body: { player_id: id, type } }), type === 'shoey' ? 'Shoey logged 👟' : 'Naked mile logged 🏃'); };
-  const undoFeat = (type) => {
-    const f = data.feats.filter((x) => x.player_id === id && x.type === type && (admin || isMe || x.created_by === me.user.id)).pop();
-    if (!f) { toast('You can only take off ones you logged.', 'error'); return; }
-    call(() => api(`/api/dodgebeer/feats/${f.id}`, { method: 'DELETE' }), 'Taken off');
-  };
-  const feat = (type, label, n, ico) => (
-    <div className="card db-feat">
-      <div className="small muted">{label}</div>
-      <div className="db-big">{ico} {n}</div>
-      <div className="db-feat-ctl">
-        <button className="btn sm secondary" disabled={busy || !n} onClick={() => undoFeat(type)} aria-label={`Take one ${label} off`}>−1</button>
-        <button className="btn sm" disabled={busy} onClick={() => addFeat(type)}>+1</button>
-      </div>
-    </div>
-  );
   const tile = (label, val, sub) => (
     <div className="card db-tile"><div className="small muted">{label}</div><div className="db-big">{val}</div>{sub && <div className="small muted">{sub}</div>}</div>
   );
@@ -157,8 +141,8 @@ export function PlayerPage({ id, data, stats, onClose, onOpenGame, back }) {
       ) : null}
 
       <div className="db-grid">
-        {feat('shoey', 'Shoeys', p.shoeys, '👟')}
-        {feat('mile', 'Naked Miles', p.miles, '🏃')}
+        {tile('Shoeys', `👟 ${p.shoeys}`, 'Logged in games')}
+        {tile('Naked Miles', `🏃 ${p.miles}`, 'Logged in games')}
         {tile('Record', `${p.w.all}-${p.l.all}`, gp ? `${pct(p.w.all, gp)} win rate` : 'No games yet')}
         {tile('Beers Knocked', s.knocks, gp ? `${(s.knocks / gp).toFixed(1)} a game` : null)}
         {tile('Got Knocked', s.knocked, gp ? `${(s.knocked / gp).toFixed(1)} a game` : null)}
@@ -276,24 +260,24 @@ export function PickPlayer({ data, stats, taken = new Set(), title = 'Choose Bro
   );
 }
 
-function Stepper({ value, onChange, label }) {
-  const set = (v) => { haptic(); onChange(Math.max(0, Math.min(20, v))); };
+function Stepper({ value, onChange, label, max = 20 }) {
+  const set = (v) => { haptic(); onChange(Math.max(0, Math.min(max, v))); };
   return (
     <div className="db-step">
       <button type="button" onClick={() => set(value - 1)} disabled={!value} aria-label={`${label}: one less`}>−</button>
       <span>{value}</span>
-      <button type="button" onClick={() => set(value + 1)} aria-label={`${label}: one more`}>+</button>
+      <button type="button" onClick={() => set(value + 1)} disabled={value >= max} aria-label={`${label}: one more`}>+</button>
     </div>
   );
 }
 
-const blankSlot = () => ({ player_id: null, name: '', knocks: 0, knocked: 0, finished: false });
+const blankSlot = () => ({ player_id: null, name: '', knocks: 0, knocked: 0, finished: false, shoeys: 0, miles: 0 });
 
 function startForm(data, game) {
   const nameOf = (id) => (data.players.find((p) => p.id === id) || { name: 'Brother' }).name;
   if (game) {
     const slots = { a: [], b: [] };
-    for (const x of game.players) slots[x.team].push({ player_id: x.player_id, name: nameOf(x.player_id), knocks: x.knocks, knocked: x.knocked, finished: !!x.finished });
+    for (const x of game.players) slots[x.team].push({ player_id: x.player_id, name: nameOf(x.player_id), knocks: x.knocks, knocked: x.knocked, finished: !!x.finished, shoeys: x.shoeys || 0, miles: x.miles || 0 });
     return { mode: game.mode, winner: game.winner, slots };
   }
   const mine = data.me ? { ...blankSlot(), player_id: data.me, name: nameOf(data.me) } : blankSlot();
@@ -324,7 +308,7 @@ export function LogGame({ data, stats, game, onClose, onSaved }) {
     setErr('');
     setBusy(true);
     try {
-      const players = ['a', 'b'].flatMap((t) => f.slots[t].map((s) => ({ player_id: s.player_id, team: t, knocks: s.knocks, knocked: s.knocked, finished: s.finished })));
+      const players = ['a', 'b'].flatMap((t) => f.slots[t].map((s) => ({ player_id: s.player_id, team: t, knocks: s.knocks, knocked: s.knocked, finished: s.finished, shoeys: s.shoeys, miles: s.miles })));
       const r = await api(game ? `/api/dodgebeer/games/${game.id}` : '/api/dodgebeer/games', { method: game ? 'PUT' : 'POST', body: { mode: f.mode, winner: f.winner, players } });
       toast(game ? 'Game fixed. Ratings updated.' : 'Game saved. Ratings updated 🍺');
       changed();
@@ -350,6 +334,8 @@ export function LogGame({ data, stats, game, onClose, onSaved }) {
             <div className="row"><div className="grow">Beers knocked</div><Stepper label="Beers knocked" value={s.knocks} onChange={(v) => setSlot(t, i, { knocks: v })} /></div>
             <div className="row"><div className="grow">Got knocked</div><Stepper label="Got knocked" value={s.knocked} onChange={(v) => setSlot(t, i, { knocked: v })} /></div>
             <div className="row"><div className="grow">Finished beer</div><Toggle label="Finished beer" checked={s.finished} onChange={(v) => setSlot(t, i, { finished: v })} /></div>
+            <div className="row"><div className="grow">Shoeys 👟</div><Stepper label="Shoeys" max={5} value={s.shoeys} onChange={(v) => setSlot(t, i, { shoeys: v })} /></div>
+            <div className="row"><div className="grow">Naked miles 🏃</div><Stepper label="Naked miles" max={5} value={s.miles} onChange={(v) => setSlot(t, i, { miles: v })} /></div>
           </div>
         );
       })}

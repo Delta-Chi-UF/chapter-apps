@@ -14,8 +14,8 @@ const blank = () => ({ knocks: 0, knocked: 0, finished: 0 });
 const byTime = (a, b) => (a.played_at < b.played_at ? -1 : a.played_at > b.played_at ? 1 : a.id - b.id);
 
 // players: [{ id, name, ... }]
-// games:   [{ id, mode, winner: 'a'|'b', played_at, players: [{ player_id, team, knocks, knocked, finished }] }]
-// feats:   [{ player_id, type: 'shoey'|'mile' }]
+// games:   [{ id, mode, winner: 'a'|'b', played_at, players: [{ player_id, team, knocks, knocked, finished, shoeys, miles }] }]
+// feats:   [{ player_id, type: 'shoey'|'mile' }]  (old counts added from profiles before shoeys and miles moved into games)
 // Returns { P: Map(id -> stats), deltas: Map(gameId -> Map(playerId -> overall change)), games: oldest first }.
 export function compute(players, games, feats = []) {
   const P = new Map();
@@ -60,6 +60,8 @@ export function compute(players, games, feats = []) {
     for (const [side, won] of [[A, winA], [B, !winA]]) {
       for (const x of side) {
         const p = P.get(x.player_id);
+        p.shoeys += +x.shoeys || 0;
+        p.miles += +x.miles || 0;
         for (const key of ['all', g.mode]) {
           if (won) p.w[key]++; else p.l[key]++;
           p.s[key].knocks += +x.knocks || 0;

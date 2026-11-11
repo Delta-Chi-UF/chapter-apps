@@ -1,13 +1,13 @@
 // Dodgebeer app: chapter Elo rankings, the game log, shoeys and naked miles.
-// Any brother logs games and +1s feats. The brother who logged a game (or A, B, C) can fix or delete it.
+// Any brother logs games; shoeys and naked miles are logged as part of a game, never on their own.
+// The brother who logged a game (or A, B, C) can fix or delete it, which is the only way those counts change.
 // Only A, B and C rename or remove roster names. Ratings are computed from the games (shared/dodgebeer.js).
-import { HttpError, now, str, int, bool, auditStmt, firstName, isLimited, bump } from '../../lib.js';
+import { HttpError, now, str, int, bool, auditStmt, firstName } from '../../lib.js';
 import { photoUrl } from '../../auth.js';
 import { sendSystemNotification } from '../../notify.js';
 import { compute, rankOf } from '../../../shared/dodgebeer.js';
 
 const MODES = ['1v1', '2v2', '3v3'];
-const FEATS = { shoey: 'a shoey', mile: 'a naked mile' };
 
 // ---------- reading ----------
 
@@ -33,13 +33,13 @@ async function loadAll(db) {
       `SELECT g.id, g.mode, g.winner, g.played_at, g.created_by, u.name AS created_by_name, g.updated_at
        FROM dodgebeer_games g LEFT JOIN users u ON u.id = g.created_by ORDER BY g.played_at, g.id`
     ),
-    db.prepare('SELECT game_id, player_id, team, slot, knocks, knocked, finished FROM dodgebeer_game_players ORDER BY game_id, team, slot, id'),
+    db.prepare('SELECT game_id, player_id, team, slot, knocks, knocked, finished, shoeys, miles FROM dodgebeer_game_players ORDER BY game_id, team, slot, id'),
     db.prepare('SELECT id, player_id, type, created_by, created_at FROM dodgebeer_feats ORDER BY id'),
   ]);
   const byGame = new Map();
   for (const x of gps.results) {
     if (!byGame.has(x.game_id)) byGame.set(x.game_id, []);
-    byGame.get(x.game_id).push({ player_id: x.player_id, team: x.team, slot: x.slot, knocks: x.knocks, knocked: x.knocked, finished: !!x.finished });
+    byGame.get(x.game_id).push({ player_id: x.player_id, team: x.team, slot: x.slot, knocks: x.knocks, knocked: x.knocked, finished: !!x.finished, shoeys: x.shoeys, miles: x.miles });
   }
   return {
     players: players.results.map((p) => ({
@@ -83,6 +83,8 @@ async function readGame(ctx) {
       knocks: int(x.knocks ?? 0, 'Beers knocked', { min: 0, max: 20 }),
       knocked: int(x.knocked ?? 0, 'Got knocked', { min: 0, max: 20 }),
       finished: bool(x.finished),
+      shoeys: int(x.shoeys ?? 0, 'Shoeys', { min: 0, max: 5 }),
+      miles: int(x.miles ?? 0, 'Naked miles', { min: 0, max: 5 }),
     };
   });
   if (slots.a !== n || slots.b !== n) throw new HttpError(400, `Pick ${n} ${n === 1 ? 'brother' : 'brothers'} for each team`);
@@ -112,8 +114,8 @@ function changes(id, before, after) {
 }
 
 const playerStmts = (db, id, players) => players.map((x) => db.prepare(
-  'INSERT INTO dodgebeer_game_players (game_id, player_id, team, slot, knocks, knocked, finished) VALUES (?, ?, ?, ?, ?, ?, ?)'
-).bind(id, x.player_id, x.team, x.slot, x.knocks, x.knocked, x.finished));
+  'INSERT INTO dodgebeer_game_players (game_id, player_id, team, slot, knocks, knocked, finished, shoeys, miles) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+).bind(id, x.player_id, x.team, x.slot, x.knocks, x.knocked, x.finished, x.shoeys, x.miles));
 
 // "Zack F. & Mike R." style names for summaries and notifications.
 const short = (name) => { const [f, ...rest] = (name || 'Brother').split(' '); return rest.length ? `${f} ${rest[rest.length - 1][0]}.` : f; };
@@ -303,48 +305,6 @@ async function unlink(ctx) {
   return { ok: true };
 }
 
-// ---------- shoeys and naked miles ----------
-
-async function addFeat(ctx) {
-  const db = ctx.env.DB;
-  const type = ctx.body.type;
-  if (!FEATS[type]) throw new HttpError(400, 'Pick shoey or naked mile');
-  const p = await playerRow(db, int(ctx.body.player_id, 'Brother', { min: 1 }));
-  const key = `dodgefeat:${ctx.user.id}`;
-  if (await isLimited(db, key, 40, 3600)) throw new HttpError(429, 'That is a lot of shoeys. Try again in a bit.');
-  const row = await db.prepare('INSERT INTO dodgebeer_feats (player_id, type, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING *')
-    .bind(p.id, type, ctx.user.id, now()).first();
-  await Promise.all([
-    bump(db, key, 3600),
-    auditStmt(ctx, {
-      action: 'dodgebeer.feat', entity_type: 'dodgebeer_feat', entity_id: row.id, undoable: true,
-      before: [{ t: 'dodgebeer_feats', k: { id: row.id }, r: null }], after: [{ t: 'dodgebeer_feats', k: { id: row.id }, r: row }],
-      summary: `${firstName(ctx.user.name)} logged ${FEATS[type]} for ${p.name}`,
-    }).run(),
-  ]);
-  return { id: row.id };
-}
-
-async function removeFeat(ctx) {
-  const db = ctx.env.DB;
-  const id = int(ctx.params.id, 'id');
-  const f = await db.prepare('SELECT f.*, p.name, p.user_id FROM dodgebeer_feats f LEFT JOIN dodgebeer_players p ON p.id = f.player_id WHERE f.id = ?').bind(id).first();
-  if (!f) throw new HttpError(404, 'Already taken off');
-  if (f.created_by !== ctx.user.id && f.user_id !== ctx.user.id && !ctx.perms.admin) {
-    throw new HttpError(403, 'Only the brother who logged it, the brother it was for, or A, B and C can take it off');
-  }
-  const { name, user_id, ...row } = f; // eslint-disable-line no-unused-vars
-  await db.batch([
-    db.prepare('DELETE FROM dodgebeer_feats WHERE id = ?').bind(id),
-    auditStmt(ctx, {
-      action: 'dodgebeer.feat.delete', entity_type: 'dodgebeer_feat', entity_id: id, undoable: true,
-      before: [{ t: 'dodgebeer_feats', k: { id }, r: row }], after: [{ t: 'dodgebeer_feats', k: { id }, r: null }],
-      summary: `${firstName(ctx.user.name)} took ${FEATS[f.type]} off ${name || 'a brother'}`,
-    }),
-  ]);
-  return { ok: true };
-}
-
 export const dodgebeerRoutes = [
   ['GET', '/api/dodgebeer', data],
   ['POST', '/api/dodgebeer/games', createGame],
@@ -355,6 +315,4 @@ export const dodgebeerRoutes = [
   ['DELETE', '/api/dodgebeer/players/:id', removePlayer, { admin: true }],
   ['POST', '/api/dodgebeer/players/:id/claim', claim],
   ['POST', '/api/dodgebeer/players/:id/unlink', unlink],
-  ['POST', '/api/dodgebeer/feats', addFeat],
-  ['DELETE', '/api/dodgebeer/feats/:id', removeFeat],
 ];

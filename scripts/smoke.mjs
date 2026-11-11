@@ -321,7 +321,7 @@ check('A/B/C can clear a missed search', !(await admin.get('/api/resources/misse
 // ---- dodgebeer app ----
 // The local database is reused between runs: start with no games and free up the roster name the test brother links to.
 sql(`DELETE FROM dodgebeer_game_players; DELETE FROM dodgebeer_games; DELETE FROM dodgebeer_feats;
-  UPDATE dodgebeer_players SET user_id = NULL, autolink = 1 WHERE name = 'Ryan Ramirez'; DELETE FROM rate_limits WHERE key LIKE 'dodgefeat:%';`);
+  UPDATE dodgebeer_players SET user_id = NULL, autolink = 1 WHERE name = 'Ryan Ramirez';`);
 const dbBro = (await bro2.get('/api/dodgebeer')).data;
 const ryan = dbBro.players.find((p) => p.name === 'Ryan Ramirez');
 check('Dodgebeer starts with the chapter roster', dbBro.players.length >= 146 && Array.isArray(dbBro.games), dbBro.players.length);
@@ -364,12 +364,17 @@ check('undo brings back a deleted game with its players', gUndo && gUndo.status 
 check('a brother cannot rename roster names', (await bro2.put(`/api/dodgebeer/players/${sam.data.id}`, { name: 'Sammy' })).status === 403);
 check('a brother cannot remove roster names', (await bro2.del(`/api/dodgebeer/players/${sam.data.id}`)).status === 403);
 check('a brother with games cannot be removed', (await admin.del(`/api/dodgebeer/players/${ryan.id}`)).status === 400);
-const shoey = await bro2.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'shoey' });
-check('any brother can log a shoey', shoey.status === 200);
-check('feats must be a shoey or a naked mile', (await bro2.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'keg stand' })).status === 400);
-check('the brother it was for can take it off', (await social.del(`/api/dodgebeer/feats/${shoey.data.id}`)).status === 200);
-const mile = await admin.post('/api/dodgebeer/feats', { player_id: ryan.id, type: 'mile' });
-check('an unrelated brother cannot take one off', (await social.del(`/api/dodgebeer/feats/${mile.data.id}`)).status === 403);
+check('shoeys and miles cannot be added outside a game', (await bro2.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'shoey' })).status === 404
+  && (await admin.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'mile' })).status === 404);
+check('shoeys and miles are capped at 5 a game', (await social.put(`/api/dodgebeer/games/${g1.data.id}`, p1v1('a', { shoeys: 6 }))).status === 400);
+check("another brother cannot add shoeys to someone else's game", (await bro2.put(`/api/dodgebeer/games/${g1.data.id}`, p1v1('a', {}, { shoeys: 3 }))).status === 403);
+check('the brother who logged a game can set shoeys and miles in it', (await social.put(`/api/dodgebeer/games/${g1.data.id}`, p1v1('a', { shoeys: 1, miles: 2 }))).status === 200);
+const g2 = await bro2.post('/api/dodgebeer/games', p1v1('b', {}, { shoeys: 1 }));
+const featData = (await bro2.get('/api/dodgebeer')).data;
+const featP = dodgeCompute(featData.players, featData.games, featData.feats).P;
+check('shoeys and miles add up across games', g2.status === 200 && featP.get(sam.data.id).shoeys === 1 && featP.get(sam.data.id).miles === 2 && featP.get(ryan.id).shoeys === 1,
+  `${g2.status} ${featP.get(sam.data.id).shoeys} ${featP.get(sam.data.id).miles} ${featP.get(ryan.id).shoeys}`);
+check("a game shows each brother's shoeys and miles", featData.games.find((g) => g.id === g1.data.id).players.some((x) => x.player_id === sam.data.id && x.shoeys === 1 && x.miles === 2));
 const temp = await admin.post('/api/dodgebeer/players', { name: `Temp Brother ${run}` });
 check('A/B/C can rename and remove a name with no games', (await admin.put(`/api/dodgebeer/players/${temp.data.id}`, { name: `Temp Two ${run}` })).status === 200
   && (await admin.del(`/api/dodgebeer/players/${temp.data.id}`)).status === 200);

@@ -91,7 +91,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | --- | --- |
 | `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
 | `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
-| `migrations/0001`–`0010` | Schema and seed data (see Data model) |
+| `migrations/0001`–`0011` | Schema and seed data (see Data model) |
 | `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
 | `shared/dodgebeer.js` | Dodgebeer Elo math (used by the app to show ratings and by the Worker for notifications) |
 | `worker/index.js` | Router, CSRF, sessions, headers, cron |
@@ -146,12 +146,13 @@ There are 31 tables. Tables used by every app belong to the main app; each app a
 | `resources_misses` | Searches that found nothing (text and count only, no names) | Resources |
 | `dodgebeer_players` | The roster (146 names copied from the old site), optionally linked to an account (`user_id`); `autolink = 0` after a hand unlink | Dodgebeer |
 | `dodgebeer_games`, `dodgebeer_game_players` | Games (1v1, 2v2, 3v3; winner Red or Buff) and each brother's knocks, got-knocked and finished beer. Ratings are not stored; they're replayed from these. | Dodgebeer |
-| `dodgebeer_feats` | Shoeys and naked miles, one row each | Dodgebeer |
+| `dodgebeer_feats` | Old shoeys and naked miles added from profiles before Nov 11 (5 rows on production). Read-only: nothing adds to it anymore. | Dodgebeer |
 
 Migrations, applied in order (never edit one that has run; add a new number):
 
 | File | Change |
 | --- | --- |
+| `0011_dodgebeer_game_feats.sql` | `shoeys` and `miles` columns on `dodgebeer_game_players` |
 | `0010_dodgebeer.sql` | Dodgebeer tables plus the starting roster |
 | `0009_resources.sql` | Resources app tables |
 | `0008_join_requests.sql` | `join_requests` table for sign-up approval |
@@ -235,7 +236,7 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | Resources | Tile on Home (`/resources`, one tab). Three kinds of entry: **People** (an exec position or committee, with brothers from the app or typed names, each with an optional role like "Chair". A linked brother can show a full name that differs from his account name, e.g. "Erik Sandler" for the account "Erik"; both are searchable), **Form** (a link plus instructions) and **Info**. Grouped by section in browse view, with All/People/Forms/Info filters. Only A, B and C add, edit and delete (undo in Edit history); entries can be exec-only. |
 | Resources search | Runs on the phone, updates as you type. Matches word endings, unfinished words and small typos; built-in "same idea" groups (`synonyms.js`) link wording like "give me my money back" and "refund" to reimbursement; each entry also has hidden **Search words**. Title hits count most, then search words and people, then section, then details. The top result shows as a "Best match" card with an Open Form button. Searches that find nothing are saved without names, and A, B and C see them under Resources › Searches that found nothing. Details hold up to 10,000 characters, and indented lines (4 spaces per level) keep their indent. |
 | Resources content (Nov 10) | Sections: Exec Board, Committees, Forms, Chapter Info, Bylaws. Bylaws from `Delta-Chi-Bylaws 09.14.2026.docx.pdf`; each section's title is `Art. IX §F · Fines` style and its search words include every way to write the reference. The app is now the source of truth: edit there, not in the loader file. |
-| Dodgebeer | Under **More** on Home (`/dodgebeer`, tabs Rankings and Games). Same rules as the old site: Elo from 1000, K = 32, team rating = players' average, a loser who finished his beer gains 25% of the winners' gain, +5 per beer knocked and −4 per time knocked (each counted up to 4 a game); boards Overall, 1v1, 2v2, 3v3; tiers Chapter Legend (1080+), Exec Board (1030+), Brother (970+), Associate; Hall of Fame (Sharpshooter, Iron Liver, Shoey King, Naked Mile Legend). New: a brother's roster name links to his account automatically when the names match (or he taps This Is Me), so no "Who are you?"; a "You" card with rank and streak; rating-over-time line; fixing a game, not just deleting it; recent brothers first when picking; undo in Edit history. Any brother logs games, adds roster names and +1s shoeys and miles. Only the brother who logged a game, or A, B or C, can fix or delete it. Only A, B and C rename or remove names (not ones with games). A −1 on a shoey or mile works for whoever logged it, the brother it's for, or A, B and C. Each brother in a new game (except whoever logged it) gets a push like "1v1 vs Liam B. · +26 Elo, now #1", linking to `?dodgegame=ID`. |
+| Dodgebeer | Under **More** on Home (`/dodgebeer`, tabs Rankings and Games). Same rules as the old site: Elo from 1000, K = 32, team rating = players' average, a loser who finished his beer gains 25% of the winners' gain, +5 per beer knocked and −4 per time knocked (each counted up to 4 a game); boards Overall, 1v1, 2v2, 3v3; tiers Chapter Legend (1080+), Exec Board (1030+), Brother (970+), Associate; Hall of Fame (Sharpshooter, Iron Liver, Shoey King, Naked Mile Legend). New: a brother's roster name links to his account automatically when the names match (or he taps This Is Me), so no "Who are you?"; a "You" card with rank and streak; rating-over-time line; fixing a game, not just deleting it; recent brothers first when picking; undo in Edit history. Any brother logs games and adds roster names. Shoeys and naked miles are logged only inside a game (0–5 each per brother, shown on the game card), so they change only when a game is logged or fixed; profiles just show the totals. Only the brother who logged a game, or A, B or C, can fix or delete it. Only A, B and C rename or remove names (not ones with games). Each brother in a new game (except whoever logged it) gets a push like "1v1 vs Liam B. · +26 Elo, now #1", linking to `?dodgegame=ID`. |
 | Delta Die | Under **More** on Home; opens https://deltadie.netlify.app in a new tab. Not rebuilt: it keeps its own Supabase database and logins (teams, games, stats, approvals, votes, availability). Rebuild only with a full data move. |
 | Feel | iOS-style pushed pages with edge-swipe back, swipe-down sheets, large titles, haptics |
 
@@ -243,6 +244,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 11 | Dodgebeer shoeys and naked miles moved into games: each brother's line in a game has Shoeys and Naked miles (0–5); the profile +1/−1 buttons and the `/api/dodgebeer/feats` routes are gone. On production, 124 profile-added naked miles were deleted (118 on Garrett Ingram, 6 on Luke Caiano); the 5 believable single ones were kept as frozen counts | Brothers were spamming other brothers' profiles (Garrett got 118 naked miles in about 2 hours) |
 | Nov 10 | Home apps shrunk to one row of small icons; the More list became a **More** folder icon that opens a sheet | Most brothers open the app for "Up next", which now shows about 8 events on a phone instead of 2 |
 | Nov 10 | **Dodgebeer** app (rebuilt from dchi-dodgebeer.netlify.app, which had the roster but no games yet) and a **More** list on Home holding Dodgebeer and a link to Delta Die. On production all 139 accounts were linked to roster names (exact names, nicknames like Andy/Andrew, small spelling differences, first-name-only accounts; "James" → James Townsend and "RK" → Rafeh Khan by elimination), and Garrett Ingram was added | Fun apps live in the main app without crowding the main tiles |
 | Nov 10 | Resources shows people's full names (linked brothers keep their account link); N. Ta corrected to Brady Ta; people load in one query (D1 allows only 100 bound values per query) | Account names like "Erik" or "Jordan" were too short |

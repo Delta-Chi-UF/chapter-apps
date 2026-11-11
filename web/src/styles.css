@@ -501,8 +501,6 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .db-hof-ico { font-size: 22px; margin-bottom: 4px; }
 .db-hof-name { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
-.db-feat-ctl { display: flex; gap: 6px; margin-top: 8px; }
-.db-feat-ctl .btn { flex: 1; padding: 0 8px; }
 .db-phead { display: flex; gap: 14px; align-items: center; margin: 4px 0 18px; }
 .db-phead .grow { flex: 1; min-width: 0; }
 .db-phead h2 { margin: 0 0 8px; font-size: 24px; }
