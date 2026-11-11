@@ -4,7 +4,7 @@ Nov 10, 2026 · @Zack · Paste this whole file into any Claude chat so it unders
 
 ## Summary
 
-The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** was the first app inside it; **Resources** (exec, committees, forms and chapter info with a smart search bar) is the second. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
+The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** was the first app inside it; **Resources** (exec, committees, forms and chapter info with a smart search bar) is the second. Home also has a **More** list for less important apps: **Dodgebeer** (chapter Elo rankings, rebuilt from dchi-dodgebeer.netlify.app) and **Delta Die** (a link to deltadie.netlify.app, not rebuilt). It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
 
 | What | Where |
 | --- | --- |
@@ -58,15 +58,15 @@ What happens on a typical request:
 
 ## The main app shell (how apps fit in)
 
-- **App registry** (`web/src/apps.jsx`): one entry per app with `id`, `name`, `blurb`, `icon`, `path` (such as `/calendar`), its `tabs` and an optional `badge(me)`.
-- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, the app tiles, and an "Up next" list showing the next 10 events in the coming two months.
+- **App registry** (`web/src/apps.jsx`): one entry per app with `id`, `name`, `blurb`, `icon`, `path` (such as `/calendar`), its `tabs` and an optional `badge(me)`. `more: true` lists the app under **More** on Home instead of as a big tile. `href` makes a link-only app (no path, no tabs) that opens another site in a new tab.
+- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, the main app tiles, a compact **More** list (small icon rows for less important apps), and an "Up next" list showing the next 10 events in the coming two months.
 - **Gates** (`web/src/App.jsx`), in order:
   1. No session shows the login screen.
   2. No name shows profile setup.
   3. If notifications aren't allowed, the app stays locked (skipped on localhost).
 - **Tab bar:** `[Home or Apps] + the open app's tabs + Profile + Admin (A, B and C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)`. Tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (such as `/calendar`), so links and Home Screen installs from that page land in that app.
-- **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, `?resource=ID`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, `?resource=ID`, `?dodgegame=ID`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
 - **`useApp()` context:**
   - Shared values: `me`, `refreshMe`, `toast`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus`, `dataVersion`/`bump()`.
   - Calendar-only values: `cats`, `canEdit`, `openEvent`.
@@ -91,8 +91,9 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | --- | --- |
 | `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
 | `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
-| `migrations/0001`–`0009` | Schema and seed data (see Data model) |
+| `migrations/0001`–`0010` | Schema and seed data (see Data model) |
 | `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
+| `shared/dodgebeer.js` | Dodgebeer Elo math (used by the app to show ratings and by the Worker for notifications) |
 | `worker/index.js` | Router, CSRF, sessions, headers, cron |
 | `worker/lib.js` | `HttpError`, `json`, validation (`str/int/bool/dateStr/email`), tokens, hashing, rate limits, `auditStmt`, `getSetting` |
 | `worker/auth.js` | Sessions, `loadPerms`, `/api/me`, login, sign-up (with optional approval), join links, forgot password, profile, directory |
@@ -102,6 +103,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | `worker/webpush.js` | Web Push encryption and VAPID signing |
 | `worker/apps/calendar/` | `events.js`, `polls.js`, `feed.js` (Google and iPhone Calendar subscription) |
 | `worker/apps/resources/` | `resources.js`: list, add, edit, delete (A, B, C), missed searches |
+| `worker/apps/dodgebeer/` | `dodgebeer.js`: roster (auto-link to accounts, claim, unlink), games, shoeys and naked miles, player notifications |
 | `web/src/main.jsx`, `App.jsx` | Entry point; main app shell (gates, tab bar, app switching, deep links, inbox, `useApp`) |
 | `web/src/apps.jsx`, `Home.jsx` | App registry; Home screen |
 | `web/src/Auth.jsx` | Log in, create account, join-link sign-up, forgot password, waiting screens, profile setup, notification gate |
@@ -110,6 +112,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | `web/src/ui.jsx`, `lib.js`, `styles.css`, `native.css` | UI kit, API client and helpers, look and iOS behaviors |
 | `web/src/apps/calendar/` | `Calendar.jsx`, `Events.jsx`, `Polls.jsx` |
 | `web/src/apps/resources/` | `Resources.jsx` (search, browse, detail, editor), `search.js` (the search engine), `synonyms.js` (built-in "same idea" word groups) |
+| `web/src/apps/dodgebeer/` | `Rankings.jsx` (Rankings tab, Hall of Fame, roster), `Games.jsx` (Games tab), `parts.jsx` (game card and page, brother page, pickers, log-a-game sheet), `data.js` (shared loading) |
 | `web/public/` | Manifest, `sw.js` (cache `dc-shell-v2`), icons, `_headers` |
 | `scripts/` | `smoke.mjs` (end-to-end API checks), `invite.mjs`, `vapid.mjs`, `icons.mjs`, `load-resources.mjs` (bulk-loads Resources entries from JSON; refuses if entries exist unless `--replace`) |
 
@@ -141,11 +144,15 @@ There are 31 tables. Tables used by every app belong to the main app; each app a
 | `calendar_feeds` | Each brother's secret calendar-subscription token | Calendar |
 | `resources_items`, `resources_members` | Resources entries (people, form or info; section, link, details, hidden search words, exec-only, order) and who holds each position or sits on each committee | Resources |
 | `resources_misses` | Searches that found nothing (text and count only, no names) | Resources |
+| `dodgebeer_players` | The roster (146 names copied from the old site), optionally linked to an account (`user_id`); `autolink = 0` after a hand unlink | Dodgebeer |
+| `dodgebeer_games`, `dodgebeer_game_players` | Games (1v1, 2v2, 3v3; winner Red or Buff) and each brother's knocks, got-knocked and finished beer. Ratings are not stored; they're replayed from these. | Dodgebeer |
+| `dodgebeer_feats` | Shoeys and naked miles, one row each | Dodgebeer |
 
 Migrations, applied in order (never edit one that has run; add a new number):
 
 | File | Change |
 | --- | --- |
+| `0010_dodgebeer.sql` | Dodgebeer tables plus the starting roster |
 | `0009_resources.sql` | Resources app tables |
 | `0008_join_requests.sql` | `join_requests` table for sign-up approval |
 | `0007_calendar_feeds.sql` | `calendar_feeds` for Google and iPhone Calendar sync |
@@ -228,12 +235,15 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | Resources | Tile on Home (`/resources`, one tab). Three kinds of entry: **People** (an exec position or committee, with brothers from the app or typed names, each with an optional role like "Chair". A linked brother can show a full name that differs from his account name, e.g. "Erik Sandler" for the account "Erik"; both are searchable), **Form** (a link plus instructions) and **Info**. Grouped by section in browse view, with All/People/Forms/Info filters. Only A, B and C add, edit and delete (undo in Edit history); entries can be exec-only. |
 | Resources search | Runs on the phone, updates as you type. Matches word endings, unfinished words and small typos; built-in "same idea" groups (`synonyms.js`) link wording like "give me my money back" and "refund" to reimbursement; each entry also has hidden **Search words**. Title hits count most, then search words and people, then section, then details. The top result shows as a "Best match" card with an Open Form button. Searches that find nothing are saved without names, and A, B and C see them under Resources › Searches that found nothing. Details hold up to 10,000 characters, and indented lines (4 spaces per level) keep their indent. |
 | Resources content (Nov 10) | Sections: Exec Board, Committees, Forms, Chapter Info, Bylaws. Bylaws from `Delta-Chi-Bylaws 09.14.2026.docx.pdf`; each section's title is `Art. IX §F · Fines` style and its search words include every way to write the reference. The app is now the source of truth: edit there, not in the loader file. |
+| Dodgebeer | Under **More** on Home (`/dodgebeer`, tabs Rankings and Games). Same rules as the old site: Elo from 1000, K = 32, team rating = players' average, a loser who finished his beer gains 25% of the winners' gain, +5 per beer knocked and −4 per time knocked (each counted up to 4 a game); boards Overall, 1v1, 2v2, 3v3; tiers Chapter Legend (1080+), Exec Board (1030+), Brother (970+), Associate; Hall of Fame (Sharpshooter, Iron Liver, Shoey King, Naked Mile Legend). New: a brother's roster name links to his account automatically when the names match (or he taps This Is Me), so no "Who are you?"; a "You" card with rank and streak; rating-over-time line; fixing a game, not just deleting it; recent brothers first when picking; undo in Edit history. Any brother logs games, adds roster names and +1s shoeys and miles. Only the brother who logged a game, or A, B or C, can fix or delete it. Only A, B and C rename or remove names (not ones with games). A −1 on a shoey or mile works for whoever logged it, the brother it's for, or A, B and C. Each brother in a new game (except whoever logged it) gets a push like "1v1 vs Liam B. · +26 Elo, now #1", linking to `?dodgegame=ID`. |
+| Delta Die | Under **More** on Home; opens https://deltadie.netlify.app in a new tab. Not rebuilt: it keeps its own Supabase database and logins (teams, games, stats, approvals, votes, availability). Rebuild only with a full data move. |
 | Feel | iOS-style pushed pages with edge-swipe back, swipe-down sheets, large titles, haptics |
 
 Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 10 | **Dodgebeer** app (rebuilt from dchi-dodgebeer.netlify.app, which had the roster but no games yet) and a **More** list on Home holding Dodgebeer and a link to Delta Die. On production all 139 accounts were linked to roster names (exact names, nicknames like Andy/Andrew, small spelling differences, first-name-only accounts; "James" → James Townsend and "RK" → Rafeh Khan by elimination), and Garrett Ingram was added | Fun apps live in the main app without crowding the main tiles |
 | Nov 10 | Resources shows people's full names (linked brothers keep their account link); N. Ta corrected to Brady Ta; people load in one query (D1 allows only 100 bound values per query) | Account names like "Erik" or "Jordan" were too short |
 | Nov 10 | Resources loaded on production: 2027 exec board, committees (Internal and External Social, Rush, Assistant H's, J Board, Finance), 6 forms, alumni database, and the full bylaws split into 66 searchable sections, each with a plain summary on top | Brothers can look up any bylaw by number ("Article IX Section F", "art 9 f") or by question ("fine for missing chapter") |
 | Nov 10 | **Resources** app: exec, committees, forms and info with smart search; deep link `?resource=ID` | One place to find every form and who to ask, by any wording |

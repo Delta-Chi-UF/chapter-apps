@@ -318,6 +318,65 @@ check('brother cannot read missed searches', (await bro2.get('/api/resources/mis
 await admin.post('/api/resources/misses/clear', { q: 'where is the pizza' });
 check('A/B/C can clear a missed search', !(await admin.get('/api/resources/misses')).data.some((m) => m.q === 'where is the pizza'));
 
+// ---- dodgebeer app ----
+// The local database is reused between runs: start with no games and free up the roster name the test brother links to.
+sql(`DELETE FROM dodgebeer_game_players; DELETE FROM dodgebeer_games; DELETE FROM dodgebeer_feats;
+  UPDATE dodgebeer_players SET user_id = NULL, autolink = 1 WHERE name = 'Ryan Ramirez'; DELETE FROM rate_limits WHERE key LIKE 'dodgefeat:%';`);
+const dbBro = (await bro2.get('/api/dodgebeer')).data;
+const ryan = dbBro.players.find((p) => p.name === 'Ryan Ramirez');
+check('Dodgebeer starts with the chapter roster', dbBro.players.length >= 146 && Array.isArray(dbBro.games), dbBro.players.length);
+check('brother is linked to his roster name automatically', ryan && dbBro.me === ryan.id && ryan.user_id === broMe.user.id, JSON.stringify(ryan));
+check('no matching name means no link', (await social.get('/api/dodgebeer')).data.me === null);
+const sam = await social.post('/api/dodgebeer/players', { name: `Sam Social ${run}` });
+check('any brother can add a roster name', sam.status === 200 && sam.data.id > 0, JSON.stringify(sam.data));
+check('duplicate roster names are refused', (await social.post('/api/dodgebeer/players', { name: `sam social ${run}` })).status === 400);
+check('a brother can claim an unlinked name', (await social.post(`/api/dodgebeer/players/${sam.data.id}/claim`)).status === 200
+  && (await social.get('/api/dodgebeer')).data.me === sam.data.id);
+check('a name linked to someone else cannot be claimed', (await social.post(`/api/dodgebeer/players/${ryan.id}/claim`)).status === 400);
+const p1v1 = (winner, a = {}, b = {}) => ({ mode: '1v1', winner, players: [
+  { player_id: sam.data.id, team: 'a', knocks: 0, knocked: 2, finished: true, ...a }, { player_id: ryan.id, team: 'b', knocks: 2, knocked: 0, finished: false, ...b }] });
+check('wrong team size is refused', (await social.post('/api/dodgebeer/games', { ...p1v1('a'), mode: '2v2' })).status === 400);
+check('the same brother twice is refused', (await social.post('/api/dodgebeer/games', p1v1('a', { player_id: ryan.id }))).status === 400);
+check('a game needs a winner', (await social.post('/api/dodgebeer/games', p1v1(''))).status === 400);
+check('stats are capped', (await social.post('/api/dodgebeer/games', p1v1('a', { knocks: 99 }))).status === 400);
+const g1 = await social.post('/api/dodgebeer/games', p1v1('b'));
+check('any brother can log a game', g1.status === 200 && g1.data.id > 0, JSON.stringify(g1.data));
+const dbAfter = (await bro2.get('/api/dodgebeer')).data;
+const { compute: dodgeCompute } = await import('../shared/dodgebeer.js');
+const rated = dodgeCompute(dbAfter.players, dbAfter.games, dbAfter.feats).P;
+// Even match: winner +16, plus 2 knocks x5 = +26. Loser finished his beer: +4, knocked twice: -8, so -4.
+check('ratings use the old app\'s math', Math.round(rated.get(ryan.id).r.all) === 1026 && Math.round(rated.get(sam.data.id).r.all) === 996,
+  `${rated.get(ryan.id).r.all} ${rated.get(sam.data.id).r.all}`);
+await new Promise((r) => setTimeout(r, 1500));
+const ryanNote = (await bro2.get('/api/inbox')).data.find((n) => n.link === `/dodgebeer?dodgegame=${g1.data.id}`);
+check('players in the game get a notification with their rating change', ryanNote && /you won/.test(ryanNote.title) && /\+26 Elo, now #1/.test(ryanNote.body), JSON.stringify(ryanNote));
+check('the brother who logged it is not notified', !(await social.get('/api/inbox')).data.some((n) => n.link === `/dodgebeer?dodgegame=${g1.data.id}`));
+check('another brother cannot change someone else\'s game', (await bro2.put(`/api/dodgebeer/games/${g1.data.id}`, p1v1('a'))).status === 403
+  && (await bro2.del(`/api/dodgebeer/games/${g1.data.id}`)).status === 403);
+check('the brother who logged a game can fix it', (await social.put(`/api/dodgebeer/games/${g1.data.id}`, p1v1('a'))).status === 200
+  && (await bro2.get('/api/dodgebeer')).data.games.find((g) => g.id === g1.data.id).winner === 'a');
+check('A/B/C can delete any game', (await admin.del(`/api/dodgebeer/games/${g1.data.id}`)).status === 200
+  && !(await bro2.get('/api/dodgebeer')).data.games.some((g) => g.id === g1.data.id));
+const gDel = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'dodgebeer.game.delete' && h.entity_id === String(g1.data.id));
+const gUndo = gDel && await admin.post(`/api/admin/audit/${gDel.id}/revert`, { confirm: true });
+const gBack = (await bro2.get('/api/dodgebeer')).data.games.find((g) => g.id === g1.data.id);
+check('undo brings back a deleted game with its players', gUndo && gUndo.status === 200 && gBack && gBack.players.length === 2, JSON.stringify(gUndo && gUndo.data));
+check('a brother cannot rename roster names', (await bro2.put(`/api/dodgebeer/players/${sam.data.id}`, { name: 'Sammy' })).status === 403);
+check('a brother cannot remove roster names', (await bro2.del(`/api/dodgebeer/players/${sam.data.id}`)).status === 403);
+check('a brother with games cannot be removed', (await admin.del(`/api/dodgebeer/players/${ryan.id}`)).status === 400);
+const shoey = await bro2.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'shoey' });
+check('any brother can log a shoey', shoey.status === 200);
+check('feats must be a shoey or a naked mile', (await bro2.post('/api/dodgebeer/feats', { player_id: sam.data.id, type: 'keg stand' })).status === 400);
+check('the brother it was for can take it off', (await social.del(`/api/dodgebeer/feats/${shoey.data.id}`)).status === 200);
+const mile = await admin.post('/api/dodgebeer/feats', { player_id: ryan.id, type: 'mile' });
+check('an unrelated brother cannot take one off', (await social.del(`/api/dodgebeer/feats/${mile.data.id}`)).status === 403);
+const temp = await admin.post('/api/dodgebeer/players', { name: `Temp Brother ${run}` });
+check('A/B/C can rename and remove a name with no games', (await admin.put(`/api/dodgebeer/players/${temp.data.id}`, { name: `Temp Two ${run}` })).status === 200
+  && (await admin.del(`/api/dodgebeer/players/${temp.data.id}`)).status === 200);
+check('a brother can unlink himself', (await bro2.post(`/api/dodgebeer/players/${ryan.id}/unlink`)).status === 200);
+check('an unlinked name is not linked again automatically', (await bro2.get('/api/dodgebeer')).data.me === null);
+check('Dodgebeer needs a login', (await new Client().get('/api/dodgebeer')).status === 401);
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

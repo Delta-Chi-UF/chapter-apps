@@ -61,6 +61,7 @@ function readLink(href) {
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
+    dodgegame: q.get('dodgegame'),
   };
 }
 
@@ -87,7 +88,7 @@ function Main({ me, refreshMe }) {
 
   const openApp = useCallback((id, t) => {
     const a = appById(id);
-    if (!a) return;
+    if (!a || !a.tabs.length) return; // link-only apps (href) open in the browser instead
     setOpened((s) => (s.has(id) ? s : new Set([...s, id])));
     setAppId(id);
     setTab(t || a.tabs[0].id);
@@ -114,6 +115,7 @@ function Main({ me, refreshMe }) {
     else if (l.poll) go('polls', { poll: Number(l.poll) });
     else if (l.availability) go('polls', { availability: Number(l.availability) });
     else if (l.resource) go('resources', { resource: Number(l.resource) });
+    else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
     else if (l.inbox) setInboxOpen(true);
     else if (l.tab) go(l.tab);

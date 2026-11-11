@@ -17,6 +17,10 @@ const TABLES = {
   settings: { key: ['key'] },
   resources_items: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
   resources_members: { key: ['id'] },
+  dodgebeer_players: { key: ['id'] },
+  dodgebeer_games: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
+  dodgebeer_game_players: { key: ['id'] },
+  dodgebeer_feats: { key: ['id'] },
 };
 
 const COL_RE = /^[a-z_]+$/;
@@ -140,6 +144,10 @@ function labelFor(ch, row, L) {
     case 'availability_requests': return 'Availability request';
     case 'resources_items': return `Resources: ${r.title || 'entry'}`;
     case 'resources_members': return `Person: ${r.user_id ? L.users.get(r.user_id) || 'Brother' : r.name || 'Brother'}`;
+    case 'dodgebeer_players': return `Dodgebeer: ${r.name || 'brother'}`;
+    case 'dodgebeer_games': return `Dodgebeer game${r.mode ? ` (${r.mode})` : ''}`;
+    case 'dodgebeer_game_players': return 'Dodgebeer player in a game';
+    case 'dodgebeer_feats': return `Dodgebeer ${r.type === 'mile' ? 'naked mile' : 'shoey'}`;
     default: return ch.t;
   }
 }

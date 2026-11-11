@@ -65,10 +65,10 @@ async function deliver(env, n, userIds) {
   return { recipients: userIds.length, pushed };
 }
 
-export async function sendSystemNotification(env, { title, body, link, userIds }) {
+export async function sendSystemNotification(env, { title, body, link, userIds, label = 'A, B and C' }) {
   const n = await env.DB.prepare(
     "INSERT INTO notifications (title, body, link, audience, kind, status, created_at) VALUES (?, ?, ?, ?, 'system', 'scheduled', ?) RETURNING *"
-  ).bind(title, body, link, JSON.stringify({ type: 'people', value: userIds, label: 'A, B and C' }), now()).first();
+  ).bind(title, body, link, JSON.stringify({ type: 'people', value: userIds, label }), now()).first();
   return deliver(env, n, userIds);
 }
 
@@ -185,7 +185,8 @@ async function testPush(ctx) {
 const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 'role_categories', 'reset_requests', 'event_series', 'events',
   'school_days', 'groups', 'group_members', 'polls', 'poll_options', 'poll_votes', 'availability_requests', 'availability_slots',
   'availability_responses', 'notifications', 'notification_recipients', 'push_subscriptions', 'audit_log', 'settings', 'calendar_feeds',
-  'role_requests', 'join_requests', 'resources_items', 'resources_members', 'resources_misses'];
+  'role_requests', 'join_requests', 'resources_items', 'resources_members', 'resources_misses',
+  'dodgebeer_players', 'dodgebeer_games', 'dodgebeer_game_players', 'dodgebeer_feats'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

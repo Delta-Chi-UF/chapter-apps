@@ -21,21 +21,27 @@ export default function Home() {
       <p className="home-hi">{first ? `Hey ${first}.` : 'Welcome.'}</p>
 
       <div className="list-title">Apps</div>
-      <div className="app-grid">
-        {APPS.map((a) => {
-          const n = a.badge ? a.badge(me) : 0;
-          return (
-            <button key={a.id} className="app-tile" onClick={() => openApp(a.id)}>
-              <span className="app-icon">
-                <img src={a.icon} alt="" />
-                {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
-              </span>
-              <span className="app-name">{a.name}</span>
-              <span className="app-blurb">{a.blurb}</span>
-            </button>
-          );
-        })}
-      </div>
+      <AppGrid apps={APPS.filter((a) => !a.more)} me={me} openApp={openApp} />
+
+      {/* Less important apps: small rows under the main tiles, so they're easy to find but don't crowd Home. */}
+      {APPS.some((a) => a.more) && (
+        <>
+          <div className="list-title">More</div>
+          <div className="list">
+            {APPS.filter((a) => a.more).map((a) => {
+              const n = a.badge ? a.badge(me) : 0;
+              return (
+                <button key={a.id} className="row" onClick={() => (a.href ? window.open(a.href, '_blank', 'noopener') : openApp(a.id))}>
+                  <img className="more-icon" src={a.icon} alt="" />
+                  <div className="grow">{a.name}<div className="sub">{a.blurb}</div></div>
+                  {n > 0 && <span className="badge-dot static">{n > 9 ? '9+' : n}</span>}
+                  <Icon name="right" className="chev" />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <div className="list-title">Up next</div>
       <div className="list">
@@ -52,7 +58,28 @@ export default function Home() {
             </button>
           ))}
       </div>
+
       <p className="small muted center">Delta Chi · Florida Chapter</p>
     </Screen>
+  );
+}
+
+function AppGrid({ apps, me, openApp }) {
+  return (
+    <div className="app-grid">
+      {apps.map((a) => {
+        const n = a.badge ? a.badge(me) : 0;
+        return (
+          <button key={a.id} className="app-tile" onClick={() => openApp(a.id)}>
+            <span className="app-icon">
+              <img src={a.icon} alt="" />
+              {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+            </span>
+            <span className="app-name">{a.name}</span>
+            <span className="app-blurb">{a.blurb}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

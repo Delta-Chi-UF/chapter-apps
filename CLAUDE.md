@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a compact **More** list on Home (`more: true` in apps.jsx): **Dodgebeer** (chapter Elo rankings) and **Delta Die** (a link-only entry, `href`, to deltadie.netlify.app; its data lives in its own Supabase project, so don't rebuild it without moving all of that data). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -27,7 +27,7 @@ web/src/
   main.jsx            entry; registers /sw.js
   App.jsx             MAIN APP SHELL: login gate, notification gate, tab bar, app switching, deep links, inbox, AppCtx (useApp)
   apps.jsx            APP REGISTRY: one entry per app (tile, path, tabs, badge)
-  Home.jsx            main app Home: app tiles + "Up next" (next 10 calendar events)
+  Home.jsx            main app Home: app tiles, "More" list, "Up next" (next 10 calendar events)
   Auth.jsx            log in, sign up, join links, forgot password, profile setup, notification gate
   Profile.jsx         profile, test push, calendar sync link, password, log out (shared tab)
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
@@ -36,6 +36,7 @@ web/src/
   styles.css, native.css   design tokens (light/dark) and iOS behaviors
   apps/calendar/      Calendar.jsx, Events.jsx, Polls.jsx
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
+  apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
 worker/
   index.js            router (route table), CSRF check, session loading, security headers, cron entry
   lib.js              HttpError, json, validation (str/int/bool/dateStr/email), tokens, hashing, rate limits, auditStmt, getSetting
@@ -46,8 +47,10 @@ worker/
   webpush.js          Web Push encryption + VAPID signing
   apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
+  apps/dodgebeer/     dodgebeer.js (roster + account links, games, shoeys/miles, player pushes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
-migrations/           0001–0009, applied in order; never edit one that has run, add a new number
+shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
+migrations/           0001–0010, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -57,7 +60,7 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Gates:** no session → `Auth`; no name → `ProfileSetup`; notifications not allowed → `NotifyGate` (skipped on localhost). The main app is locked until notifications are on.
 - **Tab bar:** `[Home/Apps] + <open app's tabs> + Profile + Admin(A/B/C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)` (opening an app's tab opens that app). Each app's tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (`/calendar`) via `history.replaceState`, so `/calendar` links and Home Screen installs from that page land in the app.
-- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
 - **AppCtx (`useApp()`):** `me` (the `/api/me` payload), `refreshMe`, `toast(msg, 'error'?)`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus` (hand-off for deep links), `dataVersion`/`bump()` (refetch signal). It also still carries calendar-only values (`cats`, `canEdit`, `openEvent`, `openEventId`). New apps should keep their own state in their own components instead of adding to AppCtx.
 - **BellButton** (exported from App.jsx) goes in the top-right of every tab's title bar.
 

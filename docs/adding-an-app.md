@@ -15,7 +15,7 @@ Ask Zack (one question at a time, plain language) about anything not already set
 
 ## 1. Database: new migration
 
-Add `migrations/00NN_<id>.sql`, using the next unused number (the latest today is `0009`). Prefix table names with the app id so they're easy to spot. Store times as UTC ISO text and money as integer dollars or cents. Add `created_by`/`created_at` columns, and `deleted_at` if things should be restorable.
+Add `migrations/00NN_<id>.sql`, using the next unused number (the latest today is `0010`). Prefix table names with the app id so they're easy to spot. Store times as UTC ISO text and money as integer dollars or cents. Add `created_by`/`created_at` columns, and `deleted_at` if things should be restorable.
 
 ```sql
 -- migrations/0010_dues.sql
@@ -154,6 +154,7 @@ import Dues from './apps/dues/Dues.jsx';
 },
 ```
 
+- **Less important apps:** add `more: true` and the app shows as a small row under **More** on Home instead of a big tile. A link-only app (an outside site, not rebuilt) has `href`, `more: true` and `tabs: []`, and no `path`.
 - **Tab ids must be unique across all apps** (the shell finds an app by tab id), so prefix them if needed (`dues`, `dues-history`).
 - **Tab badges:** a tab can have its own `badge: (me) => n`.
 - **Home badge numbers:** these come from `/api/me`. Add a count to `badges` in `me()` in worker/auth.js (e.g. `badges: { polls: pollCount, dues: unpaidCount }`). Keep that query cheap, because `/api/me` runs every time the app opens.

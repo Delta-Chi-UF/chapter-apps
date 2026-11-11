@@ -22,6 +22,25 @@ const resourcesArt = `
   <circle cx="318" cy="314" r="72" fill="#fff" stroke="#7A0A1C" stroke-width="30"/>
   <path stroke="#7A0A1C" stroke-width="34" stroke-linecap="round" d="M370 366L420 416"/>`;
 
+// Dodgebeer tile: a beer mug with a ball flying at it.
+const dodgebeerArt = `
+  <path d="M352 236h28a46 46 0 0 1 46 46v52a46 46 0 0 1-46 46h-28" fill="none" stroke="#fff" stroke-width="30"/>
+  <rect x="150" y="196" width="214" height="232" rx="30" fill="#fff"/>
+  <path fill="#F3D9A4" d="M136 214c-10-40 22-74 60-66 14-34 66-44 94-16 34-18 80 6 80 48 14 6 12 34-8 34H156c-12 0-18-0-20 0z"/>
+  <rect x="196" y="256" width="24" height="134" rx="12" fill="#F3D9A4"/>
+  <rect x="294" y="256" width="24" height="134" rx="12" fill="#F3D9A4"/>
+  <circle cx="112" cy="356" r="46" fill="#7A0A1C"/>
+  <path stroke="#fff" stroke-width="12" stroke-linecap="round" d="M30 300h34M22 340h28M34 380h24" opacity=".85"/>`;
+
+// Delta Die tile: a tilted die showing five.
+const deltadieArt = `
+  <g transform="rotate(-12 256 256)">
+    <rect x="116" y="116" width="280" height="280" rx="56" fill="#fff"/>
+    <circle cx="186" cy="186" r="26" fill="#7A0A1C"/><circle cx="326" cy="186" r="26" fill="#7A0A1C"/>
+    <circle cx="256" cy="256" r="26" fill="#C8102E"/>
+    <circle cx="186" cy="326" r="26" fill="#7A0A1C"/><circle cx="326" cy="326" r="26" fill="#7A0A1C"/>
+  </g>`;
+
 // Hub icon: just the letters. The calendar art lives on as the Calendar app's tile.
 const hubArt = `
   <path fill="none" stroke="#fff" stroke-width="44" stroke-linejoin="miter" d="M80 370L162 170L244 370Z"/>
@@ -44,5 +63,7 @@ await Promise.all([
   sharp(badge).resize(96).png().toFile(`${out}/badge-96.png`),
   sharp(icon(1, art)).resize(180).png().toFile(`${out}/app-calendar.png`),
   sharp(icon(1, resourcesArt)).resize(180).png().toFile(`${out}/app-resources.png`),
+  sharp(icon(1, dodgebeerArt)).resize(180).png().toFile(`${out}/app-dodgebeer.png`),
+  sharp(icon(1, deltadieArt)).resize(180).png().toFile(`${out}/app-deltadie.png`),
 ]);
 console.log('Icons written to', out);
