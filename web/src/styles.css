@@ -40,8 +40,10 @@
   color-scheme: light dark;
 }
 
+/* Dark tokens: used when the phone is in dark mode (unless Profile › Appearance says Light),
+   or always when Appearance says Dark. Keep the two copies the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #000000;
     --bg2: #000000;
     --card: #1c1c1e;
@@ -78,6 +80,46 @@
     --school-finals: rgba(255, 111, 177, 0.15);
   }
 }
+
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg2: #000000;
+  --card: #1c1c1e;
+  --elev: #2c2c2e;
+  --text: #ffffff;
+  --text2: #98989f;
+  --text3: #636366;
+  --sep: rgba(84, 84, 88, 0.55);
+  --fill: rgba(120, 120, 128, 0.24);
+  --fill2: rgba(120, 120, 128, 0.36);
+  --accent: #ff375f;
+  --accent-soft: rgba(255, 55, 95, 0.18);
+  --good: #30d158;
+  --warn: #ff9f0a;
+  --bar: rgba(22, 22, 24, 0.88);
+  --shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+
+  --cat-1: #f2c53d;
+  --cat-2: #34c06c;
+  --cat-3: #ef3b55;
+  --cat-4: #64c2ff;
+  --cat-5: #5577e6;
+  --cat-6: #b06cec;
+  --cat-7: #ff6fb1;
+  --cat-8: #ff8a2a;
+  --cat-9: #9aa0a9;
+  --buff: #e6cf9c;
+  --gold: #f2c53d;
+  --silver: #c4c8cd;
+  --bronze: #d38b52;
+
+  --school-no_class: rgba(90, 150, 255, 0.14);
+  --school-reading: rgba(52, 192, 108, 0.14);
+  --school-finals: rgba(255, 111, 177, 0.15);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }

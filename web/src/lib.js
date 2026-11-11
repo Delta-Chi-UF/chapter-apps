@@ -159,3 +159,22 @@ export async function loadCommittees() {
     .map((i) => ({ id: i.id, title: i.title, members: i.members.filter((m) => m.user_id).map((m) => ({ user_id: m.user_id, label: m.label })) }))
     .filter((c) => c.members.length);
 }
+
+// Appearance (Profile › Appearance): 'auto' follows the phone, 'light' or 'dark' forces it. Saved on this device.
+export function getTheme() {
+  const t = store('theme');
+  return t === 'light' || t === 'dark' ? t : 'auto';
+}
+export function applyTheme(t = getTheme()) {
+  const root = document.documentElement;
+  if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+  // The status bar color follows the choice too.
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+    const own = /dark/.test(m.media) ? '#000000' : '#ffffff';
+    m.content = t === 'auto' ? own : t === 'dark' ? '#000000' : '#ffffff';
+  }
+}
+export function setTheme(t) {
+  store('theme', t);
+  applyTheme(t);
+}

@@ -33,7 +33,7 @@ web/src/
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
   ui.jsx              iOS-style UI kit (Screen, Page, Sheet, ActionSheet, Row, Toggle, Segmented, Avatar, Spinner, HoldButton, Icon, useLoad)
   lib.js              api() client, push helpers, haptics, formatting
-  styles.css, native.css   design tokens (light/dark) and iOS behaviors
+  styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx, Events.jsx, Polls.jsx
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js

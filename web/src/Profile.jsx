@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
-import { api, resizeImage, loadCommittees } from './lib.js';
-import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, useLoad } from './ui.jsx';
+import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
+import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, useLoad } from './ui.jsx';
 
 export default function Profile() {
   const { me, refreshMe, toast } = useApp();
@@ -10,6 +10,7 @@ export default function Profile() {
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
   const [sync, setSync] = useState(false);
+  const [theme, setThemeState] = useState(getTheme);
   const { data: committees } = useLoad(() => loadCommittees().catch(() => []), []);
   const mine = (committees || []).map((c) => ({ ...c, me: c.members.find((m) => m.user_id === u.id) })).filter((c) => c.me);
   const dirty = f.name !== u.name || String(f.grad_year) !== String(u.grad_year || '') || f.pledge_class !== (u.pledge_class || '') || f.phone !== (u.phone || '');
@@ -80,6 +81,15 @@ export default function Profile() {
           <p className="list-foot">A, B and C set committees in the Resources app. You can make events for your committee in Calendar.</p>
         </>
       )}
+
+      <div className="list-title">Appearance</div>
+      <div className="list">
+        <div className="row stack">
+          <Segmented options={[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']]} value={theme}
+            onChange={(t) => { setTheme(t); setThemeState(t); }} />
+        </div>
+      </div>
+      <p className="list-foot">Automatic matches your phone's setting. Saved on this phone.</p>
 
       <div className="list-title">Notifications</div>
       <div className="list">
