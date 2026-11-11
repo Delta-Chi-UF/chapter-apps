@@ -1,13 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, catStyle } from './lib.js';
-import { Icon, Screen, useLoad } from './ui.jsx';
+import { Icon, Screen, Sheet, useLoad } from './ui.jsx';
 import { APPS } from './apps.jsx';
 import { todayKey, addDays, dateKey, fmtDate, fmtTime } from '../../shared/time.js';
 
 export default function Home() {
   const { me, openApp, openEvent, dataVersion } = useApp();
   const first = (me.user.name || '').split(' ')[0];
+  const [moreOpen, setMoreOpen] = useState(false);
+  const main = APPS.filter((a) => !a.more);
+  const more = APPS.filter((a) => a.more);
+  const moreBadge = more.reduce((n, a) => n + badgeOf(a, me), 0);
 
   // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.
   const today = todayKey();
@@ -20,28 +24,20 @@ export default function Home() {
     <Screen title="Delta Chi" right={<BellButton />}>
       <p className="home-hi">{first ? `Hey ${first}.` : 'Welcome.'}</p>
 
-      <div className="list-title">Apps</div>
-      <AppGrid apps={APPS.filter((a) => !a.more)} me={me} openApp={openApp} />
-
-      {/* Less important apps: small rows under the main tiles, so they're easy to find but don't crowd Home. */}
-      {APPS.some((a) => a.more) && (
-        <>
-          <div className="list-title">More</div>
-          <div className="list">
-            {APPS.filter((a) => a.more).map((a) => {
-              const n = a.badge ? a.badge(me) : 0;
-              return (
-                <button key={a.id} className="row" onClick={() => (a.href ? window.open(a.href, '_blank', 'noopener') : openApp(a.id))}>
-                  <img className="more-icon" src={a.icon} alt="" />
-                  <div className="grow">{a.name}<div className="sub">{a.blurb}</div></div>
-                  {n > 0 && <span className="badge-dot static">{n > 9 ? '9+' : n}</span>}
-                  <Icon name="right" className="chev" />
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+      {/* Apps take one row of small icons, like an iPhone home screen, so "Up next" sits near the top.
+          Less important apps (more: true) live in a "More" folder at the end of the row. */}
+      <div className="app-row">
+        {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => openApp(a.id)} />)}
+        {more.length > 0 && (
+          <button className="app-btn" onClick={() => setMoreOpen(true)}>
+            <span className="app-icon folder">
+              {more.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
+              {moreBadge > 0 && <span className="badge-dot">{moreBadge > 9 ? '9+' : moreBadge}</span>}
+            </span>
+            <span className="app-label">More</span>
+          </button>
+        )}
+      </div>
 
       <div className="list-title">Up next</div>
       <div className="list">
@@ -60,26 +56,38 @@ export default function Home() {
       </div>
 
       <p className="small muted center">Delta Chi · Florida Chapter</p>
+      {moreOpen && (
+        <Sheet title="More" left="Done" onClose={() => setMoreOpen(false)}>
+          <div className="list">
+            {more.map((a) => {
+              const n = badgeOf(a, me);
+              return (
+                <button key={a.id} className="row" onClick={() => { setMoreOpen(false); if (a.href) window.open(a.href, '_blank', 'noopener'); else openApp(a.id); }}>
+                  <img className="more-icon" src={a.icon} alt="" />
+                  <div className="grow">{a.name}<div className="sub">{a.blurb}</div></div>
+                  {n > 0 && <span className="badge-dot static">{n > 9 ? '9+' : n}</span>}
+                  <Icon name="right" className="chev" />
+                </button>
+              );
+            })}
+          </div>
+        </Sheet>
+      )}
     </Screen>
   );
 }
 
-function AppGrid({ apps, me, openApp }) {
+const badgeOf = (a, me) => (a.badge ? a.badge(me) : 0);
+
+function AppIcon({ app, me, onOpen }) {
+  const n = badgeOf(app, me);
   return (
-    <div className="app-grid">
-      {apps.map((a) => {
-        const n = a.badge ? a.badge(me) : 0;
-        return (
-          <button key={a.id} className="app-tile" onClick={() => openApp(a.id)}>
-            <span className="app-icon">
-              <img src={a.icon} alt="" />
-              {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
-            </span>
-            <span className="app-name">{a.name}</span>
-            <span className="app-blurb">{a.blurb}</span>
-          </button>
-        );
-      })}
-    </div>
+    <button className="app-btn" onClick={onOpen}>
+      <span className="app-icon">
+        <img src={app.icon} alt="" />
+        {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+      </span>
+      <span className="app-label">{app.name}</span>
+    </button>
   );
 }

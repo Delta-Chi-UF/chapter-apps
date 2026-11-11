@@ -59,7 +59,7 @@ What happens on a typical request:
 ## The main app shell (how apps fit in)
 
 - **App registry** (`web/src/apps.jsx`): one entry per app with `id`, `name`, `blurb`, `icon`, `path` (such as `/calendar`), its `tabs` and an optional `badge(me)`. `more: true` lists the app under **More** on Home instead of as a big tile. `href` makes a link-only app (no path, no tabs) that opens another site in a new tab.
-- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, the main app tiles, a compact **More** list (small icon rows for less important apps), and an "Up next" list showing the next 10 events in the coming two months.
+- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, one row of small app icons (like an iPhone home screen) ending in a **More** folder that opens a sheet of the less important apps, and an "Up next" list showing the next 10 events in the coming two months.
 - **Gates** (`web/src/App.jsx`), in order:
   1. No session shows the login screen.
   2. No name shows profile setup.
@@ -243,6 +243,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 10 | Home apps shrunk to one row of small icons; the More list became a **More** folder icon that opens a sheet | Most brothers open the app for "Up next", which now shows about 8 events on a phone instead of 2 |
 | Nov 10 | **Dodgebeer** app (rebuilt from dchi-dodgebeer.netlify.app, which had the roster but no games yet) and a **More** list on Home holding Dodgebeer and a link to Delta Die. On production all 139 accounts were linked to roster names (exact names, nicknames like Andy/Andrew, small spelling differences, first-name-only accounts; "James" → James Townsend and "RK" → Rafeh Khan by elimination), and Garrett Ingram was added | Fun apps live in the main app without crowding the main tiles |
 | Nov 10 | Resources shows people's full names (linked brothers keep their account link); N. Ta corrected to Brady Ta; people load in one query (D1 allows only 100 bound values per query) | Account names like "Erik" or "Jordan" were too short |
 | Nov 10 | Resources loaded on production: 2027 exec board, committees (Internal and External Social, Rush, Assistant H's, J Board, Finance), 6 forms, alumni database, and the full bylaws split into 66 searchable sections, each with a plain summary on top | Brothers can look up any bylaw by number ("Article IX Section F", "art 9 f") or by question ("fine for missing chapter") |

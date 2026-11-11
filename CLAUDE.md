@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a compact **More** list on Home (`more: true` in apps.jsx): **Dodgebeer** (chapter Elo rankings) and **Delta Die** (a link-only entry, `href`, to deltadie.netlify.app; its data lives in its own Supabase project, so don't rebuild it without moving all of that data). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a **More** folder at the end of the Home icon row (`more: true` in apps.jsx): **Dodgebeer** (chapter Elo rankings) and **Delta Die** (a link-only entry, `href`, to deltadie.netlify.app; its data lives in its own Supabase project, so don't rebuild it without moving all of that data). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -27,7 +27,7 @@ web/src/
   main.jsx            entry; registers /sw.js
   App.jsx             MAIN APP SHELL: login gate, notification gate, tab bar, app switching, deep links, inbox, AppCtx (useApp)
   apps.jsx            APP REGISTRY: one entry per app (tile, path, tabs, badge)
-  Home.jsx            main app Home: app tiles, "More" list, "Up next" (next 10 calendar events)
+  Home.jsx            main app Home: one row of app icons with a "More" folder, then "Up next" (next 10 calendar events)
   Auth.jsx            log in, sign up, join links, forgot password, profile setup, notification gate
   Profile.jsx         profile, test push, calendar sync link, password, log out (shared tab)
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
