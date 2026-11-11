@@ -206,6 +206,7 @@ export function EventItem({ ev, day, onOpen }) {
         <div className="t">
           <span className="txt">{ev.title}</span>
           {ev.visibility === 'exec' && <Icon name="lock" className="mini" />}
+          {ev.people && <Icon name="users" className="mini" />}
           {ev.series_id && <Icon name="repeat" className="mini" />}
         </div>
         {(ev.location || (ev.mandatory && ev.fine_amount)) && (

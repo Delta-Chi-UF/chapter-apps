@@ -3,6 +3,7 @@
 // what he'd see in the app (exec-only events only for exec) and dies the moment he is deactivated or resets it.
 import { HttpError, now, randomToken } from '../../lib.js';
 import { loadPerms } from '../../auth.js';
+import { visFilter } from './events.js';
 import { localToIso, dateKey, addDays, todayKey } from '../../../shared/time.js';
 
 const FEED_PATH = '/api/calendar-feed/';
@@ -43,12 +44,13 @@ async function feed(ctx) {
   if (!row) throw new HttpError(404, 'Not found');
 
   const perms = await loadPerms(db, row.user_id);
+  const v = visFilter(perms.isExec, row.user_id);
   const today = todayKey();
   const { results } = await db.prepare(
     `SELECT e.*, c.name AS category FROM events e JOIN categories c ON c.id = e.category_id
-     WHERE e.deleted_at IS NULL AND e.end_at > ? AND e.start_at < ?${perms.isExec ? '' : " AND e.visibility = 'everyone'"}
+     WHERE e.deleted_at IS NULL AND e.end_at > ? AND e.start_at < ?${v.sql}
      ORDER BY e.start_at LIMIT 3000`
-  ).bind(localToIso(`${addDays(today, -60)}T00:00`), localToIso(`${addDays(today, 400)}T00:00`)).all();
+  ).bind(localToIso(`${addDays(today, -60)}T00:00`), localToIso(`${addDays(today, 400)}T00:00`), ...v.args).all();
 
   // Note when the link was last used (at most hourly) so a reset can be judged later.
   if (!row.last_fetched_at || Date.now() - Date.parse(row.last_fetched_at) > 3600 * 1000) {
@@ -98,7 +100,7 @@ function vevent(origin, e) {
   const about = [
     e.category,
     e.mandatory ? `Mandatory${e.fine_amount ? ` · $${e.fine_amount} fine` : ''}` : 'Optional',
-    e.visibility === 'exec' ? 'Exec only' : null,
+    e.visibility === 'exec' ? 'Exec only' : e.people ? 'Specific people' : null,
   ].filter(Boolean).join(' · ');
   lines.push(`DESCRIPTION:${esc([about, e.description].filter(Boolean).join('\n\n'))}`);
   lines.push(`CATEGORIES:${esc(e.category)}`, `URL:${origin}/calendar?event=${e.id}`, 'END:VEVENT');

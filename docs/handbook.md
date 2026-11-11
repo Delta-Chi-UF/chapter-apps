@@ -91,7 +91,7 @@ The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (
 | --- | --- |
 | `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
 | `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
-| `migrations/0001`–`0011` | Schema and seed data (see Data model) |
+| `migrations/0001`–`0012` | Schema and seed data (see Data model) |
 | `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
 | `shared/dodgebeer.js` | Dodgebeer Elo math (used by the app to show ratings and by the Worker for notifications) |
 | `worker/index.js` | Router, CSRF, sessions, headers, cron |
@@ -137,7 +137,7 @@ There are 31 tables. Tables used by every app belong to the main app; each app a
 | `audit_log` | Every change with a plain-English summary; before and after rows for undo | Main app |
 | `rate_limits`, `settings` | Lockouts; settings, switches and join-link tokens | Main app |
 | `categories`, `role_categories` | The 9 colored event categories and which roles edit which | Calendar |
-| `events`, `event_series` | Events (UTC times, soft-deleted) and repeat rules | Calendar |
+| `events`, `event_series` | Events (UTC times, soft-deleted; `people` = JSON list of user ids for people-only events) and repeat rules | Calendar |
 | `school_days` | No-class, reading and finals days | Calendar |
 | `polls`, `poll_options`, `poll_votes` | Question and pick-a-time polls | Calendar |
 | `availability_requests`, `availability_slots`, `availability_responses` | Full-week availability grids | Calendar |
@@ -152,6 +152,7 @@ Migrations, applied in order (never edit one that has run; add a new number):
 
 | File | Change |
 | --- | --- |
+| `0012_event_people.sql` | `events.people` for events made for specific people |
 | `0011_dodgebeer_game_feats.sql` | `shoeys` and `miles` columns on `dodgebeer_game_players` |
 | `0010_dodgebeer.sql` | Dodgebeer tables plus the starting roster |
 | `0009_resources.sql` | Resources app tables |
@@ -215,7 +216,7 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
   - Sign-ups: 10 per IP per hour.
   - Password changes and resets are limited too.
 - **No account hints:** login errors never reveal whether an account exists. The one exception: someone waiting for approval who enters their own correct password is told they're still waiting.
-- **Exec-only data:** exec-only events are filtered in SQL, and the calendar feed applies the same rule.
+- **Exec-only and people-only data:** exec-only events and events for specific people are filtered in SQL (`visFilter` in `worker/apps/calendar/events.js`), and the calendar feed applies the same rule.
 - **Headers, SQL and input:** CSP, HSTS and no framing on every response. All SQL is parameterized, and input is validated on the server.
 - **Secrets:** only `VAPID_PRIVATE_JWK`, stored as a Worker secret and never in the repo.
 
@@ -225,13 +226,13 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | --- | --- |
 | Main app | Delta Chi Home with app tiles and the next 10 events; one install, login and notification permission for every app; ΔΧ icon |
 | Calendar | Month (default), week, day and list views; weeks start Monday; swipe between periods; Today button; category chips that filter and double as the legend; light and dark mode |
-| Events | 9 color-coded categories; mandatory events shown solid, optional ones tinted; fine amounts; deadlines; Everyone or Exec-only; weekly, every-other-week or monthly repeats with "this event" or "this and all future" edits; soft delete |
+| Events | 9 color-coded categories; mandatory events shown solid, optional ones tinted; fine amounts; deadlines; who can see it: Everyone, Exec only, or **Pick people** (single brothers or whole committees from Resources; only they, the brother who made it, and exec see it); weekly, every-other-week or monthly repeats with "this event" or "this and all future" edits; soft delete |
 | Calendar sync | Profile › Your calendar gives each brother a secret `.ics` link with "Add to Google Calendar" and "Add to iPhone Calendar" buttons. It covers 60 days back and 400 days ahead, exec-only events go only to exec, it refreshes about hourly, the brother can reset it, and it stops working if he's deactivated. |
 | Edit history | Every change logged in plain English; undo and redo with a preview and conflict warning |
 | Polls | Question and pick-a-time polls; single or multiple choice; named or anonymous; end time; the winning time can become an event; badge counts unanswered polls |
 | Availability | Full-week grids in 30-minute slots with a heatmap |
 | Notifications | Written by A, B or C to everyone, exec, a group, a role or picked people; send now or schedule; push plus a bell inbox; recipients are fixed when it sends |
-| Profiles | Photo, grad year, pledge class, phone (visible to exec only), role badges, test push, change password, calendar link |
+| Profiles | Photo, grad year, pledge class, phone (visible to exec only), role badges, committees (from Resources), test push, change password, calendar link |
 | Admin | People and invites, join links, the Approve new sign-ups switch, join and position approvals, roles and edit-rights switches, password resets, groups, history, school-calendar shading |
 | Resources | Tile on Home (`/resources`, one tab). Three kinds of entry: **People** (an exec position or committee, with brothers from the app or typed names, each with an optional role like "Chair". A linked brother can show a full name that differs from his account name, e.g. "Erik Sandler" for the account "Erik"; both are searchable), **Form** (a link plus instructions) and **Info**. Grouped by section in browse view, with All/People/Forms/Info filters. Only A, B and C add, edit and delete (undo in Edit history); entries can be exec-only. |
 | Resources search | Runs on the phone, updates as you type. Matches word endings, unfinished words and small typos; built-in "same idea" groups (`synonyms.js`) link wording like "give me my money back" and "refund" to reimbursement; each entry also has hidden **Search words**. Title hits count most, then search words and people, then section, then details. The top result shows as a "Best match" card with an Open Form button. Searches that find nothing are saved without names, and A, B and C see them under Resources › Searches that found nothing. Details hold up to 10,000 characters, and indented lines (4 spaces per level) keep their indent. |
@@ -244,6 +245,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 11 | Events for specific people: the event form's Who can see it has **Pick people**, with a Committees section (from the Resources app, yours first) that adds a whole committee in one tap. Those brothers, the brother who made it and exec see it, in the app and in synced calendars. Profiles list the brother's committees | Exec wanted events for one person or their committee without showing them to the whole chapter |
 | Nov 11 | Dodgebeer shoeys and naked miles moved into games: each brother's line in a game has Shoeys and Naked miles (0–5); the profile +1/−1 buttons and the `/api/dodgebeer/feats` routes are gone. On production, 124 profile-added naked miles were deleted (118 on Garrett Ingram, 6 on Luke Caiano); the 5 believable single ones were kept as frozen counts | Brothers were spamming other brothers' profiles (Garrett got 118 naked miles in about 2 hours) |
 | Nov 10 | Home apps shrunk to one row of small icons; the More list became a **More** folder icon that opens a sheet | Most brothers open the app for "Up next", which now shows about 8 events on a phone instead of 2 |
 | Nov 10 | **Dodgebeer** app (rebuilt from dchi-dodgebeer.netlify.app, which had the roster but no games yet) and a **More** list on Home holding Dodgebeer and a link to Delta Die. On production all 139 accounts were linked to roster names (exact names, nicknames like Andy/Andrew, small spelling differences, first-name-only accounts; "James" → James Townsend and "RK" → Rafeh Khan by elimination), and Garrett Ingram was added | Fun apps live in the main app without crowding the main tiles |

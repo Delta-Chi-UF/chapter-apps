@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
-import { api, resizeImage } from './lib.js';
-import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner } from './ui.jsx';
+import { api, resizeImage, loadCommittees } from './lib.js';
+import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, useLoad } from './ui.jsx';
 
 export default function Profile() {
   const { me, refreshMe, toast } = useApp();
@@ -10,6 +10,8 @@ export default function Profile() {
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
   const [sync, setSync] = useState(false);
+  const { data: committees } = useLoad(() => loadCommittees().catch(() => []), []);
+  const mine = (committees || []).map((c) => ({ ...c, me: c.members.find((m) => m.user_id === u.id) })).filter((c) => c.me);
   const dirty = f.name !== u.name || String(f.grad_year) !== String(u.grad_year || '') || f.pledge_class !== (u.pledge_class || '') || f.phone !== (u.phone || '');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -65,6 +67,19 @@ export default function Profile() {
       </div>
       <p className="list-foot">Phone is visible to exec only. Roles are set by A, B and C.</p>
       {dirty && <button className="btn" style={{ marginBottom: 22 }} onClick={save}>Save changes</button>}
+
+      {committees && (mine.length > 0 || me.perms.isExec) && (
+        <>
+          <div className="list-title">Committees</div>
+          <div className="list">
+            {mine.map((c) => (
+              <div className="row" key={c.id}><Icon name="users" className="ico" /><div className="grow">{c.title}</div>{c.me.label && <span className="muted">{c.me.label}</span>}</div>
+            ))}
+            {!mine.length && <div className="row"><div className="grow muted">None yet</div></div>}
+          </div>
+          <p className="list-foot">A, B and C set committees in the Resources app. You can make events for your committee in Calendar.</p>
+        </>
+      )}
 
       <div className="list-title">Notifications</div>
       <div className="list">

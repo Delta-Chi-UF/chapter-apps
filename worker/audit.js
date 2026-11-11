@@ -111,7 +111,7 @@ async function lookups(db) {
 
 const FIELD_NAMES = {
   title: 'Title', category_id: 'Category', start_at: 'Starts', end_at: 'Ends', all_day: 'All day', is_deadline: 'Deadline',
-  location: 'Location', description: 'Notes', mandatory: 'Mandatory', fine_amount: 'Fine', visibility: 'Visibility',
+  location: 'Location', description: 'Notes', mandatory: 'Mandatory', fine_amount: 'Fine', visibility: 'Visibility', people: 'For',
   series_id: 'Series', status: 'Status', enabled: 'Edit rights', closed_at: 'Closed', deleted_at: 'Deleted',
   kind: 'Type', label: 'Label', value: 'Value', role_ids: 'Roles on signup',
   section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
@@ -126,6 +126,7 @@ function fmtVal(field, v, L, row) {
   }
   if (['all_day', 'is_deadline', 'mandatory', 'enabled', 'exec_only'].includes(field)) return v ? 'Yes' : 'No';
   if (field === 'fine_amount') return `$${v}`;
+  if (field === 'people') return JSON.parse(v).map((id) => L.users.get(id) || 'someone').join(', ');
   if (field === 'closed_at' || field === 'deleted_at') return 'Yes';
   return String(v);
 }

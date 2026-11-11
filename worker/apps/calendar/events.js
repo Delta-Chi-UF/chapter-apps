@@ -9,16 +9,28 @@ const SELECT = `SELECT e.*, s.rule AS series_rule, s.until AS series_until,
   LEFT JOIN users uu ON uu.id = e.updated_by`;
 
 const EVENT_COLS = ['id', 'title', 'category_id', 'start_at', 'end_at', 'all_day', 'is_deadline', 'location', 'description',
-  'mandatory', 'fine_amount', 'visibility', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
+  'mandatory', 'fine_amount', 'visibility', 'people', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
 
 export const snapshot = (row) => Object.fromEntries(EVENT_COLS.map((c) => [c, row[c] ?? null]));
 export const evChange = (row) => ({ t: 'events', k: { id: row.id }, r: row ? snapshot(row) : null });
 
 function out(ctx, e) {
-  return { ...e, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, can_edit: ctx.perms.editCats.has(e.category_id) };
+  return {
+    ...e, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory,
+    people: e.people ? JSON.parse(e.people) : null, can_edit: ctx.perms.editCats.has(e.category_id),
+  };
 }
 
-const visClause = (ctx) => (ctx.perms.isExec ? '' : " AND e.visibility = 'everyone'");
+// Who can see an event: exec see everything. Everyone else sees "everyone" events, except
+// people-only ones, which only the picked brothers and the brother who made it see.
+export function visFilter(isExec, userId) {
+  if (isExec) return { sql: '', args: [] };
+  return {
+    sql: " AND e.visibility = 'everyone' AND (e.people IS NULL OR e.created_by = ? OR EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?))",
+    args: [userId, userId],
+  };
+}
+const vis = (ctx) => visFilter(ctx.perms.isExec, ctx.user.id);
 
 async function categories(db) {
   const { results } = await db.prepare('SELECT id, name, default_visibility FROM categories').all();
@@ -29,21 +41,43 @@ async function list(ctx) {
   const from = dateStr(ctx.url.searchParams.get('from'), 'from');
   const to = dateStr(ctx.url.searchParams.get('to'), 'to');
   if (daysBetween(from, to) > 400 || to <= from) throw new HttpError(400, 'Range is invalid');
+  const v = vis(ctx);
   const { results } = await ctx.env.DB.prepare(
-    `${SELECT} WHERE e.deleted_at IS NULL AND e.start_at < ? AND e.end_at > ?${visClause(ctx)} ORDER BY e.all_day DESC, e.start_at LIMIT 2000`
-  ).bind(localToIso(to), localToIso(from)).all();
+    `${SELECT} WHERE e.deleted_at IS NULL AND e.start_at < ? AND e.end_at > ?${v.sql} ORDER BY e.all_day DESC, e.start_at LIMIT 2000`
+  ).bind(localToIso(to), localToIso(from), ...v.args).all();
   return results.map((e) => out(ctx, e));
 }
 
-// Exec-only events are invisible (404) to brothers, never just "forbidden".
+// Hidden events are invisible (404) to brothers, never just "forbidden".
 async function loadVisible(ctx, id) {
-  const e = await ctx.env.DB.prepare(`${SELECT} WHERE e.id = ?${visClause(ctx)}`).bind(id).first();
+  const v = vis(ctx);
+  const e = await ctx.env.DB.prepare(`${SELECT} WHERE e.id = ?${v.sql}`).bind(id, ...v.args).first();
   if (!e || e.deleted_at) throw new HttpError(404, 'Event not found');
   return e;
 }
 
 async function getOne(ctx) {
-  return out(ctx, await loadVisible(ctx, ctx.params.id));
+  const ev = out(ctx, await loadVisible(ctx, ctx.params.id));
+  if (ev.people) {
+    const { results } = await ctx.env.DB.prepare(
+      'SELECT u.id, u.name, u.email FROM users u JOIN json_each(?) j ON j.value = u.id ORDER BY u.name COLLATE NOCASE'
+    ).bind(JSON.stringify(ev.people)).all();
+    ev.people_list = results.map((u) => ({ id: u.id, name: u.name || u.email.split('@')[0] }));
+  }
+  return ev;
+}
+
+// Picked people must be active brothers. Stored sorted by id so edits compare cleanly.
+async function parsePeople(db, raw) {
+  if (!Array.isArray(raw)) throw new HttpError(400, 'Pick at least one person');
+  const ids = [...new Set(raw.map((v) => int(v, 'Person')))].sort((a, b) => a - b);
+  if (!ids.length) throw new HttpError(400, 'Pick at least one person');
+  if (ids.length > 300) throw new HttpError(400, 'Too many people');
+  // Brothers deactivated since they were picked drop off quietly.
+  const { results } = await db.prepare("SELECT u.id FROM users u JOIN json_each(?) j ON j.value = u.id WHERE u.status = 'active' ORDER BY u.id")
+    .bind(JSON.stringify(ids)).all();
+  if (!results.length) throw new HttpError(400, 'Pick at least one active brother');
+  return JSON.stringify(results.map((r) => r.id));
 }
 
 function requireCat(ctx, catId) {
@@ -76,7 +110,10 @@ async function parseInput(ctx, b) {
     if (daysBetween(startLocal.slice(0, 10), endLocal.slice(0, 10)) > 14) throw new HttpError(400, 'Events can last at most 14 days');
   }
   const mandatory = bool(b.mandatory);
-  const visibility = b.visibility === 'exec' || b.visibility === 'everyone' ? b.visibility : cat.default_visibility;
+  // "people" is stored as visibility 'everyone' plus the list of picked brothers.
+  const forPeople = b.visibility === 'people';
+  const visibility = forPeople ? 'everyone' : b.visibility === 'exec' || b.visibility === 'everyone' ? b.visibility : cat.default_visibility;
+  const people = forPeople ? await parsePeople(ctx.env.DB, b.people) : null;
   return {
     fields: {
       title: str(b.title, 'Title', { min: 1, max: 120 }),
@@ -90,6 +127,7 @@ async function parseInput(ctx, b) {
       mandatory,
       fine_amount: mandatory ? int(b.fine_amount, 'Fine', { min: 0, max: 10000, optional: true }) : null,
       visibility,
+      people,
     },
     startLocal,
     endLocal,
@@ -101,7 +139,7 @@ const whenText = (e) => (e.all_day ? fmtDate(dateKey(e.start_at)) : `${fmtDate(d
 
 const FIELD_LABELS = {
   title: 'title', category_id: 'category', start_at: 'time', end_at: 'time', all_day: 'time', is_deadline: 'type',
-  location: 'location', description: 'notes', mandatory: 'mandatory', fine_amount: 'fine', visibility: 'visibility',
+  location: 'location', description: 'notes', mandatory: 'mandatory', fine_amount: 'fine', visibility: 'visibility', people: "who it's for",
 };
 
 export function describeEdit(actorName, before, after, extra = 0) {
@@ -227,7 +265,8 @@ async function remove(ctx) {
 
 async function history(ctx) {
   const id = int(ctx.params.id, 'id');
-  const ev = await ctx.env.DB.prepare(`SELECT category_id, visibility FROM events e WHERE e.id = ?${visClause(ctx)}`).bind(id).first();
+  const v = vis(ctx);
+  const ev = await ctx.env.DB.prepare(`SELECT category_id, visibility FROM events e WHERE e.id = ?${v.sql}`).bind(id, ...v.args).first();
   if (!ev) throw new HttpError(404, 'Event not found');
   if (!ctx.perms.admin && !ctx.perms.editCats.has(ev.category_id)) throw new HttpError(403, 'Only editors can see event history');
   const pattern = `%"k":{"id":${id}}%`;

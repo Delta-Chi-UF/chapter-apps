@@ -149,3 +149,13 @@ export async function resizeImage(file, size = 320) {
     URL.revokeObjectURL(url);
   }
 }
+
+// Committees come from the Resources app: "people" entries in a section named like "Committees".
+// A/B/C keep the members there, so event pickers and profiles stay in sync with it.
+export async function loadCommittees() {
+  const items = await api('/api/resources');
+  return items
+    .filter((i) => i.kind === 'people' && /committee/i.test(i.section))
+    .map((i) => ({ id: i.id, title: i.title, members: i.members.filter((m) => m.user_id).map((m) => ({ user_id: m.user_id, label: m.label })) }))
+    .filter((c) => c.members.length);
+}

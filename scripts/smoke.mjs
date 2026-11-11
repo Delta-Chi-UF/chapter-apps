@@ -132,6 +132,22 @@ check('brother fetching an exec event directly gets 404', (await bro.get(`/api/e
 check('brother cannot read exec event history', (await bro.get(`/api/events/${secret.data.id}/history`)).status === 404);
 check('social chair (exec) sees exec events', (await social.get(`/api/events?from=${day(0)}&to=${day(10)}`)).data.some((e) => e.id === secret.data.id));
 
+// ---- events for specific people ----
+const broUserId = (await bro.get('/api/me')).data.user.id;
+const pBody = { title: 'Pledge interview', category_id: 3, start: `${day(5)}T18:00`, end: `${day(5)}T18:30`, visibility: 'people' };
+check('a people-only event needs at least one person', (await admin.post('/api/events', { ...pBody, people: [] })).status === 400);
+const pev = await admin.post('/api/events', { ...pBody, people: [broUserId, broUserId] });
+check('exec can make an event for specific people', pev.status === 200 && JSON.stringify(pev.data.people) === JSON.stringify([broUserId]) && pev.data.visibility === 'everyone', JSON.stringify(pev.data));
+const inList = async (c, id) => (await c.get(`/api/events?from=${day(0)}&to=${day(10)}`)).data.some((e) => e.id === id);
+const pOne = await bro.get(`/api/events/${pev.data.id}`);
+check('a picked brother sees the event, with who it is for', await inList(bro, pev.data.id) && pOne.status === 200 && pOne.data.people_list[0].name === 'Ryan Ramirez', JSON.stringify(pOne.data));
+check('a brother who was not picked does not see it', !(await inList(open1, pev.data.id)) && (await open1.get(`/api/events/${pev.data.id}`)).status === 404);
+check('other exec still see people-only events', await inList(social, pev.data.id));
+const pOpen = await admin.put(`/api/events/${pev.data.id}`, { ...pBody, visibility: 'everyone' });
+check('switching back to Everyone shows it to all brothers', pOpen.status === 200 && pOpen.data.people === null && await inList(open1, pev.data.id), JSON.stringify(pOpen.data));
+await admin.put(`/api/events/${pev.data.id}`, { ...pBody, people: [broUserId] });
+check('editing back to specific people hides it again', !(await inList(open1, pev.data.id)));
+
 // ---- repeating events ----
 const series = await admin.post('/api/events', { title: 'FDF', category_id: 2, start: `${day(1)}T21:00`, end: `${day(1)}T23:00`, repeat: { rule: 'weekly', until: day(22) } });
 const all = (await admin.get(`/api/events?from=${day(0)}&to=${day(30)}`)).data.filter((e) => e.series_id === series.data.series_id);
@@ -274,6 +290,8 @@ check('feed is a calendar file', broFeed.status === 200 && broFeed.type.startsWi
 check('feed has chapter events', broFeed.text.includes('SUMMARY:Wine Wednesday') && broFeed.text.includes(`UID:event-${gold.data.id}@deltachi`));
 check('brother feed leaves out exec-only events', !broFeed.text.includes('SUMMARY:Exec meeting'));
 check('exec feed includes exec-only events', (await rawGet((await admin.get('/api/me/calendar-link')).data.url)).text.includes('SUMMARY:Exec meeting'));
+check('a picked brother\'s feed has his people-only event', broFeed.text.includes('SUMMARY:Pledge interview'));
+check('people-only events stay out of other brothers\' feeds', !(await rawGet((await open1.get('/api/me/calendar-link')).data.url)).text.includes('SUMMARY:Pledge interview'));
 check('wrong feed link gets 404', (await rawGet(`${BASE}/api/calendar-feed/not-a-real-token.ics`)).status === 404);
 check('calendar link needs a login', (await new Client().get('/api/me/calendar-link')).status === 401);
 const newLink = (await bro2.post('/api/me/calendar-link/reset')).data;

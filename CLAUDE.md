@@ -50,7 +50,7 @@ worker/
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
-migrations/           0001–0011, applied in order; never edit one that has run, add a new number
+migrations/           0001–0012, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -71,6 +71,7 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - `loadPerms()` (worker/auth.js) builds `ctx.perms`: `roles`, `isExec`, `admin` (role `is_admin` AND `enabled`), `canPoll`, `editCats` (calendar categories from enabled roles). A role's `enabled` switch (Admin › Roles) turns all of its rights on or off.
 - Current production roles: **A, B, C** are admin with every calendar category. **E, G, H, Rush Chair, AMC, Director of Philanthropy, Internal/External Social Chair** each edit only their own category (G = Brotherhood, H = House, E = Alumni and family, Rush = Recruitment, AMC = Associate members, Philanthropy = Philanthropy, Social chairs = Social). **D and F** are exec but view-only on purpose. **Social Editor** is non-exec, Social only. Brothers with no role view, vote and fill in availability.
 - Calendar categories are calendar-only. For a new app that needs per-role rights, see "Permissions" in docs/adding-an-app.md.
+- Calendar events can be for specific people (`events.people`, a JSON list of user ids): only they, the creator and exec see them. `visFilter()` in worker/apps/calendar/events.js is the one visibility rule for the event API and the calendar feed. "Committees" are Resources `people` entries in a section named like "Committees" (`loadCommittees()` in web/src/lib.js); the event people picker and Profile read them from there.
 - Every permission check happens on the server. The UI only hides buttons.
 
 ## Rules to keep

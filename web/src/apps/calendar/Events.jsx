@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../App.jsx';
-import { api, catStyle, cls, fmtStamp, ago } from '../../lib.js';
-import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, useLoad } from '../../ui.jsx';
+import { api, catStyle, cls, fmtStamp, ago, loadCommittees, haptic } from '../../lib.js';
+import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, Avatar, useLoad } from '../../ui.jsx';
 import { UndoSheet } from '../../Admin.jsx';
 import { dateKey, timeOf, addDays, fmtDate, fmtTime } from '../../../../shared/time.js';
 
@@ -60,10 +60,19 @@ export function EventDetail({ id, onClose, onEdit, onChanged }) {
             <div className="tags">
               {ev.is_deadline && <span className="tag"><Icon name="flag" />Deadline</span>}
               {ev.mandatory ? <span className="tag solid">Mandatory{ev.fine_amount ? ` · $${ev.fine_amount} fine` : ''}</span> : <span className="tag">Optional</span>}
-              {ev.visibility === 'exec' ? <span className="tag"><Icon name="lock" />Exec only</span> : <span className="tag"><Icon name="users" />Everyone</span>}
+              {ev.visibility === 'exec' ? <span className="tag"><Icon name="lock" />Exec only</span>
+                : ev.people ? <span className="tag"><Icon name="users" />{ev.people.length} {ev.people.length === 1 ? 'person' : 'people'}</span>
+                  : <span className="tag"><Icon name="users" />Everyone</span>}
               {ev.series_id && <span className="tag"><Icon name="repeat" />Repeats {RULES[ev.series_rule]} until {fmtDate(ev.series_until, { dow: false })}</span>}
             </div>
           </div>
+          {ev.people_list && (
+            <div className="list">
+              <div className="row"><Icon name="users" className="ico" /><div className="grow">
+                <div className="sub">Only for</div>{ev.people_list.map((u) => u.name).join(', ')}
+              </div></div>
+            </div>
+          )}
           {(ev.location || ev.description) && (
             <div className="list">
               {ev.location && <div className="row"><Icon name="pin" className="ico" /><div className="grow">{ev.location}</div></div>}
@@ -123,7 +132,8 @@ function defaultsFor(initial, editable, cats) {
       start_date: dateKey(ev.start_at), start_time: timeOf(ev.start_at),
       end_date: ev.all_day ? lastDay(ev) : dateKey(ev.end_at), end_time: ev.all_day ? '20:00' : timeOf(ev.end_at),
       location: ev.location || '', description: ev.description || '', mandatory: ev.mandatory,
-      fine_amount: ev.fine_amount == null ? '' : String(ev.fine_amount), visibility: ev.visibility, rule: '', until: '',
+      fine_amount: ev.fine_amount == null ? '' : String(ev.fine_amount), visibility: ev.people ? 'people' : ev.visibility,
+      people: ev.people || [], rule: '', until: '',
     };
   }
   const category_id = editable.includes(1) ? 1 : editable[0];
@@ -134,7 +144,7 @@ function defaultsFor(initial, editable, cats) {
     start_date: initial.date, start_time: start, end_date: initial.end_date || initial.date,
     end_time: initial.end_time || fromMin(Math.min(h * 60 + m + 60, 23 * 60 + 59)),
     location: '', description: '', mandatory: false, fine_amount: '',
-    visibility: (cats.get(category_id) || {}).default_visibility || 'everyone', rule: '', until: addDays(initial.date, 56),
+    visibility: (cats.get(category_id) || {}).default_visibility || 'everyone', people: [], rule: '', until: addDays(initial.date, 56),
   };
 }
 
@@ -149,6 +159,7 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [scopeAsk, setScopeAsk] = useState(false);
+  const [picking, setPicking] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
 
   const setStart = (patch) => {
@@ -169,11 +180,13 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
   async function save(scope) {
     setErr('');
     if (!f.title.trim()) return setErr('Add a title');
+    if (f.visibility === 'people' && !f.people.length) return setErr('Pick who the event is for');
     const allDay = f.all_day || f.is_deadline;
     const body = {
       title: f.title, category_id: f.category_id, all_day: allDay, is_deadline: f.is_deadline,
       location: f.location, description: f.description, mandatory: f.mandatory,
       fine_amount: f.mandatory && f.fine_amount !== '' ? Number(f.fine_amount) : null, visibility: f.visibility,
+      ...(f.visibility === 'people' ? { people: f.people } : {}),
       ...(allDay ? { start_date: f.start_date, end_date: f.is_deadline ? f.start_date : f.end_date }
         : { start: `${f.start_date}T${f.start_time}`, end: `${f.end_date}T${f.end_time}` }),
     };
@@ -250,8 +263,17 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
         )}
         <div className="row stack">
           <div>Who can see it</div>
-          <Segmented options={[['everyone', 'Everyone'], ['exec', 'Exec only']]} value={f.visibility} onChange={(v) => { setVisTouched(true); set({ visibility: v }); }} />
+          <Segmented options={[['everyone', 'Everyone'], ['exec', 'Exec only'], ['people', 'Pick people']]} value={f.visibility}
+            onChange={(v) => { setVisTouched(true); set({ visibility: v }); if (v === 'people' && !f.people.length) setPicking(true); }} />
         </div>
+        {f.visibility === 'people' && (
+          <button type="button" className="row" onClick={() => setPicking(true)}>
+            <Icon name="users" className="ico" />
+            <div className="grow">{f.people.length ? `${f.people.length} ${f.people.length === 1 ? 'person' : 'people'}` : 'Choose people'}
+              <div className="sub">Only they and exec will see it</div></div>
+            <Icon name="right" className="chev" />
+          </button>
+        )}
       </div>
 
       <div className="list">
@@ -260,11 +282,73 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
 
       {err && <div className="err">{err}</div>}
       <p className="small muted center">{f.mandatory ? 'Mandatory events show as solid blocks.' : 'Optional events show as a light tint with a colored outline.'}</p>
+      {picking && <PeoplePicker value={f.people} onClose={() => setPicking(false)} onDone={(people) => { set({ people }); setPicking(false); }} />}
       {scopeAsk && (
         <ActionSheet title="This is a repeating event." onClose={() => setScopeAsk(false)} options={[
           { label: 'Save for This Event Only', onClick: () => save('one') },
           { label: 'Save for All Future Events', onClick: () => save('future') },
         ]} />
+      )}
+    </Sheet>
+  );
+}
+
+// Pick the brothers a people-only event is for: whole committees (from Resources) or single names.
+// Picked names stay at the top.
+function PeoplePicker({ value, onClose, onDone }) {
+  const { me } = useApp();
+  const { data: users } = useLoad(() => api('/api/users'), []);
+  const { data: committees } = useLoad(() => loadCommittees().catch(() => []), []);
+  const [sel, setSel] = useState(() => new Set(value));
+  const [q, setQ] = useState('');
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const text = q.trim().toLowerCase();
+  const match = (u) => !text || u.name.toLowerCase().includes(text) || u.roles.some((r) => r.toLowerCase().includes(text));
+  const all = users || [];
+  const picked = all.filter((u) => sel.has(u.id));
+  const rest = all.filter((u) => !sel.has(u.id) && match(u));
+  const active = new Set(all.map((u) => u.id));
+  const comms = (committees || [])
+    .map((c) => ({ ...c, ids: c.members.map((m) => m.user_id).filter((id) => active.has(id)), mine: c.members.some((m) => m.user_id === me.user.id) }))
+    .filter((c) => c.ids.length && (!text || c.title.toLowerCase().includes(text)))
+    .sort((a, b) => b.mine - a.mine);
+  const toggleCommittee = (c) => {
+    haptic();
+    const on = c.ids.every((id) => sel.has(id));
+    setSel((s) => { const n = new Set(s); for (const id of c.ids) { if (on) n.delete(id); else n.add(id); } return n; });
+  };
+  const row = (u) => (
+    <label className="row check-row" key={u.id}>
+      <Avatar user={u} size={30} />
+      <div className="grow">{u.name}{u.roles.length > 0 && <div className="sub">{u.roles.join(', ')}</div>}</div>
+      <input type="checkbox" checked={sel.has(u.id)} onChange={() => toggle(u.id)} />
+    </label>
+  );
+  return (
+    <Sheet full title="Who It's For" onClose={onClose} right="Done" onRight={() => onDone(all.filter((u) => sel.has(u.id)).map((u) => u.id))} rightDisabled={!sel.size}>
+      {!users ? <Spinner /> : (
+        <>
+          <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names or positions" autoComplete="off" autoCorrect="off" />
+          {comms.length > 0 && (
+            <>
+              <div className="list-title">Committees</div>
+              <div className="list">
+                {comms.map((c) => (
+                  <label className="row check-row" key={`c${c.id}`}>
+                    <Icon name="users" className="ico" />
+                    <div className="grow">{c.title}{c.mine && <span className="role-badge" style={{ marginLeft: 6 }}>Yours</span>}
+                      <div className="sub">{c.ids.length} {c.ids.length === 1 ? 'member' : 'members'}</div></div>
+                    <input type="checkbox" checked={c.ids.every((id) => sel.has(id))} onChange={() => toggleCommittee(c)} />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+          {picked.length > 0 && <><div className="list-title">Picked ({picked.length})</div><div className="list">{picked.map(row)}</div></>}
+          {rest.length > 0 && <><div className="list-title">{text ? 'Matches' : 'Everyone'}</div><div className="list">{rest.map(row)}</div></>}
+          {!rest.length && text && !picked.some(match) && <div className="empty">No one matches.</div>}
+          <p className="small muted center">Exec can always see every event. Committee members are kept in the Resources app.</p>
+        </>
       )}
     </Sheet>
   );
