@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a **More** folder at the end of the Home icon row (`more: true` in apps.jsx): **Dodgebeer** (chapter Elo rankings) and **Delta Die** (a link-only entry, `href`, to deltadie.netlify.app; its data lives in its own Supabase project, so don't rebuild it without moving all of that data). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a **More** folder at the end of the Home icon row (`more: true` in apps.jsx): **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -37,6 +37,7 @@ web/src/
   apps/calendar/      Calendar.jsx, Events.jsx, Polls.jsx
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
+  apps/deltadie/      League.jsx (standings, bracket, players, history), Games.jsx (schedule, results, weekly availability), parts.jsx (page stack, game/team/player pages, sheets), Commish.jsx, data.js
 worker/
   index.js            router (route table), CSRF check, session loading, security headers, cron entry
   lib.js              HttpError, json, validation (str/int/bool/dateStr/email), tokens, hashing, rate limits, auditStmt, getSetting
@@ -48,10 +49,12 @@ worker/
   apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
+  apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
-migrations/           0001–0012, applied in order; never edit one that has run, add a new number
-scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON)
+shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
+migrations/           0001–0014, applied in order; never edit one that has run, add a new number
+scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
 
@@ -60,9 +63,26 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Gates:** no session → `Auth`; no name → `ProfileSetup`; notifications not allowed → `NotifyGate` (skipped on localhost). The main app is locked until notifications are on.
 - **Tab bar:** `[Home/Apps] + <open app's tabs> + Profile + Admin(A/B/C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)` (opening an app's tab opens that app). Each app's tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (`/calendar`) via `history.replaceState`, so `/calendar` links and Home Screen installs from that page land in the app.
-- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
 - **AppCtx (`useApp()`):** `me` (the `/api/me` payload), `refreshMe`, `toast(msg, 'error'?)`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus` (hand-off for deep links), `dataVersion`/`bump()` (refetch signal). It also still carries calendar-only values (`cats`, `canEdit`, `openEvent`, `openEventId`). New apps should keep their own state in their own components instead of adding to AppCtx.
 - **BellButton** (exported from App.jsx) goes in the top-right of every tab's title bar.
+
+## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js, shared/rush.js, migration 0014)
+
+Rebuilt inside the main app on 2026-11-12 (the old Netlify/Supabase rush app is untouched and no PNMs were moved). Tile **Rush** (`/rush`).
+- **Sign-up desk:** public page `/desk` (rendered from main.jsx without login; `POST /api/rush/signup`). Google-Forms look, photo made on the PNM's phone (240px thumb in `rush_pnms.thumb`, 800px in `rush_photos`). Returning PNMs are matched by phone, then Instagram, then a very close name (never when two full phone numbers differ).
+- **Rush roles** live in `rush_roles`, separate from chapter positions, and are set by a top admin in Board › Setup › Roles: `top`, `admin`, `interviewer` (room + optional lead), `runner` (room), `walkout`, `bidder`; no row = brother. `/api/me` returns `rush: {role, room, lead}`. Until a top admin exists, A/B/C act as top.
+- **What each role gets** is decided in `state()` in rush.js: brothers get faces, profiles, interests, their own rating and note, and only two statuses (accepted, walked out). Averages, counts, notes, looks, queues and real statuses go to admins only. Interviewers go in blind (their room's queue and profiles only).
+- **Tabs:** `rush` (PNMs, everyone) and `rush-job` (label and screen depend on the role; hidden for brothers and the walk-out committee via the tab's `show(me)`).
+- **Flow:** admin drags a PNM onto a room on the house map (`rush_queue`) → runner taps the name and Go → interviewer Start (green) / Done (red) → each interviewer rates 1–5. `instantBid()` (5+4, or 5+5+4) → status `bid`; anything else → `decision` for the top admins (bid, tiebreak room, chapter decision, walk out). Tiebreak lead picks Bid / Walk out / Chapter decision. Bid giver taps Done → `holding` (the holding room); an admin rings the bell → `accepted`.
+- **Statuses** (`rush_pnms.status`): active, walkout, walked_out, decision, chapter, bid, holding, accepted, declined. All changes go through `applyStatus()`, which also sends the pushes.
+- **Private until launched:** until a top admin taps Launch (Setup, `rush_launched`), the Rush tile is hidden (`show` in apps.jsx) and every rush route answers 403 to anyone who isn't a top admin (`mine()` in rush.js); the public sign-up desk still works. A top admin's first visit to the Board opens the house map editor (`rush_map_done`, set on the first map save).
+- **Practice mode** (Board › Setup › Start practice, top admins only): `setPractice()` saves `rush_practice` (who, when, the launched/open values to put back, and the role being acted), hides Rush from the chapter, turns rush on and adds 12 pretend PNMs (`dedupe_key` `practice:N`) with pretend ratings. The yellow bar (apps/rush/Practice.jsx) lets that top admin act as any role (`rushRole()` returns the acted role plus `real: 'top'`); alone, his interview stars count twice (5 = bid). No pushes are sent. End practice deletes every PNM created since it started and restores the settings.
+- **Settings keys:** `rush_practice`, `rush_launched`, `rush_map_done`, `rush_layout` (house map JSON, edited in Setup › House map; default in shared/rush.js), `rush_config` (ready-for-room line, reminder minutes, grad years), `rush_prepared`, `rush_open`, `rush_open_at`.
+- **Interests** are rebuilt from every brother's note by keyword (`extractInterests()` in shared/rush.js, neutral topics only).
+- **Cron** (`rushCron`, called from index.js): while rush is open, brothers who opened Rush tonight and haven't rated in `nudge_min` minutes get one push.
+- **Ratings** are saved on the phone first and re-sent until confirmed (outbox in apps/rush/data.js). Screens poll `/api/rush/state` every 4–15 s; pushes are only a nudge.
+- **Checks:** `npm run test:rush` (wipes the local rush tables).
 
 ## Accounts, roles, permissions
 

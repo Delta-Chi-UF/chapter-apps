@@ -1,0 +1,23 @@
+/* Welcome desk sign-up form: looks like a Google Form on purpose, always light. */
+html:has(.desk), html:has(.desk) body { background: #f0ebf8; color-scheme: light; }
+html:has(.desk) #root { position: static; height: auto; overflow: visible; }
+html:has(.desk) body { overflow: auto; height: auto; -webkit-user-select: auto; user-select: auto; }
+.desk { max-width: 640px; margin: 0 auto; padding: 12px 12px 60px; font-family: Roboto, Arial, Helvetica, sans-serif; color: #202124; font-size: 16px; }
+.desk-card { background: #fff; border: 1px solid #dadce0; border-radius: 8px; padding: 22px 24px; margin-bottom: 12px; }
+.desk-head { border-top: 10px solid #673ab7; }
+.desk-head h1 { font-size: 32px; font-weight: 400; margin: 0 0 10px; }
+.desk-head p { margin: 0; font-size: 14px; }
+.desk .req { color: #d93025; }
+.desk-card > label { display: block; margin-bottom: 16px; }
+.desk-card input:not([type="radio"]) { width: 100%; max-width: 320px; border: 0; border-bottom: 1px solid #dadce0; padding: 6px 0; font-size: 16px; outline: none; background: transparent; color: #202124; border-radius: 0; }
+.desk-card input:not([type="radio"]):focus { border-bottom: 2px solid #673ab7; padding-bottom: 5px; }
+.desk-radio { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.desk-radio input[type="radio"] { width: 20px; height: 20px; accent-color: #673ab7; flex: none; }
+.desk-file { display: inline-block; border: 1px solid #dadce0; border-radius: 4px; padding: 9px 16px; color: #673ab7; font-weight: 500; font-size: 14px; margin: 0 !important; }
+.desk-photo { display: block; width: 180px; height: 180px; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
+.desk-submit { background: #673ab7; color: #fff; border: 0; border-radius: 4px; padding: 10px 24px; font-size: 14px; font-weight: 500; font-family: inherit; }
+.desk-submit:disabled { opacity: 0.6; }
+.desk-error { color: #d93025; margin: 4px 2px 14px; font-size: 14px; }
+.desk-done { text-align: center; }
+.desk-done img { width: 220px; height: 220px; object-fit: cover; border-radius: 8px; margin: 6px auto 18px; display: block; }
+.desk-done p { font-size: 18px; }

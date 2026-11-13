@@ -2,8 +2,10 @@ import {
   HttpError, now, str, int, email as emailOf, checkPasswordStrength, hashPassword, verifyPassword, DUMMY_HASH,
   randomToken, sha256Hex, isLimited, bump, clearLimit, auditStmt, getSetting,
 } from './lib.js';
+import { rushRole } from './apps/rush/rush.js';
 import { sendSystemNotification, adminUserIds } from './notify.js';
 import { openPollCount } from './apps/calendar/polls.js';
+import { deltadieBadge } from './apps/deltadie/deltadie.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -281,7 +283,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -291,17 +293,20 @@ async function me(ctx) {
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM role_requests WHERE status = 'pending'").first() : null,
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM join_requests WHERE status = 'pending'").first() : null,
     getSetting(db, 'signup_needs_approval', '0'),
+    deltadieBadge(db, u.id),
+    rushRole(db, u, p),
   ]);
   return {
     user: {
       id: u.id, email: u.email, name: u.name, photo_url: photoUrl(u), grad_year: u.grad_year,
       pledge_class: u.pledge_class, phone: u.phone,
     },
-    badges: { polls: pollCount },
+    badges: { polls: pollCount, deltadie: dieCount },
     perms: {
       roles: p.roles, isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),
     },
+    rush,
     categories: cats.results,
     settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,

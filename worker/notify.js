@@ -186,7 +186,11 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'school_days', 'groups', 'group_members', 'polls', 'poll_options', 'poll_votes', 'availability_requests', 'availability_slots',
   'availability_responses', 'notifications', 'notification_recipients', 'push_subscriptions', 'audit_log', 'settings', 'calendar_feeds',
   'role_requests', 'join_requests', 'resources_items', 'resources_members', 'resources_misses',
-  'dodgebeer_players', 'dodgebeer_games', 'dodgebeer_game_players', 'dodgebeer_feats'];
+  'dodgebeer_players', 'dodgebeer_games', 'dodgebeer_game_players', 'dodgebeer_feats',
+  'deltadie_config', 'deltadie_teams', 'deltadie_players', 'deltadie_games', 'deltadie_game_stats', 'deltadie_approvals', 'deltadie_notes',
+  'deltadie_photos', 'deltadie_history', 'deltadie_votes', 'deltadie_old_availability',
+  'rush_pnms', 'rush_photos', 'rush_ratings', 'rush_comments', 'rush_looks', 'rush_roles', 'rush_queue', 'rush_interview_ratings',
+  'rush_assignments', 'rush_signup_log'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

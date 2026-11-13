@@ -61,7 +61,7 @@ function readLink(href) {
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
-    dodgegame: q.get('dodgegame'),
+    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'),
   };
 }
 
@@ -116,6 +116,7 @@ function Main({ me, refreshMe }) {
     else if (l.availability) go('polls', { availability: Number(l.availability) });
     else if (l.resource) go('resources', { resource: Number(l.resource) });
     else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
+    else if (l.diegame) go('die-games', { diegame: l.diegame });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
     else if (l.inbox) setInboxOpen(true);
     else if (l.tab) go(l.tab);
@@ -154,7 +155,7 @@ function Main({ me, refreshMe }) {
   const app = appById(appId);
   const tabs = [
     { id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' },
-    ...(app ? app.tabs : []),
+    ...(app ? app.tabs.filter((t) => !t.show || t.show(me)) : []),
     ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin),
   ];
   const badge = (t) => (t.badge ? t.badge(me) : t.id === 'admin' ? me.pendingResets + me.pendingRoles : 0);
@@ -179,7 +180,7 @@ function Main({ me, refreshMe }) {
             return (
               <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} aria-current={tab === t.id}>
                 <Icon name={t.icon} />
-                {t.label}
+                {typeof t.label === 'function' ? t.label(me) : t.label}
                 {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
               </button>
             );

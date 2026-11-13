@@ -591,3 +591,82 @@ button.row:active, .row.tap:active { background: var(--fill); }
 
 .more-icon { width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .badge-dot.static { position: static; border: 0; flex: none; }
+
+/* ---------- Delta Die ---------- */
+.dd-dot { display: inline-block; border-radius: 4px; flex: none; background: var(--text3); object-fit: cover; vertical-align: middle; }
+.dd-dot.photo { border-radius: 6px; }
+.dd-tag { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 10px; white-space: nowrap; flex: none; background: var(--fill); color: var(--text2); }
+.dd-tag.ok { background: rgba(48, 209, 88, 0.16); color: var(--good); }
+.dd-tag.no { background: rgba(255, 59, 48, 0.14); color: #ff3b30; }
+.dd-tag.wait { background: rgba(255, 159, 10, 0.16); color: #c77700; }
+.row.dd-mine, tr.dd-mine td { background: var(--accent-soft); }
+.dd-grow .grow { display: flex; flex-direction: column; gap: 3px; }
+.dd-gside { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.dd-gside.lost { color: var(--text2); font-weight: 400; }
+.dd-gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-gscore { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 24px; text-align: right; }
+.dd-gside.lost .dd-gscore { font-weight: 500; }
+.dd-table { overflow-x: auto; background: var(--card); border-radius: 12px; margin: 0 0 18px; -webkit-overflow-scrolling: touch; }
+.dd-table table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.dd-table th { font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--text2); padding: 9px 8px 6px; text-align: right; white-space: nowrap; }
+.dd-table td { padding: 8px; text-align: right; white-space: nowrap; border-top: 0.5px solid var(--sep); }
+.dd-table th.l, .dd-table td.l { text-align: left; position: sticky; left: 0; background: var(--card); z-index: 1; padding-left: 12px; }
+.dd-table tr.dd-mine td.l { background: color-mix(in srgb, var(--card), var(--accent) 12%); }
+.dd-table td.b { font-weight: 700; }
+.dd-table td.muted { color: var(--text2); }
+.dd-table td.pos { color: var(--good); }
+.dd-table td.neg { color: #ff3b30; }
+.dd-table tr.dd-qual td.l { box-shadow: inset 3px 0 0 var(--accent); }
+.dd-tcell { display: flex; align-items: center; gap: 8px; text-align: left; max-width: 190px; }
+.dd-rk { width: 18px; text-align: center; color: var(--text2); font-weight: 600; flex: none; font-variant-numeric: tabular-nums; }
+.dd-tname { display: flex; flex-direction: column; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.dd-roster { display: block; font-size: 11.5px; font-weight: 400; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-form { display: inline-flex; gap: 2px; }
+.dd-form i { font-style: normal; font-size: 10px; font-weight: 700; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 3px; color: #fff; }
+.dd-form i.w { background: var(--good); }
+.dd-form i.l { background: #ff3b30; }
+.dd-me { padding: 0; overflow: hidden; }
+.dd-me-top { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; }
+.dd-me-top .grow { flex: 1; min-width: 0; }
+.dd-me-top h3 { margin: 1px 0 2px; }
+.dd-me-top .chev { width: 14px; height: 14px; color: var(--text3); }
+.dd-me-next { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 16px; border-top: 0.5px solid var(--sep); font-size: 14px; }
+.dd-me-next .grow { flex: 1; min-width: 0; }
+.dd-me-next.attn { color: var(--accent); }
+.dd-gamecard { padding: 16px 12px; }
+.dd-vs { display: flex; gap: 8px; }
+.dd-vs-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.dd-vs-side.lost { opacity: 0.55; }
+.dd-vs-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.dd-vs-score { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.dd-won { color: var(--good); font-weight: 700; }
+.dd-team-head { display: flex; align-items: center; gap: 8px; }
+.dd-head { display: flex; gap: 14px; align-items: center; margin: 4px 0 16px; }
+.dd-head .grow { flex: 1; min-width: 0; }
+.dd-head h2 { margin: 0 0 4px; font-size: 24px; }
+.dd-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.dd-figs .card { margin: 0; }
+.dd-fig { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dd-brk { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px 18px; padding: 0 16px 4px; -webkit-overflow-scrolling: touch; }
+.dd-brc { flex: 0 0 200px; display: flex; flex-direction: column; justify-content: space-around; gap: 12px; }
+.dd-brh { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text2); letter-spacing: 0.4px; }
+.dd-mu { background: var(--card); border-radius: 12px; overflow: hidden; }
+.dd-sd { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 8px 10px; font-size: 14px; }
+.dd-sd + .dd-sd { border-top: 0.5px solid var(--sep); }
+.dd-sd.win { font-weight: 700; }
+.dd-sd.tbd { color: var(--text3); }
+.dd-seed { width: 16px; font-size: 11px; color: var(--text2); text-align: center; flex: none; }
+.dd-sdn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-sds { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dd-mf { display: block; width: 100%; text-align: left; font-size: 12px; padding: 6px 10px; border-top: 0.5px solid var(--sep); color: var(--accent); }
+.dd-mf.ser { color: var(--text2); background: var(--fill); }
+.dd-mf.add { font-weight: 600; }
+.dd-hcard { display: block; width: 100%; text-align: left; }
+.dd-hrow { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.dd-champ { display: flex; gap: 14px; align-items: center; }
+.dd-champ h3 { margin: 2px 0; }
+.dd-week { display: block; width: 100%; text-align: left; margin-bottom: 16px; }
+.dd-note { white-space: pre-wrap; margin: 4px 0 2px; font-size: 15px; }
+.dd-note.empty-note { color: var(--accent); font-weight: 500; }
+.dd-weeknav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px; }
+.dd-weeknav .link-btn { font-size: 26px; padding: 0 12px; }

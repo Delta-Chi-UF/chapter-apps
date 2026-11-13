@@ -7,9 +7,11 @@ import { pollRoutes } from './apps/calendar/polls.js';
 import { feedRoutes } from './apps/calendar/feed.js';
 import { resourceRoutes } from './apps/resources/resources.js';
 import { dodgebeerRoutes } from './apps/dodgebeer/dodgebeer.js';
+import { deltadieRoutes } from './apps/deltadie/deltadie.js';
+import { rushRoutes, rushCron } from './apps/rush/rush.js';
 import { notifyRoutes, scheduled } from './notify.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
@@ -70,5 +72,6 @@ export default {
   },
   scheduled(event, env, execCtx) {
     execCtx.waitUntil(scheduled(event, env));
+    execCtx.waitUntil(rushCron(env).catch((e) => console.error('rush cron', e)));
   },
 };

@@ -4,6 +4,10 @@ import Polls from './apps/calendar/Polls.jsx';
 import Resources from './apps/resources/Resources.jsx';
 import Rankings from './apps/dodgebeer/Rankings.jsx';
 import Games from './apps/dodgebeer/Games.jsx';
+import DieLeague from './apps/deltadie/League.jsx';
+import DieGames from './apps/deltadie/Games.jsx';
+import Rush from './apps/rush/Rush.jsx';
+import RushJob, { jobLabel } from './apps/rush/Job.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
@@ -34,6 +38,20 @@ export const APPS = [
     ],
   },
   {
+    // Rush night: brothers rate PNMs; the second tab changes with the brother's rush role (rush_roles).
+    id: 'rush',
+    name: 'Rush',
+    blurb: 'PNMs, ratings and interview rooms',
+    icon: '/icons/app-rush.png',
+    path: '/rush',
+    // Hidden from everyone but top admins until a top admin launches it (Board › Setup).
+    show: (me) => !!me.rush && (me.rush.launched || me.rush.role === 'top' || me.rush.real === 'top'),
+    tabs: [
+      { id: 'rush', label: 'PNMs', icon: 'users', render: (active) => <Rush active={active} /> },
+      { id: 'rush-job', label: (me) => jobLabel(me) || 'My job', icon: 'flag', show: (me) => !!jobLabel(me), render: (active) => <RushJob active={active} /> },
+    ],
+  },
+  {
     id: 'dodgebeer',
     name: 'Dodgebeer',
     blurb: 'Chapter rankings and game log',
@@ -46,15 +64,18 @@ export const APPS = [
     ],
   },
   {
-    // Not rebuilt yet: its data (teams, games, stats, approvals, its own logins) lives in its own Supabase project.
-    // The tile opens the existing site. Rebuild it here only with a full data move.
+    // Moved in from deltadie.netlify.app with all of its data (scripts/import-deltadie.mjs).
     id: 'deltadie',
     name: 'Delta Die',
     blurb: 'Die league: teams, games and stats',
     icon: '/icons/app-deltadie.png',
-    href: 'https://deltadie.netlify.app/',
+    path: '/deltadie',
     more: true,
-    tabs: [],
+    tabs: [
+      { id: 'die-league', label: 'League', icon: 'trophy', render: (active) => <DieLeague active={active} /> },
+      { id: 'die-games', label: 'Games', icon: 'cal', render: (active) => <DieGames active={active} />, badge: (me) => me.badges.deltadie },
+    ],
+    badge: (me) => me.badges.deltadie,
   },
 ];
 

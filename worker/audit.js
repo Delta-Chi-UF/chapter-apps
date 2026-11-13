@@ -21,6 +21,15 @@ const TABLES = {
   dodgebeer_games: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
   dodgebeer_game_players: { key: ['id'] },
   dodgebeer_feats: { key: ['id'] },
+  deltadie_config: { key: ['id'], ignore: ['updated_at'] },
+  deltadie_teams: { key: ['id'] },
+  deltadie_players: { key: ['id'] },
+  deltadie_games: { key: ['id'] },
+  deltadie_game_stats: { key: ['game_id', 'player_id'] },
+  deltadie_approvals: { key: ['game_id', 'player_id'] },
+  deltadie_notes: { key: ['player_id', 'week_start'] },
+  deltadie_photos: { key: ['id'] },
+  deltadie_history: { key: ['id'] },
 };
 
 const COL_RE = /^[a-z_]+$/;
@@ -149,6 +158,15 @@ function labelFor(ch, row, L) {
     case 'dodgebeer_games': return `Dodgebeer game${r.mode ? ` (${r.mode})` : ''}`;
     case 'dodgebeer_game_players': return 'Dodgebeer player in a game';
     case 'dodgebeer_feats': return `Dodgebeer ${r.type === 'mile' ? 'naked mile' : 'shoey'}`;
+    case 'deltadie_config': return `Delta Die season${r.season_name ? `: ${r.season_name}` : ''}`;
+    case 'deltadie_teams': return `Delta Die team: ${r.name || 'team'}`;
+    case 'deltadie_players': return `Delta Die: ${r.name || 'player'}`;
+    case 'deltadie_games': return `Delta Die game${r.week ? ` (week ${r.week})` : r.is_playoff ? ' (playoffs)' : ''}`;
+    case 'deltadie_game_stats': return 'Delta Die stat line';
+    case 'deltadie_approvals': return 'Delta Die answer to a game time';
+    case 'deltadie_notes': return `Delta Die availability, week of ${ch.k.week_start}`;
+    case 'deltadie_photos': return 'Delta Die photo';
+    case 'deltadie_history': return `Delta Die history${r.season_name ? `: ${r.season_name}` : ''}`;
     default: return ch.t;
   }
 }

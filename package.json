@@ -15,7 +15,8 @@
     "deploy:staging": "vite build && wrangler deploy --env staging && wrangler deploy --env legacy-staging",
     "deploy:prod": "vite build && wrangler deploy --env production && wrangler deploy --env legacy-production",
     "invite": "node scripts/invite.mjs",
-    "test:api": "node scripts/smoke.mjs"
+    "test:api": "node scripts/smoke.mjs",
+    "test:rush": "node scripts/rush-check.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

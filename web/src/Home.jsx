@@ -9,8 +9,9 @@ export default function Home() {
   const { me, openApp, openEvent, dataVersion } = useApp();
   const first = (me.user.name || '').split(' ')[0];
   const [moreOpen, setMoreOpen] = useState(false);
-  const main = APPS.filter((a) => !a.more);
-  const more = APPS.filter((a) => a.more);
+  const visible = APPS.filter((a) => !a.show || a.show(me));
+  const main = visible.filter((a) => !a.more);
+  const more = visible.filter((a) => a.more);
   const moreBadge = more.reduce((n, a) => n + badgeOf(a, me), 0);
 
   // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.

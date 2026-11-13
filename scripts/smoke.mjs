@@ -400,6 +400,80 @@ check('a brother can unlink himself', (await bro2.post(`/api/dodgebeer/players/$
 check('an unlinked name is not linked again automatically', (await bro2.get('/api/dodgebeer')).data.me === null);
 check('Dodgebeer needs a login', (await new Client().get('/api/dodgebeer')).status === 401);
 
+// ---- delta die app ----
+check('Delta Die needs a login', (await new Client().get('/api/deltadie')).status === 401);
+const ddT1 = await admin.post('/api/deltadie/teams', { name: `Die Hards ${run}`, color: '#3A6EA5' });
+const ddT2 = await admin.post('/api/deltadie/teams', { name: `Cup Kings ${run}`, color: '#B0402B' });
+check('A/B/C can add Delta Die teams', ddT1.status === 200 && ddT2.status === 200);
+check('a brother cannot add a team', (await bro2.post('/api/deltadie/teams', { name: `Nope ${run}` })).status === 403);
+const ddRyan = await admin.post('/api/deltadie/players', { name: `Ryan R ${run}`, email: email('bro'), team_id: ddT1.data.id });
+const ddSam = await admin.post('/api/deltadie/players', { name: `Sam S ${run}`, email: email('social'), team_id: ddT2.data.id });
+check('A/B/C can add players', ddRyan.status === 200 && ddSam.status === 200);
+const ddBro = (await bro2.get('/api/deltadie')).data;
+check('a brother is linked to his roster name by email', ddBro.me === ddRyan.data.id, JSON.stringify(ddBro.me));
+check('brothers do not see roster emails', ddBro.players.every((p) => p.email === undefined) && !ddBro.commish);
+check('A/B/C see emails and are commissioners', (await admin.get('/api/deltadie')).data.commish === true
+  && (await admin.get('/api/deltadie')).data.players.some((p) => p.email === email('bro')));
+check('a brother cannot change the season', (await bro2.put('/api/deltadie/config', { season_name: 'X', weeks: 4, current_week: 1, playoff_teams: 4 })).status === 403);
+const ddWhen = new Date(Date.now() + 3 * 86400000).toISOString();
+check('a brother cannot schedule a game', (await bro2.post('/api/deltadie/games', { home_id: ddT1.data.id, away_id: ddT2.data.id, week: 1, proposed_time: ddWhen })).status === 403);
+check('a game needs two different teams', (await admin.post('/api/deltadie/games', { home_id: ddT1.data.id, away_id: ddT1.data.id, week: 1 })).status === 400);
+const ddG = await admin.post('/api/deltadie/games', { home_id: ddT1.data.id, away_id: ddT2.data.id, week: 1, proposed_time: ddWhen, location: 'Main table' });
+check('A/B/C can schedule a game', ddG.status === 200);
+check('the players are asked if they can make it', (await bro2.get('/api/inbox')).data.some((n) => n.link === `/deltadie?diegame=${ddG.data.id}`));
+check('the Home badge counts games waiting on his answer', (await bro2.get('/api/me')).data.badges.deltadie === 1);
+check('someone not in the game cannot answer', (await admin.post(`/api/deltadie/games/${ddG.data.id}/answer`, { approved: true })).status === 403);
+await bro2.post(`/api/deltadie/games/${ddG.data.id}/answer`, { approved: true });
+check('answering clears the badge', (await bro2.get('/api/me')).data.badges.deltadie === 0);
+await social.post(`/api/deltadie/games/${ddG.data.id}/answer`, { approved: true });
+const ddGame = () => bro2.get('/api/deltadie').then((r) => r.data.games.find((g) => g.id === ddG.data.id));
+check('every yes confirms the game', (await ddGame()).status === 'scheduled' && (await ddGame()).confirmed_time === ddWhen);
+const ddCounter = new Date(Date.now() + 4 * 86400000).toISOString();
+await social.post(`/api/deltadie/games/${ddG.data.id}/answer`, { approved: false, counter_time: ddCounter });
+check('a no sends a confirmed game back, with his suggested time', (await ddGame()).status === 'assigned'
+  && (await bro2.get('/api/deltadie')).data.approvals.some((a) => a.game_id === ddG.data.id && a.player_id === ddSam.data.id && a.approved === 0 && a.counter_time === ddCounter));
+check('a brother cannot enter a result', (await bro2.put(`/api/deltadie/games/${ddG.data.id}/result`, { home_score: 21, away_score: 10 })).status === 403);
+check('a die game cannot end 21–20', (await admin.put(`/api/deltadie/games/${ddG.data.id}/result`, { home_score: 21, away_score: 20 })).status === 400);
+check('a die game cannot end below 21', (await admin.put(`/api/deltadie/games/${ddG.data.id}/result`, { home_score: 15, away_score: 10 })).status === 400);
+const ddRes = await admin.put(`/api/deltadie/games/${ddG.data.id}/result`, {
+  home_score: 21, away_score: 17, lines: { [ddRyan.data.id]: { points: 9, assists: 4, errors: 1, fifas: 0 }, [ddSam.data.id]: { points: 7, assists: 2, errors: 3, fifas: 1 } },
+});
+const ddAfter = (await bro2.get('/api/deltadie')).data;
+const { toLeague: ddToLeague, computeStandings: ddStand, playerTotals: ddTotals } = await import('../shared/deltadie.js');
+const ddL = ddToLeague(ddAfter);
+const ddRow = ddStand(ddL).find((r) => r.team.id === ddT1.data.id);
+check('a result counts in the standings and player stats', ddRes.status === 200 && ddRow.w === 1 && ddRow.pf === 21 && ddTotals(ddL, ddRyan.data.id).points === 9,
+  `${ddRes.status} ${JSON.stringify(ddRow && [ddRow.w, ddRow.pf])}`);
+check('the players hear the final', (await social.get('/api/inbox')).data.some((n) => n.link === `/deltadie?diegame=${ddG.data.id}` && /21–17/.test(n.body)));
+const ddMon = '2026-11-09';
+check('a brother can write his own availability', (await bro2.put('/api/deltadie/notes', { player_id: ddRyan.data.id, week_start: ddMon, body: 'After 6 most days' })).status === 200);
+check("a brother cannot write someone else's availability", (await bro2.put('/api/deltadie/notes', { player_id: ddSam.data.id, week_start: ddMon, body: 'x' })).status === 403);
+check("A/B/C can write anyone's availability, marked as theirs", (await admin.put('/api/deltadie/notes', { player_id: ddSam.data.id, week_start: ddMon, body: 'Weekends' })).status === 200
+  && (await bro2.get('/api/deltadie')).data.notes.some((n) => n.player_id === ddSam.data.id && n.by_admin === 1));
+const ddPic = `data:image/jpeg;base64,${Buffer.from('not really a jpeg').toString('base64')}`;
+check('a brother can set his own photo', (await bro2.put(`/api/deltadie/photos/${ddRyan.data.id}`, { data: ddPic })).status === 200
+  && (await bro2.get(`/api/deltadie/photos/${ddRyan.data.id}`)).status !== 404);
+check('a brother can set his own team photo', (await bro2.put(`/api/deltadie/photos/${ddT1.data.id}`, { data: ddPic })).status === 200);
+check("a brother cannot set someone else's photo", (await bro2.put(`/api/deltadie/photos/${ddSam.data.id}`, { data: ddPic })).status === 403
+  && (await bro2.put(`/api/deltadie/photos/${ddT2.data.id}`, { data: ddPic })).status === 403);
+check('a team with games cannot be deleted', (await admin.del(`/api/deltadie/teams/${ddT1.data.id}`)).status === 400);
+check('a player with stats cannot be removed', (await admin.del(`/api/deltadie/players/${ddRyan.data.id}`)).status === 400);
+check('A/B/C can delete a game', (await admin.del(`/api/deltadie/games/${ddG.data.id}`)).status === 200 && !(await ddGame()));
+const ddDel = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'deltadie.game.delete' && h.entity_id === ddG.data.id);
+const ddUndo = ddDel && await admin.post(`/api/admin/audit/${ddDel.id}/revert`, { confirm: true });
+const ddBack = (await bro2.get('/api/deltadie')).data;
+check('undo brings back a deleted game with its score, stats and answers', ddUndo && ddUndo.status === 200 && ddBack.games.some((g) => g.id === ddG.data.id && g.home_score === 21)
+  && ddBack.stats.filter((s) => s.game_id === ddG.data.id).length === 2 && ddBack.approvals.filter((a) => a.game_id === ddG.data.id).length === 2,
+  JSON.stringify(ddUndo && ddUndo.data));
+check('the bracket can be locked with chosen seeds', (await admin.put('/api/deltadie/bracket', { locked: true, seeds: [ddT2.data.id, ddT1.data.id] })).status === 200
+  && JSON.parse((await bro2.get('/api/deltadie')).data.config.bracket_seeds)[0] === ddT2.data.id);
+check('a team cannot hold two seeds', (await admin.put('/api/deltadie/bracket', { locked: true, seeds: [ddT1.data.id, ddT1.data.id] })).status === 400);
+check('a brother can unlink himself', (await bro2.post(`/api/deltadie/players/${ddRyan.data.id}/unlink`)).status === 200
+  && (await bro2.get('/api/deltadie')).data.me === null);
+check('an unlinked name can be claimed back with "This is me"', (await bro2.post(`/api/deltadie/players/${ddRyan.data.id}/claim`)).status === 200
+  && (await bro2.get('/api/deltadie')).data.me === ddRyan.data.id);
+check("a name linked to someone else can't be claimed", (await social.post(`/api/deltadie/players/${ddRyan.data.id}/claim`)).status === 400);
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

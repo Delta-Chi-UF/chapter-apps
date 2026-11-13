@@ -12,4 +12,6 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-createRoot(document.getElementById('root')).render(<App />);
+// The welcome desk sign-up form is public: a PNM opens it from the QR code with no account.
+if (location.pathname === '/desk') import('./apps/rush/Desk.jsx').then((m) => createRoot(document.getElementById('root')).render(<m.default />));
+else createRoot(document.getElementById('root')).render(<App />);
