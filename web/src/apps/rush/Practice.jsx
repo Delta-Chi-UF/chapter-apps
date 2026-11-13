@@ -13,8 +13,8 @@ export default function PracticeBar({ s }) {
   const { role, room } = s.me;
   const post = (path, body) => api(path, { method: 'POST', body }).then(() => Promise.resolve(refreshMe())).then(refreshRush);
   const act = (r, rm) => post('/api/rush/practice/as', { role: r, room: rm })
-    // Brothers and the walk-out committee have no second tab, so go back to the PNMs tab.
-    .then(() => { if (r === 'brother' || r === 'walkout') go('rush'); })
+    // Jump straight to that role's own screen. Brothers and the walk-out committee only have the PNMs tab.
+    .then(() => go(r === 'brother' || r === 'walkout' ? 'rush' : 'rush-job'))
     .catch((e) => toast(e.message, 'error'));
   const end = () => post('/api/rush/practice', { on: false }).then(() => toast('Practice ended. The pretend PNMs are gone.')).catch((e) => toast(e.message, 'error'));
   const hasRoom = role === 'interviewer' || role === 'runner';
@@ -22,16 +22,11 @@ export default function PracticeBar({ s }) {
     <div className="rpractice">
       <b>Practice mode.</b> Only you can see Rush. Nothing here is real and nobody is notified.
       <div className="rpractice-row">
-        <span>Act as</span>
-        <select value={role} onChange={(e) => act(e.target.value, room)}>
-          {ROLES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-        </select>
-        {hasRoom && (
-          <select value={room || ''} onChange={(e) => act(role, e.target.value)}>
-            {s.practice.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-        )}
-        <button className="btn sm" onClick={end}>End practice</button>
+        {ROLES.map(([k, label]) => <button key={k} className={k === role ? 'on' : ''} onClick={() => k !== role && act(k, room)}>{label}</button>)}
+      </div>
+      <div className="rpractice-row">
+        {hasRoom && s.practice.rooms.map((r) => <button key={r.id} className={r.id === room ? 'on' : ''} onClick={() => r.id !== room && act(role, r.id)}>{r.name}</button>)}
+        <button className="end" onClick={end}>End practice</button>
       </div>
     </div>
   );

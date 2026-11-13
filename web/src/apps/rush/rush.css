@@ -154,3 +154,31 @@
 .rpractice-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .rpractice select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--sep, rgba(128,128,128,.4)); background: var(--bg, transparent); color: inherit; max-width: 100%; }
 .rboard > .rpractice { margin: 8px 14px 0; }
+
+/* practice: one-tap role buttons */
+.rpractice-row button { font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; background: var(--fill2); }
+.rpractice-row button.on { background: var(--warn); color: #000; }
+.rpractice-row button.end { background: #e0261b; color: #fff; margin-left: auto; }
+
+/* board: one list, big map, suggestion flags */
+.rflag { font-style: normal; font-size: 18px; line-height: 1; }
+.rflag.interview { color: #1f9d45; }
+.rflag.walkout { color: #e0261b; }
+.rrow.flag-interview { box-shadow: inset 4px 0 0 #1f9d45; }
+.rrow.flag-walkout { box-shadow: inset 4px 0 0 #e0261b; }
+.rboard-left > .rcol { margin-top: 8px; }
+.rqueue { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.rqueue > span { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+.rqueue > span > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rqueue em { font-style: normal; font-size: 12px; color: var(--text2); width: 12px; flex: none; }
+.rqueue .fetching .rf { outline: 2px solid #ffd60a; }
+.rroomcard b { font-size: 15px; }
+@media (min-width: 1000px) {
+  .rboard-body { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+  .rneeds { max-height: 38%; overflow-y: auto; flex: none; }
+  .rcol.on { flex: 1; min-height: 0; }
+  .rboard-right { display: flex !important; gap: 12px; overflow: hidden; }
+  .rboard-right .rmap { flex: none; max-width: none; margin: 0; height: 100%; width: auto; max-height: calc((100vw - 640px) / 0.76); align-self: flex-start; }
+  .rrooms { flex: 1; min-width: 210px; margin-top: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .rroomcard { flex: none; }
+}

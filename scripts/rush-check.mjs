@@ -154,6 +154,16 @@ process.exit(fails ? 1 : 0);
 
 // Practice: the top admin runs the whole night alone, then everything is put back.
 async function practice() {
+  // Admins suggest with a flag; only top admins queue or walk out.
+  await T.put('/api/rush/roles', { user_id: X.id, role: 'admin' });
+  await T.post(`/api/rush/pnms/${sam.id}/status`, { status: 'active' });
+  check('admin flags a walk-out suggestion', (await X.post(`/api/rush/pnms/${sam.id}/flag`, { flag: 'walkout' })).status === 200);
+  check('admin cannot queue or walk out himself', (await X.post('/api/rush/queue', { pnm_id: sam.id, room: 'r20' })).status === 403 && (await X.post(`/api/rush/pnms/${sam.id}/status`, { status: 'walkout' })).status === 403);
+  r = await T.get('/api/rush/state');
+  check('top admin sees the red flag and who set it', r.data.pnms.find((p) => p.id === sam.id).flag === 'walkout' && !!r.data.pnms.find((p) => p.id === sam.id).flag_by, JSON.stringify(r.data.pnms.find((p) => p.id === sam.id).flag_by));
+  check('top admin walks him out and the flag clears', (await T.post(`/api/rush/pnms/${sam.id}/status`, { status: 'walkout' })).status === 200 && (await T.get('/api/rush/state')).data.pnms.find((p) => p.id === sam.id).flag === null);
+  await T.post(`/api/rush/pnms/${sam.id}/status`, { status: 'walked_out' });
+  await T.put('/api/rush/roles', { user_id: X.id, role: 'brother' });
   const as = (role, room) => T.post('/api/rush/practice/as', { role, room });
   check('brother cannot start practice', (await X.post('/api/rush/practice', { on: true })).status === 403);
   check('top admin starts practice', (await T.post('/api/rush/practice', { on: true })).status === 200);

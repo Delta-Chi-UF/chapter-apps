@@ -11,13 +11,15 @@ import PracticeBar from './Practice.jsx';
 const fmt = (n, d = 2) => (n == null ? '–' : Number(n).toFixed(d));
 const LISTS = [['high', 'Highest rated'], ['most', 'Most rated'], ['low', 'Lowest rated']];
 
-// The admin board: three PNM lists on the left, the live house on the right. Drag a PNM onto a room to queue him.
+// The admin board: one sortable PNM list on the left and the live house filling the rest. A top admin drags a PNM onto a room to queue him;
+// admins suggest with a green (interview) or red (walk out) flag and a top admin decides.
 export default function Board({ s, reload, act }) {
   const top = s.me.role === 'top';
   const now = useNow();
   const [sel, setSel] = useState(null);
   const [roomSel, setRoomSel] = useState(null);
-  const [view, setView] = useState('high');
+  const [view, setView] = useState('list');
+  const [sort, setSort] = useState('high');
   const [houseOnly, setHouseOnly] = useState(false);
   const [page, setPage] = useState(null);
 
@@ -33,6 +35,9 @@ export default function Board({ s, reload, act }) {
   const withStatus = (st) => s.pnms.filter((p) => p.st === st);
   const decisions = withStatus('decision'), chapter = withStatus('chapter'), walkouts = withStatus('walkout'), bids = withStatus('bid'), holding = withStatus('holding');
   const inRoom = (id) => s.queue.filter((q) => q.room === id);
+  const flagged = s.pnms.filter((p) => p.flag && p.st === 'active');
+  const flag = (p, f) => act(`/api/rush/pnms/${p.id}/flag`, { flag: f });
+  const list = lists[sort];
   const send = (room, pnmId) => act('/api/rush/queue', { pnm_id: pnmId, room: room.id });
   const status = (p, st) => act(`/api/rush/pnms/${p.id}/status`, { status: st });
   const bellIn = clock(Math.floor((nextBell(now) - now) / 1000));
@@ -63,17 +68,26 @@ export default function Board({ s, reload, act }) {
         {!s.launched && !s.practice && <span className="rpill warn">Private: only top admins see Rush</span>}
         <span className="rboard-counts">{s.pnms.length} PNMs · {s.pnms.filter((p) => p.house).length} in the house · {count('holding') + count('accepted')} accepted · {count('walked_out')} walked out</span>
         <span className="grow" />
+        {chapter.length > 0 && <button className="pill-btn" onClick={() => setPage('chapter')}>Chapter decisions · {chapter.length}</button>}
         <button className="pill-btn" onClick={() => setPage('brothers')}>Brothers</button>
         <a className="pill-btn" href="/api/rush/export" download>Spreadsheet</a>
         {top && <button className="pill-btn" onClick={() => setPage('setup')}>{s.prepared ? 'Setup' : 'Prepare for Rush'}</button>}
         <BellButton />
       </div>
-      <div className="rboard-switch"><Segmented value={view} onChange={setView} options={[['high', 'Highest'], ['most', 'Most'], ['low', 'Lowest'], ['map', 'House']]} /></div>
+      <div className="rboard-switch"><Segmented value={view} onChange={setView} options={[['list', 'PNMs'], ['map', 'House']]} /></div>
 
       <div className="rboard-body" data-view={view}>
         <div className="rboard-left">
-          {(decisions.length > 0 || chapter.length > 0 || walkouts.length > 0 || bids.length > 0) && (
+          {(decisions.length > 0 || walkouts.length > 0 || bids.length > 0 || flagged.length > 0) && (
             <div className="rneeds">
+              {flagged.map((p) => (
+                <div key={p.id} className="rneed">
+                  <button className="rneed-who" onClick={() => setSel(p.id)}><Face p={p} size={36} /><span><b><i className={cls('rflag', p.flag)}>⚑</i> {fullName(p)}</b>
+                    <small>{p.flag_by} suggests {p.flag === 'interview' ? 'an interview' : 'a walk-out'}{top && p.flag === 'interview' ? ' · drag him to a room' : ''}</small></span></button>
+                  {top && p.flag === 'walkout' && <button className="pill-btn bad" onClick={() => status(p, 'walkout')}>Walk out</button>}
+                  <button className="pill-btn" onClick={() => flag(p, '')}>{top ? 'Dismiss' : 'Clear'}</button>
+                </div>
+              ))}
               {decisions.map((p) => (
                 <div key={p.id} className="rneed">
                   <button className="rneed-who" onClick={() => setSel(p.id)}><Face p={p} size={36} /><span><b>{fullName(p)}</b><small>Interview: {p.iv ? p.iv.outcome : '–'} · needs a decision</small></span></button>
@@ -83,12 +97,6 @@ export default function Board({ s, reload, act }) {
                     <button className="pill-btn" onClick={() => status(p, 'chapter')}>Chapter</button>
                     <button className="pill-btn bad" onClick={() => status(p, 'walkout')}>Walk out</button>
                   </>) : <small className="sub">Top admins decide</small>}
-                </div>
-              ))}
-              {chapter.map((p) => (
-                <div key={p.id} className="rneed">
-                  <button className="rneed-who" onClick={() => setSel(p.id)}><Face p={p} size={36} /><span><b>{fullName(p)}</b><small>Chapter decision</small></span></button>
-                  {top && <><button className="pill-btn good" onClick={() => status(p, 'bid')}>Bid</button><button className="pill-btn bad" onClick={() => status(p, 'walkout')}>Walk out</button></>}
                 </div>
               ))}
               {bids.map((p) => (
@@ -105,41 +113,40 @@ export default function Board({ s, reload, act }) {
             </div>
           )}
           <label className="rcheck"><input type="checkbox" checked={houseOnly} onChange={(e) => setHouseOnly(e.target.checked)} /> Only PNMs in the house tonight</label>
-          <div className="rcols">
-            {LISTS.map(([key, title]) => (
-              <div key={key} className={cls('rcol', view === key && 'on')}>
-                <h3>{title} <small>{lists[key].length}</small></h3>
-                <div className="rcol-list">
-                  {lists[key].map((p) => (
-                    <button key={p.id} className={cls('rrow', p.ready && 'ready')} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(p.id)); e.dataTransfer.effectAllowed = 'move'; }}
-                      onClick={() => setSel(p.id)}>
-                      <Face p={p} size={40} />
-                      <span className="rrow-main">
-                        <b>{fullName(p)}</b>
-                        <small>★ {fmt(p.avg)} · {p.n} rating{p.n === 1 ? '' : 's'}{p.n > 1 ? ` · ${p.lo}–${p.hi}` : ''}{p.looks != null ? ` · looks ${fmt(p.looks, 1)}` : ''}</small>
-                      </span>
-                      {p.ready && <span className="rpill good">Ready</span>}
-                    </button>
-                  ))}
-                  {!lists[key].length && <div className="sub rcol-empty">Nobody yet</div>}
-                </div>
-              </div>
-            ))}
+          <Segmented value={sort} onChange={setSort} options={LISTS} />
+          <div className="rcol on">
+            <div className="rcol-list">
+              {list.map((p) => (
+                <button key={p.id} className={cls('rrow', p.ready && 'ready', p.flag && `flag-${p.flag}`)} draggable={top} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(p.id)); e.dataTransfer.effectAllowed = 'move'; }}
+                  onClick={() => setSel(p.id)}>
+                  <Face p={p} size={44} />
+                  <span className="rrow-main">
+                    <b>{fullName(p)}</b>
+                    <small>★ {fmt(p.avg)} · {p.n} rating{p.n === 1 ? '' : 's'}{p.n > 1 ? ` · ${p.lo}–${p.hi}` : ''}{p.looks != null ? ` · looks ${fmt(p.looks, 1)}` : ''}</small>
+                  </span>
+                  {p.flag && <i className={cls('rflag', p.flag)} title={`${p.flag_by} suggests ${p.flag === 'interview' ? 'an interview' : 'a walk-out'}`}>⚑</i>}
+                  {p.ready && <span className="rpill good">Ready</span>}
+                </button>
+              ))}
+              {!list.length && <div className="sub rcol-empty">Nobody yet</div>}
+            </div>
           </div>
         </div>
 
         <div className={cls('rboard-right', view === 'map' && 'on')}>
-          <HouseMap layout={s.layout} onDrop={send} canDrop={(r) => r.use === 'screening' || r.use === 'tiebreak'} onPick={(r) => r.use && setRoomSel(r.id)}>{roomBadge}</HouseMap>
+          <HouseMap layout={s.layout} onDrop={top ? send : undefined} canDrop={(r) => r.use === 'screening' || r.use === 'tiebreak'} onPick={(r) => r.use && setRoomSel(r.id)}>{roomBadge}</HouseMap>
           <div className="rrooms">
             {rooms.map((r) => {
               const q = inRoom(r.id), a = q.find((x) => x.state === 'active'), rating = q.filter((x) => x.state === 'rating');
               const wait = q.filter((x) => x.state === 'queued' || x.state === 'fetching');
               return (
                 <button key={r.id} className={cls('rroomcard', a && 'busy')} onClick={() => setRoomSel(r.id)}
-                  onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = Number(e.dataTransfer.getData('text/plain')); if (id) send(r, id); }}>
+                  onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = Number(e.dataTransfer.getData('text/plain')); if (id && top) send(r, id); }}>
                   <b>{roomTitle(r)}</b>
                   <small>{a ? `${fullName(byId.get(a.pnm_id))} · ${clock(secsSince(a.started_at, now))}` : rating.length ? 'Rating…' : 'Free'}</small>
-                  <span className="rfaces">{wait.map((x) => <Face key={x.id} p={byId.get(x.pnm_id)} size={26} className={x.state === 'fetching' ? 'fetching' : ''} />)}</span>
+                  <span className="rqueue">{wait.map((x, i) => (
+                    <span key={x.id} className={x.state === 'fetching' ? 'fetching' : ''}><em>{i + 1}</em><Face p={byId.get(x.pnm_id)} size={34} /><span>{fullName(byId.get(x.pnm_id))}{x.state === 'fetching' ? ' · on his way' : ''}</span></span>
+                  ))}</span>
                 </button>
               );
             })}
@@ -152,7 +159,21 @@ export default function Board({ s, reload, act }) {
         </div>
       </div>
 
-      {selected && <PnmPanel p={selected} s={s} top={top} rooms={rooms} onClose={() => setSel(null)} act={act} send={send} status={status} />}
+      {selected && <PnmPanel p={selected} s={s} top={top} rooms={rooms} onClose={() => setSel(null)} act={act} send={send} status={status} flag={flag} />}
+      {page === 'chapter' && (
+        <Sheet title="Chapter decisions" onClose={() => setPage(null)} left="Done">
+          <div className="list">
+            {!chapter.length && <div className="row"><div className="grow sub">Nobody is waiting on a chapter decision.</div></div>}
+            {chapter.map((p) => (
+              <div key={p.id} className="row">
+                <Face p={p} size={44} />
+                <div className="grow">{fullName(p)}<div className="sub">★ {fmt(p.avg)} from {p.n}{p.iv ? ` · interview ${p.iv.outcome}` : ''}</div></div>
+                {top && <><button className="pill-btn good" onClick={() => status(p, 'bid')}>Bid</button><button className="pill-btn bad" onClick={() => status(p, 'walkout')}>Walk out</button></>}
+              </div>
+            ))}
+          </div>
+        </Sheet>
+      )}
       {room && <RoomSheet room={room} s={s} byId={byId} queue={inRoom(room.id)} holding={holding} onClose={() => setRoomSel(null)} act={act} now={now} />}
       {page === 'brothers' && <Brothers onBack={() => setPage(null)} />}
       {page === 'setup' && <Setup s={s} reload={reload} act={act} onBack={() => setPage(null)} />}
@@ -195,7 +216,7 @@ function RoomSheet({ room, s, byId, queue, holding, onClose, act, now }) {
 }
 
 // Everything an admin knows about one PNM, and everything he can do with him.
-function PnmPanel({ p, s, top, rooms, onClose, act, send, status }) {
+function PnmPanel({ p, s, top, rooms, onClose, act, send, status, flag }) {
   const { toast } = useApp();
   const { data, reload } = useLoad(() => api(`/api/rush/pnms/${p.id}`), [p.id, p.n, p.notes, p.looks_n]);
   const [confirm, setConfirm] = useState(false);
@@ -216,14 +237,18 @@ function PnmPanel({ p, s, top, rooms, onClose, act, send, status }) {
         </div>
       </div>
 
-      <div className="list-title">Send him</div>
+      {p.flag && <div className={cls('rnote', p.flag === 'interview' && 'good')}><span><i className={cls('rflag', p.flag)}>⚑</i> {p.flag_by} suggests {p.flag === 'interview' ? 'sending him to an interview' : 'walking him out'}.</span>
+        <button className="pill-btn" onClick={() => flag(p, '')}>{top ? 'Dismiss' : 'Clear'}</button></div>}
+      <div className="list-title">{top ? 'Send him' : 'Suggest to the top admins'}</div>
       <div className="rbtns">
-        {['active', 'decision', 'chapter'].includes(p.st) && (!p.q || p.q.state === 'queued') && rooms.map((r) => (
+        {!top && p.st === 'active' && !p.q && p.flag !== 'interview' && <button className="pill-btn good" onClick={() => go(() => flag(p, 'interview'))}>⚑ Suggest an interview</button>}
+        {!top && p.st === 'active' && p.flag !== 'walkout' && <button className="pill-btn bad" onClick={() => go(() => flag(p, 'walkout'))}>⚑ Suggest a walk-out</button>}
+        {top && ['active', 'decision', 'chapter'].includes(p.st) && (!p.q || p.q.state === 'queued') && rooms.map((r) => (
           <button key={r.id} className="pill-btn" onClick={() => go(() => send(r, p.id))}>{roomTitle(r)}</button>
         ))}
         {top && !['bid', 'holding', 'accepted'].includes(p.st) && <button className="pill-btn good" onClick={() => go(() => status(p, 'bid'))}>Give a bid</button>}
-        {top && p.st === 'decision' && <button className="pill-btn" onClick={() => go(() => status(p, 'chapter'))}>Chapter decision</button>}
-        {!['walkout', 'walked_out'].includes(p.st) && <button className="pill-btn bad" onClick={() => go(() => status(p, 'walkout'))}>Walk out</button>}
+        {top && ['active', 'decision'].includes(p.st) && <button className="pill-btn" onClick={() => go(() => status(p, 'chapter'))}>Chapter decision</button>}
+        {top && !['walkout', 'walked_out'].includes(p.st) && <button className="pill-btn bad" onClick={() => go(() => status(p, 'walkout'))}>Walk out</button>}
         {p.st === 'bid' && <button className="pill-btn" onClick={() => go(() => status(p, 'holding'))}>Accepted, in holding</button>}
         {p.st !== 'active' && <button className="pill-btn" onClick={() => go(() => status(p, 'active'))}>Back to rushing</button>}
         <button className="pill-btn" onClick={() => setAssigning(true)}>Assign a brother</button>

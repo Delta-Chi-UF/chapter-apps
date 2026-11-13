@@ -90,7 +90,7 @@ async function state(ctx) {
   const t = now();
   const stmts = [
     db.prepare(`SELECT id, first_name, last_name, phone, instagram, hometown, high_school, major, grad_year, photo_version, status,
-                       status_at, in_house, interests, interests_hidden, created_at FROM rush_pnms WHERE deleted_at IS NULL ORDER BY id`),
+                       status_at, in_house, interests, interests_hidden, created_at, flag, flag_by FROM rush_pnms WHERE deleted_at IS NULL ORDER BY id`),
     db.prepare('SELECT pnm_id, value FROM rush_ratings WHERE user_id = ?').bind(uid),
     db.prepare('SELECT pnm_id, body FROM rush_comments WHERE user_id = ?').bind(uid),
     db.prepare('SELECT pnm_id FROM rush_assignments WHERE user_id = ? AND active = 1 ORDER BY assigned_at').bind(uid),
@@ -116,6 +116,7 @@ async function state(ctx) {
   const byId = (rows) => new Map((rows || []).map((r) => [r.pnm_id, r]));
   const agg = byId(res[8]), looks = byId(res[9]), myLooks = byId(res[10]), noteCount = byId(res[11]), lastIv = byId(res[12]);
   const loc = new Map(queue.map((q) => [q.pnm_id, q]));
+  const nameOf = new Map(roles.map((r) => [r.user_id, r.name]));
 
   const out = {
     me, open: S.open, prepared: S.prepared, launched: S.launched, map_done: S.mapDone, now: t,
@@ -134,6 +135,7 @@ async function state(ctx) {
         looks: l ? l.a : null, looks_n: l ? l.n : 0, my_looks: myLooks.has(p.id) ? myLooks.get(p.id).value : 0,
         notes: noteCount.has(p.id) ? noteCount.get(p.id).n : 0, q: q ? { id: q.id, room: q.room, state: q.state } : null,
         iv: iv ? { room: iv.room, outcome: iv.outcome } : null,
+        flag: p.flag || null, flag_by: p.flag ? firstName(nameOf.get(p.flag_by) || 'An admin') : null,
         ready: p.status === 'active' && !q && !!a && a.n >= S.config.min_ratings && a.a >= S.config.min_avg,
       };
     }),
@@ -264,7 +266,7 @@ const STATUS_WORDS = {
 async function applyStatus(ctx, p, status, extra = []) {
   const db = ctx.env.DB;
   await db.batch([
-    db.prepare('UPDATE rush_pnms SET status = ?, status_at = ?, status_by = ?, updated_at = ? WHERE id = ?').bind(status, now(), ctx.user.id, now(), p.id),
+    db.prepare('UPDATE rush_pnms SET status = ?, status_at = ?, status_by = ?, updated_at = ?, flag = NULL, flag_by = NULL WHERE id = ?').bind(status, now(), ctx.user.id, now(), p.id),
     ...(status === 'active' ? [] : [db.prepare("UPDATE rush_queue SET state = 'removed', closed_at = ? WHERE pnm_id = ? AND state IN ('queued','fetching')").bind(now(), p.id)]),
     ...extra,
     auditStmt(ctx, { action: 'rush.status', entity_type: 'rush_pnm', entity_id: p.id, summary: `${firstName(ctx.user.name)}: ${full(p)} was ${STATUS_WORDS[status]}` }),
@@ -280,12 +282,26 @@ async function setStatus(ctx) {
   const p = await getPnm(db, id);
   const adm = isAdminRole(me.role);
   const ok =
-    (adm && ['active', 'walkout', 'walked_out', 'declined'].includes(status)) ||
-    (me.role === 'top' && ['bid', 'chapter'].includes(status)) ||
+    (adm && ['active', 'walked_out', 'declined'].includes(status)) ||
+    // Admins only suggest a walk-out (setFlag); a top admin makes it final.
+    (me.role === 'top' && ['bid', 'chapter', 'walkout'].includes(status)) ||
     (me.role === 'walkout' && status === 'walked_out' && p.status === 'walkout') ||
     ((adm || me.role === 'bidder') && ['holding', 'declined'].includes(status) && p.status === 'bid');
   if (!ok) throw new HttpError(403, "Your rush role can't do that");
   if (p.status !== status) await applyStatus(ctx, p, status);
+  return { ok: true };
+}
+
+// An admin's suggestion: a green flag (send him to an interview) or a red one (walk him out). Top admins decide.
+async function setFlag(ctx) {
+  await need(ctx, 'admin');
+  const db = ctx.env.DB, id = int(ctx.params.id, 'id');
+  const flag = ['interview', 'walkout'].includes(ctx.body.flag) ? ctx.body.flag : null;
+  const p = await getPnm(db, id);
+  if (flag && p.status !== 'active') throw new HttpError(400, `${p.first_name} is not rushing right now`);
+  await db.prepare('UPDATE rush_pnms SET flag = ?, flag_by = ?, updated_at = ? WHERE id = ?').bind(flag, flag ? ctx.user.id : null, now(), id).run();
+  if (flag) push(ctx, await idsWith(db, "r.role = 'top'"), flag === 'interview' ? 'Interview suggested' : 'Walk-out suggested',
+    `${firstName(ctx.user.name)} suggests ${flag === 'interview' ? `sending ${full(p)} to an interview` : `walking ${full(p)} out`}.`);
   return { ok: true };
 }
 
@@ -342,8 +358,9 @@ async function inRoom(ctx, q, role) {
   return me;
 }
 
+// Top admins only: admins suggest an interview with a flag (setFlag).
 async function addQueue(ctx) {
-  await need(ctx, 'admin');
+  await need(ctx);
   const db = ctx.env.DB, pnmId = int(ctx.body.pnm_id, 'PNM');
   const room = await roomOf(db, str(ctx.body.room, 'Room', { min: 1, max: 40 }));
   const p = await getPnm(db, pnmId);
@@ -355,6 +372,7 @@ async function addQueue(ctx) {
     open ? db.prepare('UPDATE rush_queue SET room = ?, added_at = ?, added_by = ? WHERE id = ?').bind(room.id, now(), ctx.user.id, open.id)
       : db.prepare('INSERT INTO rush_queue (pnm_id, room, added_by, added_at) VALUES (?, ?, ?, ?)').bind(pnmId, room.id, ctx.user.id, now()),
     db.prepare("UPDATE rush_pnms SET status = 'active', updated_at = ? WHERE id = ? AND status != 'active'").bind(now(), pnmId),
+    db.prepare('UPDATE rush_pnms SET flag = NULL, flag_by = NULL WHERE id = ?').bind(pnmId),
   ]);
   push(ctx, await idsWith(db, "r.role = 'runner' AND r.room = ?", room.id), `${roomTitle(room)}: new in your queue`, `${full(p)} was added. Check your queue.`);
   return { ok: true };
@@ -784,6 +802,7 @@ export const rushRoutes = [
   ['PUT', '/api/rush/pnms/:id/looks', setLooks],
   ['POST', '/api/rush/pnms/:id/status', setStatus],
   ['POST', '/api/rush/pnms/:id/hide-interest', hideInterest],
+  ['POST', '/api/rush/pnms/:id/flag', setFlag],
   ['POST', '/api/rush/pnms/:id/restore', restore],
   ['DELETE', '/api/rush/pnms/:id', removePnm],
   ['GET', '/api/rush/brothers', brothers],
