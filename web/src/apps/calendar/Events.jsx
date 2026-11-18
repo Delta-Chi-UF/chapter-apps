@@ -172,6 +172,9 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
       next.end_date = `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}`;
       next.end_time = fromMin(e.getHours() * 60 + e.getMinutes());
     } else if (next.end_date < next.start_date) next.end_date = next.start_date;
+    // "End repeat" starts 8 weeks after the start. It follows the start while untouched,
+    // and never stays before it (that made far-off repeating events fail to save).
+    if (f.until && (f.until === addDays(f.start_date, 56) || f.until < next.start_date)) next.until = addDays(next.start_date, 56);
     setF(next);
   };
 
