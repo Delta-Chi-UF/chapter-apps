@@ -15,7 +15,7 @@ Ask Zack (one question at a time, plain language) about anything not already set
 
 ## 1. Database: new migration
 
-Add `migrations/00NN_<id>.sql`, using the next unused number (the latest today is `0017`). Prefix table names with the app id so they're easy to spot. Store times as UTC ISO text and money as integer dollars or cents. Add `created_by`/`created_at` columns, and `deleted_at` if things should be restorable.
+Add `migrations/00NN_<id>.sql`, using the next unused number (the latest today is `0018`). Prefix table names with the app id so they're easy to spot. Store times as UTC ISO text and money as integer dollars or cents. Add `created_by`/`created_at` columns, and `deleted_at` if things should be restorable.
 
 ```sql
 -- migrations/0010_dues.sql

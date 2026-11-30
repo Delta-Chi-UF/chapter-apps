@@ -39,3 +39,6 @@ export const levelBlurb = (level) => ({
 // Repairs
 export const REPAIR_MAX = 120;      // characters in "What broke and where"
 export const HISTORY_DAYS = 21;     // how long done and denied repairs show in History
+
+// Cleaning
+export const POSTING_HOURS = 24;    // a cleaning posting shows on the Cleaning tab this long
