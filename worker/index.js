@@ -9,9 +9,10 @@ import { resourceRoutes } from './apps/resources/resources.js';
 import { dodgebeerRoutes } from './apps/dodgebeer/dodgebeer.js';
 import { deltadieRoutes } from './apps/deltadie/deltadie.js';
 import { rushRoutes, rushCron } from './apps/rush/rush.js';
+import { housingRoutes } from './apps/housing/housing.js';
 import { notifyRoutes, scheduled } from './notify.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
