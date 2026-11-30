@@ -49,13 +49,13 @@ worker/
   apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
-  apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards for future housing features)
+  apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests)
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0016, applied in order; never edit one that has run, add a new number
+migrations/           0001–0017, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -87,18 +87,23 @@ Rebuilt inside the main app on 2026-11-12 (the old Netlify/Supabase rush app is 
 - **Ratings** are saved on the phone first and re-sent until confirmed (outbox in apps/rush/data.js). Screens poll `/api/rush/state` every 4–15 s; pushes are only a nudge.
 - **Checks:** `npm run test:rush` (wipes the local rush tables).
 
-## Housing app (web/src/apps/housing/, worker/apps/housing/housing.js, shared/housing.js, migration 0016)
+## Housing app (web/src/apps/housing/, worker/apps/housing/, shared/housing.js, migrations 0016–0017)
 
-Started 2026-11-30 by Daniel Perez on branch `danny-changes` (not merged or deployed until Zack reviews it). Tile **Housing** (`/housing`, one tab). So far it holds only the access system; house features come next.
+Started 2026-11-30 by Daniel Perez on branch `danny-changes` (not merged or deployed until Zack reviews it). Tile **Housing** (`/housing`), tabs **Cleaning** (`housing`, the main tab; cleaning assignments not built yet, so for now it shows your access and the housing team) and **Repairs** (`housing-repairs`).
 - **Access levels** (`housingLevel()` in housing.js, also returned by `/api/me` as `housing.level`):
-  - `h`: the brother with the chapter role **H** (role switch on). Full access; picks the housing team.
-  - `a`: the brother with the chapter role **A**. Full access; can also pick the team, as a backup. **B and C get nothing extra here**, on purpose.
+  - `h`: the brother with the chapter role **H** (role switch on). Full access; the only one who picks the housing team.
   - `internal_h`, `external_h`: appointed by the H. Full access. One of each: giving the spot to someone new takes it from the old one.
-  - `committee`: appointed by the H. Partial access, decided feature by feature.
-  - `brother`: everyone else, the least access.
+  - `committee`: appointed by the H.
+  - `a`: the brother with the chapter role **A** gets the **same access as the committee** (and can't pick the team). **B and C get nothing extra.**
+  - `brother`: everyone else.
 - Only appointed levels are stored (`housing_roles`); H and A come from the chapter position, so on Jan 1 the new H takes over automatically. Appointed people stay until the H changes them.
-- **Guards for new routes:** `needFull(ctx)` (H, A, Internal H, External H) and `needTeam(ctx)` (those plus committee). Add a new guard in housing.js if a feature needs a different group.
-- **Routes:** `GET /api/housing/team` (everyone: the team list and your level), `GET /api/housing/brothers` and `PUT /api/housing/roles` (H and A only). Every change writes Edit history; the appointed brother gets a push.
+- **Guards:** `needFull(ctx)` = H, Internal H, External H. `needTeam(ctx)` = those plus committee and A.
+- **Repairs** (`housing_repairs`, repairs.js): statuses `pending` → `open` (approved) → `done`, or `pending` → `denied`.
+  - Anyone (positions too) sends "What broke and where" (120 characters, 20 an hour). Brothers see the open list plus only **their own** pending requests (filtered in SQL) and can cancel their own while pending (deletes the row). Brothers don't get who reported an open repair.
+  - Team (`needTeam`): sees every pending request, Approve / Deny, and Done (saves `closed_by`). Deny pushes the reporter "Contact <name> for more info".
+  - Full (`needFull`): a push for every new request; Assign an open repair to anyone on the team, themselves included (push to the assignee); History of done and denied repairs from the last 21 days with Bring back (straight to the open list). Rows are kept after 21 days, only hidden.
+  - Push links open `/?tab=housing-repairs`. Every change writes Edit history.
+- **Routes:** `GET /api/housing/team`, `GET /api/housing/brothers` + `PUT /api/housing/roles` (H only); `GET/POST /api/housing/repairs`, `DELETE /api/housing/repairs/:id`, `POST …/:id/approve|deny|done|restore`, `PUT …/:id/assign`.
 
 ## Accounts, roles, permissions
 

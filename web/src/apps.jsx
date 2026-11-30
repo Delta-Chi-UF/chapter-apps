@@ -9,6 +9,7 @@ import DieGames from './apps/deltadie/Games.jsx';
 import Rush from './apps/rush/Rush.jsx';
 import RushJob, { jobLabel } from './apps/rush/Job.jsx';
 import Housing from './apps/housing/Housing.jsx';
+import Repairs from './apps/housing/Repairs.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
@@ -53,15 +54,16 @@ export const APPS = [
     ],
   },
   {
-    // The house: housing team (H, Internal H, External H, committee) and, later, the house tools.
+    // The house: Cleaning (main tab; also holds the housing team for now) and Repairs.
     // Access levels live in shared/housing.js and are checked in worker/apps/housing/housing.js.
     id: 'housing',
     name: 'Housing',
-    blurb: 'The house and the housing team',
+    blurb: 'Cleaning and repairs',
     icon: '/icons/app-housing.png',
     path: '/housing',
     tabs: [
-      { id: 'housing', label: 'Housing', icon: 'key', render: (active) => <Housing active={active} /> },
+      { id: 'housing', label: 'Cleaning', icon: 'broom', render: (active) => <Housing active={active} /> },
+      { id: 'housing-repairs', label: 'Repairs', icon: 'wrench', render: (active) => <Repairs active={active} /> },
     ],
   },
   {

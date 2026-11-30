@@ -190,7 +190,7 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'deltadie_config', 'deltadie_teams', 'deltadie_players', 'deltadie_games', 'deltadie_game_stats', 'deltadie_approvals', 'deltadie_notes',
   'deltadie_photos', 'deltadie_history', 'deltadie_votes', 'deltadie_old_availability',
   'rush_pnms', 'rush_photos', 'rush_ratings', 'rush_comments', 'rush_looks', 'rush_roles', 'rush_queue', 'rush_interview_ratings',
-  'rush_assignments', 'rush_signup_log', 'housing_roles'];
+  'rush_assignments', 'rush_signup_log', 'housing_roles', 'housing_repairs'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

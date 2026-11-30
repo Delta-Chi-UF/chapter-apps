@@ -4,15 +4,17 @@ import { api } from '../../lib.js';
 import { Screen, Page, Sheet, Row, Avatar, Spinner, useLoad } from '../../ui.jsx';
 import { APPOINTED, ONE_ONLY, levelName, levelBlurb } from '../../../../shared/housing.js';
 
-// Housing app home. For now: your access, the housing team, and (for the H and the A) picking the team.
+// Housing app main tab: Cleaning. Cleaning assignments are coming next; for now it holds your access,
+// the housing team, and (for the H) picking the team.
 // What each level can do is checked on the server (worker/apps/housing/housing.js); this only shows it.
 export default function Housing({ active }) {
   const { data, error, reload } = useLoad(() => api('/api/housing/team'), [active]);
   const [picking, setPicking] = useState(false);
   return (
-    <Screen title="Housing" right={<BellButton />}>
+    <Screen title="Cleaning" right={<BellButton />}>
       {error ? <div className="empty">{error.message}</div> : !data ? <Spinner /> : (
         <>
+          <div className="note"><b>Cleaning assignments are coming soon.</b><br />Repairs are open now in the Repairs tab.</div>
           <div className="note"><b>You: {levelName(data.me.level)}</b><br />{levelBlurb(data.me.level)}</div>
           <div className="list-title">Housing team</div>
           <div className="list">
@@ -28,7 +30,6 @@ export default function Housing({ active }) {
               <Row label="Pick the housing team" sub="Internal H, External H and committee" icon="users" chevron onClick={() => setPicking(true)} />
             </div>
           )}
-          <div className="list-foot">More housing tools are on the way.</div>
         </>
       )}
       {picking && <Team onBack={() => { setPicking(false); reload(); }} />}
@@ -45,7 +46,7 @@ function Team({ onBack }) {
   const [edit, setEdit] = useState(null);
   const [saving, setSaving] = useState(false);
   const text = q.trim().toLowerCase();
-  const rank = { h: 0, a: 1, internal_h: 2, external_h: 3, committee: 4, brother: 5 };
+  const rank = { h: 0, internal_h: 1, external_h: 2, a: 3, committee: 4, brother: 5 };
   const list = (data || [])
     .filter((b) => !text || b.name.toLowerCase().includes(text) || levelName(b.level).toLowerCase().includes(text))
     .sort((a, b) => rank[a.level] - rank[b.level] || a.name.localeCompare(b.name));
@@ -64,7 +65,7 @@ function Team({ onBack }) {
   };
 
   return (
-    <Page title="Housing team" back="Housing" onBack={onBack}>
+    <Page title="Housing team" back="Cleaning" onBack={onBack}>
       <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a brother or a role" />
       {!data ? <Spinner /> : (
         <div className="list">
@@ -79,7 +80,7 @@ function Team({ onBack }) {
       {edit && (
         <Sheet title={edit.name} onClose={() => setEdit(null)} right={edit.position ? undefined : 'Save'} onRight={save} rightDisabled={saving}>
           {edit.position ? (
-            <div className="note">{edit.name} is the {levelName(edit.level)}, so he already has full access. That comes from his position in Admin, not from here.</div>
+            <div className="note">{edit.name} is the {levelName(edit.level)}. His housing access comes from that position in Admin, not from here.</div>
           ) : (
             <>
               <div className="list">
@@ -93,7 +94,7 @@ function Team({ onBack }) {
                   );
                 })}
               </div>
-              <div className="list-foot">Internal H and External H get full access. There's one of each.</div>
+              <div className="list-foot">Internal H and External H get full access. There's one of each. The committee can approve, deny and finish repairs.</div>
             </>
           )}
         </Sheet>
