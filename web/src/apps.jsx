@@ -61,6 +61,7 @@ export const APPS = [
     blurb: 'Cleaning and repairs',
     icon: '/icons/app-housing.png',
     path: '/housing',
+    more: true,
     tabs: [
       { id: 'housing', label: 'Cleaning', icon: 'broom', render: (active) => <Housing active={active} /> },
       { id: 'housing-repairs', label: 'Repairs', icon: 'wrench', render: (active) => <Repairs active={active} /> },
