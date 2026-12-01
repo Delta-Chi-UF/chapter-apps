@@ -48,6 +48,8 @@ const hubArt = `
 
 // Rush: a PNM with a star.
 const rushArt = `<circle cx="256" cy="190" r="70" fill="#fff"/><path d="M126 408a130 130 0 01260 0z" fill="#fff"/><path d="M392 96l14 30 32 4-23 23 6 32-29-16-29 16 6-32-23-23 32-4z" fill="#fff"/>`;
+// Housing: a house with a door.
+const housingArt = `<path d="M256 96L90 236h42v176h248V236h42z" fill="#fff" stroke="#fff" stroke-width="20" stroke-linejoin="round"/><rect x="218" y="300" width="76" height="112" rx="10" fill="#7A0A1C"/><rect x="306" y="120" width="40" height="80" fill="#fff"/><rect x="164" y="264" width="44" height="44" rx="6" fill="#F3D9A4"/><rect x="304" y="264" width="44" height="44" rx="6" fill="#F3D9A4"/>`;
 const icon = (scale = 1, inner = hubArt) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9213F"/><stop offset="1" stop-color="#A50C25"/></linearGradient></defs>
   <rect width="512" height="512" fill="url(#g)"/>
@@ -68,5 +70,6 @@ await Promise.all([
   sharp(icon(1, dodgebeerArt)).resize(180).png().toFile(`${out}/app-dodgebeer.png`),
   sharp(icon(1, deltadieArt)).resize(180).png().toFile(`${out}/app-deltadie.png`),
   sharp(icon(1, rushArt)).resize(180).png().toFile(`${out}/app-rush.png`),
+  sharp(icon(1, housingArt)).resize(180).png().toFile(`${out}/app-housing.png`),
 ]);
 console.log('Icons written to', out);

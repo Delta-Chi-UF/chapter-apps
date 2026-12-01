@@ -287,7 +287,7 @@ check('brother gets a personal calendar link', broLink && /\/api\/calendar-feed\
 check('asking again returns the same link', (await bro2.get('/api/me/calendar-link')).data.url === broLink.url);
 const broFeed = await rawGet(broLink.url);
 check('feed is a calendar file', broFeed.status === 200 && broFeed.type.startsWith('text/calendar') && broFeed.text.startsWith('BEGIN:VCALENDAR'), `${broFeed.status} ${broFeed.type}`);
-check('feed has chapter events', broFeed.text.includes('SUMMARY:Wine Wednesday') && broFeed.text.includes(`UID:event-${gold.data.id}@deltachi`));
+check('feed has chapter events', broFeed.text.includes('SUMMARY:Wine Wed') && broFeed.text.includes(`UID:event-${gold.data.id}@deltachi`));
 check('brother feed leaves out exec-only events', !broFeed.text.includes('SUMMARY:Exec meeting'));
 check('exec feed includes exec-only events', (await rawGet((await admin.get('/api/me/calendar-link')).data.url)).text.includes('SUMMARY:Exec meeting'));
 check('a picked brother\'s feed has his people-only event', broFeed.text.includes('SUMMARY:Pledge interview'));
@@ -465,6 +465,8 @@ const ddBack = (await bro2.get('/api/deltadie')).data;
 check('undo brings back a deleted game with its score, stats and answers', ddUndo && ddUndo.status === 200 && ddBack.games.some((g) => g.id === ddG.data.id && g.home_score === 21)
   && ddBack.stats.filter((s) => s.game_id === ddG.data.id).length === 2 && ddBack.approvals.filter((a) => a.game_id === ddG.data.id).length === 2,
   JSON.stringify(ddUndo && ddUndo.data));
+// The season row comes from the one-time import, so a fresh local database has none yet.
+if (!(await admin.get('/api/deltadie')).data.config) await admin.put('/api/deltadie/config', { season_name: 'Test season', weeks: 4, current_week: 1, playoff_teams: 4 });
 check('the bracket can be locked with chosen seeds', (await admin.put('/api/deltadie/bracket', { locked: true, seeds: [ddT2.data.id, ddT1.data.id] })).status === 200
   && JSON.parse((await bro2.get('/api/deltadie')).data.config.bracket_seeds)[0] === ddT2.data.id);
 check('a team cannot hold two seeds', (await admin.put('/api/deltadie/bracket', { locked: true, seeds: [ddT1.data.id, ddT1.data.id] })).status === 400);

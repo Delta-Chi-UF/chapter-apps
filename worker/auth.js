@@ -3,6 +3,7 @@ import {
   randomToken, sha256Hex, isLimited, bump, clearLimit, auditStmt, getSetting,
 } from './lib.js';
 import { rushRole } from './apps/rush/rush.js';
+import { housingLevel } from './apps/housing/housing.js';
 import { sendSystemNotification, adminUserIds } from './notify.js';
 import { openPollCount } from './apps/calendar/polls.js';
 import { deltadieBadge } from './apps/deltadie/deltadie.js';
@@ -283,7 +284,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -295,6 +296,7 @@ async function me(ctx) {
     getSetting(db, 'signup_needs_approval', '0'),
     deltadieBadge(db, u.id),
     rushRole(db, u, p),
+    housingLevel(db, u, p),
   ]);
   return {
     user: {
@@ -307,6 +309,7 @@ async function me(ctx) {
       canAvail: canStartAvailability(p, availSetting),
     },
     rush,
+    housing: { level: housing },
     categories: cats.results,
     settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
