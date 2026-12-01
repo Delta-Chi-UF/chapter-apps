@@ -89,7 +89,7 @@ Rebuilt inside the main app on 2026-11-12 (the old Netlify/Supabase rush app is 
 
 ## Housing app (web/src/apps/housing/, worker/apps/housing/, shared/housing.js, migrations 0016–0018)
 
-Started 2026-11-30 by Daniel Perez on branch `danny-changes` (not merged or deployed until Zack reviews it). Tile **Housing** (`/housing`), tabs **Cleaning** (`housing`, the main tab) and **Repairs** (`housing-repairs`). An app may have only 2 tabs, so room assignments open from an **Edit** button on Cleaning instead of a third tab.
+Started 2026-11-30 by Daniel Perez on branch `danny-changes` (PR #1); reviewed by Zack and released to production the same day. Tile **Housing** (`/housing`), tabs **Cleaning** (`housing`, the main tab) and **Repairs** (`housing-repairs`). An app may have only 2 tabs, so room assignments open from an **Edit** button on Cleaning instead of a third tab.
 - **Access levels** (`housingLevel()` in housing.js, also returned by `/api/me` as `housing.level`):
   - `h`: the brother with the chapter role **H** (role switch on). Full access; the only one who picks the housing team.
   - `internal_h`, `external_h`: appointed by the H. Full access. One of each: giving the spot to someone new takes it from the old one.

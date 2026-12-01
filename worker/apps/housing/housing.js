@@ -70,7 +70,7 @@ async function team(ctx) {
   for (const u of hs) if (!pos.has(u.id) || u.key === 'H') pos.set(u.id, { ...u, level: u.key === 'H' ? 'h' : 'a' });
   const list = [
     ...[...pos.values()].map((u) => ({ id: u.id, name: u.name, photo_url: photoUrl(u), level: u.level })),
-    ...rows.map((u) => ({ id: u.id, name: u.name, photo_url: photoUrl(u), level: u.role })),
+    ...rows.filter((u) => !pos.has(u.id)).map((u) => ({ id: u.id, name: u.name, photo_url: photoUrl(u), level: u.role })),
   ].sort((a, b) => order[a.level] - order[b.level] || a.name.localeCompare(b.name));
   const me = await level(ctx);
   return { me: { id: ctx.user.id, level: me, full: hasFull(me), team: onTeam(me), appoint: canAppoint(me) }, team: list };
