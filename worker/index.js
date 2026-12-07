@@ -12,9 +12,10 @@ import { rushRoutes, rushCron } from './apps/rush/rush.js';
 import { housingRoutes } from './apps/housing/housing.js';
 import { repairRoutes } from './apps/housing/repairs.js';
 import { cleaningRoutes } from './apps/housing/cleaning.js';
+import { poolRoutes, servePool } from './apps/pool/pool.js';
 import { notifyRoutes, scheduled } from './notify.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
@@ -71,6 +72,12 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname.startsWith('/api/')) return withHeaders(await handleApi(req, env, execCtx));
+    // The pool app is its own page with its own CSP (servePool sets every header on it); see worker/apps/pool/pool.js.
+    if (url.pathname === '/pool' || url.pathname === '/pool/') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return withHeaders(new Response('Method not allowed', { status: 405 }));
+      const res = await servePool(req, env);
+      return res.status === 200 ? res : withHeaders(res);
+    }
     return withHeaders(await env.ASSETS.fetch(req));
   },
   scheduled(event, env, execCtx) {

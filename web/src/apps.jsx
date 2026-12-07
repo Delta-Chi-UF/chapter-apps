@@ -15,7 +15,9 @@ import Repairs from './apps/housing/Repairs.jsx';
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
 // iOS allows 5 tabs, so an app can have at most 2 of its own.
 // href: a link-only app (opens another site in a new tab; no path or tabs here).
-// more: true puts the tile in the "More" section on Home, below the main apps (for fun or rarely used apps).
+// link: an app that is its own page on this site (e.g. /pool); opening it loads that page in the same window.
+// folder: puts the tile in a folder at the end of the Home icon row instead of its own icon: 'games' or 'more' (FOLDERS in Home.jsx).
+// more: true is the same as folder: 'more'.
 export const APPS = [
   {
     id: 'calendar',
@@ -68,12 +70,23 @@ export const APPS = [
     ],
   },
   {
+    // Erik Sandler's ranked pool ladder: one self-contained page served by the Worker at /pool (worker/apps/pool/).
+    // It keeps its own look and tab bar; its back button returns to Home.
+    id: 'pool',
+    name: 'Pool',
+    blurb: 'Ranked 1v1 pool ladder',
+    icon: '/icons/app-pool.png',
+    link: '/pool',
+    folder: 'games',
+    tabs: [],
+  },
+  {
     id: 'dodgebeer',
     name: 'Dodgebeer',
     blurb: 'Chapter rankings and game log',
     icon: '/icons/app-dodgebeer.png',
     path: '/dodgebeer',
-    more: true,
+    folder: 'games',
     tabs: [
       { id: 'dodge-rankings', label: 'Rankings', icon: 'trophy', render: (active) => <Rankings active={active} /> },
       { id: 'dodge-games', label: 'Games', icon: 'beer', render: (active) => <Games active={active} /> },
@@ -86,7 +99,7 @@ export const APPS = [
     blurb: 'Die league: teams, games and stats',
     icon: '/icons/app-deltadie.png',
     path: '/deltadie',
-    more: true,
+    folder: 'games',
     tabs: [
       { id: 'die-league', label: 'League', icon: 'trophy', render: (active) => <DieLeague active={active} /> },
       { id: 'die-games', label: 'Games', icon: 'cal', render: (active) => <DieGames active={active} />, badge: (me) => me.badges.deltadie },

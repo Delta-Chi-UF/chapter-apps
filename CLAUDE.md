@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Less important apps sit in a **More** folder at the end of the Home icon row (`more: true` in apps.jsx): **Housing** (cleaning and repairs), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen. **Calendar** is the first app inside it and **Resources** (exec, committees, forms and info with a smart search) the second. Other apps sit in folders at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it); **More** (`folder: 'more'` or `more: true`) holds **Housing** (cleaning and repairs). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -27,7 +27,7 @@ web/src/
   main.jsx            entry; registers /sw.js
   App.jsx             MAIN APP SHELL: login gate, notification gate, tab bar, app switching, deep links, inbox, AppCtx (useApp)
   apps.jsx            APP REGISTRY: one entry per app (tile, path, tabs, badge)
-  Home.jsx            main app Home: one row of app icons with a "More" folder, then "Up next" (next 10 calendar events)
+  Home.jsx            main app Home: one row of app icons ending in folders (FOLDERS: Games, More), then "Up next" (next 10 calendar events)
   Auth.jsx            log in, sign up, join links, forgot password, profile setup, notification gate
   Profile.jsx         profile, test push, calendar sync link, password, log out (shared tab)
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
@@ -51,11 +51,12 @@ worker/
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
   apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests), cleaning.js (cleaning lists and postings)
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
+  apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0018, applied in order; never edit one that has run, add a new number
+migrations/           0001–0019, applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -108,6 +109,17 @@ Started 2026-11-30 by Daniel Perez on branch `danny-changes` (PR #1); reviewed b
   - H, Internal H, External H only (`needFull`): **Edit** › Assignments starts from the last posting (`housing_assignments`); Add room picks one or more rooms per pledge class; a room can go to several classes. **Lists** adds and removes pledge classes (`housing_classes`, typed by hand, e.g. Alpha Mu; not tied to profiles) and rooms (`housing_rooms`). Removing one also drops it from the saved assignments. **Post** replaces the saved assignments, posts for 24 hours (a new post replaces the old and restarts the clock) and pushes everyone "Cleaning assignments are up. Open Housing to see your rooms."
   - The H's housing team picker moved into Edit (Housing team row).
 - **Routes:** `GET /api/housing/team`, `GET /api/housing/brothers` + `PUT /api/housing/roles` (H only); `GET/POST /api/housing/repairs`, `DELETE /api/housing/repairs/:id`, `POST …/:id/approve|deny|done|restore`, `PUT …/:id/assign`; `GET /api/housing/cleaning` (everyone), `GET /api/housing/cleaning/edit`, `PUT /api/housing/cleaning` (post), `POST`/`DELETE /api/housing/classes[/:id]` and `/api/housing/rooms[/:id]` (full only).
+
+## Pool app (worker/apps/pool/, migration 0019)
+
+Erik Sandler's ranked 1v1 pool ladder, live since 2026-12-07. Tile **Pool** in the **Games** folder (`link: '/pool'`, `tabs: []` in apps.jsx): Home opens it with `location.assign`, and its own back button returns to `/`.
+- **Don't change how it looks.** `pool.html` is served as-is; read the integration guide at its top before touching it. `servePool()` in pool.js inserts a `<script>` setting `window.DC_POOL` (user, `isModerator`, `exitUrl: '/'`, `allowAddPlayers: true`, storage that polls `/api/pool` every 15 s) right before the app's script, and gives both scripts a per-request nonce.
+- **Own CSP:** `/pool` (and `/pool/`) are in `run_worker_first` and answered by the Worker with a policy of its own (`script-src 'nonce-…'`, `font-src data:` for the embedded fonts, `Cache-Control: no-store`). Every other page keeps `SECURITY_HEADERS`. Don't loosen the main policy for Pool.
+- **Service worker:** sw.js caches the Pool page under `/pool` (not `/`) so it never replaces the main shell.
+- **Data:** `pool_players` (text ids; `user-<id>` = a brother who joined himself), `pool_matches` (ms times, season index, JSON sides, winner, balls left), `pool_meta` (one row: season name, index, past seasons). Ratings are never stored.
+- **Changes** (`POST /api/pool/changes`, one change object each): `match.add`, `match.update`, `match.delete`, `player.add`, `player.update`, `player.delete`, `season.rename`, `season.reset`, `season.undo`, `replace`. They're idempotent (the phone retries), and refusals use 400/403/409 so the phone drops them instead of retrying forever.
+- **Permissions:** brothers may `match.add` (not over an existing different match) and `player.add` (a random id, or `user-<their own id>`). **Moderators = whoever holds A, B, C or D**, regardless of the Admin › Roles switch (D's switch is off in production to keep D view-only in Calendar). Non-moderators get 300 changes an hour.
+- **Checks:** the pool section of `scripts/smoke.mjs`.
 
 ## Accounts, roles, permissions
 

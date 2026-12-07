@@ -476,6 +476,71 @@ check('an unlinked name can be claimed back with "This is me"', (await bro2.post
   && (await bro2.get('/api/deltadie')).data.me === ddRyan.data.id);
 check("a name linked to someone else can't be claimed", (await social.post(`/api/deltadie/players/${ddRyan.data.id}/claim`)).status === 400);
 
+// ---- pool (moderators = A, B, C, D) ----
+sql('DELETE FROM pool_matches; DELETE FROM pool_players; UPDATE pool_meta SET season = \'Spring 2027\', si = 0, past_seasons = \'[]\' WHERE id = 1; DELETE FROM rate_limits; DELETE FROM settings WHERE key = \'signup_needs_approval\';');
+sql(`INSERT OR REPLACE INTO invites (email, role_ids, created_at) VALUES ('${email('dee')}', (SELECT json_group_array(id) FROM roles WHERE key = 'D'), '2026-01-01T00:00:00Z');`);
+const dee = await signup('Dee Delta', email('dee'));
+const poolMe = async (c) => `user-${(await c.get('/api/me')).data.user.id}`;
+const [broPid, socialPid, adminPid] = [await poolMe(bro2), await poolMe(social), await poolMe(admin)];
+const pc = (c, change) => c.post('/api/pool/changes', change);
+const poolDb = async () => (await bro2.get('/api/pool')).data;
+const page = await bro2.req('GET', '/pool');
+check('logged out, /pool sends you to log in', (await fetch(BASE + '/pool', { redirect: 'manual' })).status === 302);
+check('/pool is served to a brother with his account filled in', page.status === 200);
+const pageRes = await fetch(BASE + '/pool', { headers: { cookie: bro2.cookie } });
+const pageHtml = await pageRes.text();
+const csp = pageRes.headers.get('content-security-policy') || '';
+const nonce = (csp.match(/'nonce-([^']+)'/) || [])[1];
+check('/pool runs only its own nonce scripts', !!nonce && !/script-src[^;]*unsafe/.test(csp)
+  && (pageHtml.match(new RegExp(`<script nonce="${nonce}">`, 'g')) || []).length === 2 && pageHtml.includes(`"playerId":"${broPid}"`) && pageHtml.includes('"isModerator":false'));
+check('the rest of the app keeps its strict policy', ((await fetch(BASE + '/')).headers.get('content-security-policy') || '').includes("script-src 'self';"));
+check('a D sees moderator tools', (await (await fetch(BASE + '/pool', { headers: { cookie: dee.cookie } })).text()).includes('"isModerator":true'));
+check('a brother can join the ladder as himself', (await pc(bro2, { type: 'player.add', player: { id: broPid, name: 'Ryan Ramirez', created: Date.now() } })).status === 200);
+check('joining again is a harmless retry', (await pc(bro2, { type: 'player.add', player: { id: broPid, name: 'Ryan Ramirez', created: Date.now() } })).status === 200);
+check("a brother can't add someone else's account", (await pc(bro2, { type: 'player.add', player: { id: socialPid, name: 'Sam Social', created: Date.now() } })).status === 403);
+check('a brother can add a new name from search', (await pc(bro2, { type: 'player.add', player: { id: 'abc123xyz', name: "Pat O'Brien", created: Date.now() } })).status === 200);
+check('two players cannot share a name', (await pc(bro2, { type: 'player.add', player: { id: 'dupe12345', name: "pat o'brien", created: Date.now() } })).status === 409);
+const pm = { id: 'm1poolmatch', ts: Date.now(), s: 0, a: [broPid], b: ['abc123xyz'], winner: 'a', left: 3 };
+check('a brother can log a match', (await pc(bro2, { type: 'match.add', match: pm })).status === 200);
+check('re-sending the same match is a harmless retry', (await pc(bro2, { type: 'match.add', match: pm })).status === 200);
+check("a brother can't change a match by re-adding it", (await pc(bro2, { type: 'match.add', match: { ...pm, winner: 'b' } })).status === 403);
+check("a brother can't edit, delete, rename or reset", (await pc(bro2, { type: 'match.update', match: { ...pm, winner: 'b' } })).status === 403
+  && (await pc(bro2, { type: 'match.delete', id: pm.id })).status === 403
+  && (await pc(bro2, { type: 'player.update', player: { id: 'abc123xyz', name: 'X' } })).status === 403
+  && (await pc(bro2, { type: 'player.delete', id: 'abc123xyz', matchIds: [] })).status === 403
+  && (await pc(bro2, { type: 'season.rename', season: 'Nope' })).status === 403
+  && (await pc(bro2, { type: 'season.reset', index: 1, season: 'Season 2', pastSeason: { i: 0, name: 'Spring 2027', ended: Date.now() } })).status === 403
+  && (await pc(bro2, { type: 'season.undo', index: 0, season: 'Spring 2027' })).status === 403
+  && (await pc(bro2, { type: 'replace', db: { players: [], matches: [] } })).status === 403);
+check('a non-A/B/C/D position is not a moderator', (await pc(social, { type: 'match.delete', id: pm.id })).status === 403);
+check('a match with an unknown player is refused', (await pc(bro2, { type: 'match.add', match: { ...pm, id: 'm2poolmatch', b: ['nobody123'] } })).status === 409);
+check('a bad match is refused', (await pc(bro2, { type: 'match.add', match: { ...pm, id: 'm3poolmatch', left: 9 } })).status === 400);
+let pdb = await poolDb();
+check('everyone sees the match with its sides, winner and balls left', pdb.matches.length === 1 && pdb.matches[0].a[0] === broPid && pdb.matches[0].left === 3
+  && pdb.players.some((p) => p.name === "Pat O'Brien"));
+check('D can change the winner', (await pc(dee, { type: 'match.update', match: { ...pm, winner: 'b', left: 0 } })).status === 200 && (await poolDb()).matches[0].winner === 'b');
+check('A can delete a match, and Undo (re-add) brings it back', (await pc(admin, { type: 'match.delete', id: pm.id })).status === 200 && !(await poolDb()).matches.length
+  && (await pc(admin, { type: 'match.add', match: pm })).status === 200 && (await poolDb()).matches.length === 1);
+check('a moderator can rename a player', (await pc(dee, { type: 'player.update', player: { id: 'abc123xyz', name: 'Pat Obrien', created: Date.now() } })).status === 200);
+check('the season can be renamed', (await pc(dee, { type: 'season.rename', season: 'Spring 2027 League' })).status === 200 && (await poolDb()).season === 'Spring 2027 League');
+const reset = { type: 'season.reset', index: 1, season: 'Season 2', pastSeason: { i: 0, name: 'Spring 2027 League', ended: Date.now() } };
+check('a new season starts and keeps old matches', (await pc(dee, reset)).status === 200 && (pdb = await poolDb()).si === 1 && pdb.pastSeasons.length === 1 && pdb.matches.length === 1);
+check('re-sending the new season is a harmless retry', (await pc(dee, reset)).status === 200 && (await poolDb()).pastSeasons.length === 1);
+check('a brother can log a match in the new season', (await pc(bro2, { type: 'match.add', match: { ...pm, id: 'm4poolmatch', ts: Date.now(), s: 1 } })).status === 200);
+check('season.undo goes back, drops the past season and moves newer matches back',
+  (await pc(dee, { type: 'season.undo', index: 0, season: 'Spring 2027 League' })).status === 200
+  && (pdb = await poolDb()).si === 0 && pdb.season === 'Spring 2027 League' && !pdb.pastSeasons.length && pdb.matches.every((m) => m.s === 0));
+check('season.undo twice does nothing more', (await pc(dee, { type: 'season.undo', index: 0, season: 'Spring 2027 League' })).status === 200 && (await poolDb()).si === 0);
+check('removing a player removes his matches', (await pc(admin, { type: 'player.delete', id: 'abc123xyz', matchIds: [] })).status === 200
+  && (pdb = await poolDb()).matches.length === 0 && !pdb.players.some((p) => p.id === 'abc123xyz'));
+check('import replaces everything', (await pc(admin, { type: 'replace', db: { season: 'Imported', si: 0, pastSeasons: [],
+  players: [{ id: 'p1aaaaaa', name: 'One Player', created: 1.7e12 }, { id: 'p2bbbbbb', name: 'Two Player', created: 1.7e12 }],
+  matches: [{ id: 'mimp00001', ts: 1.7e12 + 0.5, a: ['p1aaaaaa'], b: ['p2bbbbbb'], winner: 'a' }] } })).status === 200
+  && (pdb = await poolDb()).season === 'Imported' && pdb.players.length === 2 && pdb.matches.length === 1 && pdb.matches[0].left === undefined);
+check('pool changes are in edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'pool.season.undo'));
+check('pool writes need the CSRF header', (await bro2.req('POST', '/api/pool/changes', { type: 'season.rename', season: 'x' }, { csrf: false })).status === 403);
+sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

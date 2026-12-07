@@ -8,11 +8,17 @@ import { todayKey, addDays, dateKey, fmtDate, fmtTime } from '../../shared/time.
 export default function Home() {
   const { me, openApp, openEvent, dataVersion } = useApp();
   const first = (me.user.name || '').split(' ')[0];
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [openFolder, setOpenFolder] = useState(null);
   const visible = APPS.filter((a) => !a.show || a.show(me));
-  const main = visible.filter((a) => !a.more);
-  const more = visible.filter((a) => a.more);
-  const moreBadge = more.reduce((n, a) => n + badgeOf(a, me), 0);
+  const main = visible.filter((a) => !folderOf(a));
+  const folders = FOLDERS.map((f) => ({ ...f, apps: visible.filter((a) => folderOf(a) === f.id) })).filter((f) => f.apps.length);
+  const folder = folders.find((f) => f.id === openFolder);
+  const open = (a) => {
+    setOpenFolder(null);
+    if (a.href) window.open(a.href, '_blank', 'noopener');
+    else if (a.link) location.assign(a.link);
+    else openApp(a.id);
+  };
 
   // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.
   const today = todayKey();
@@ -26,18 +32,21 @@ export default function Home() {
       <p className="home-hi">{first ? `Hey ${first}.` : 'Welcome.'}</p>
 
       {/* Apps take one row of small icons, like an iPhone home screen, so "Up next" sits near the top.
-          Less important apps (more: true) live in a "More" folder at the end of the row. */}
+          Other apps live in folders (Games, More) at the end of the row. */}
       <div className="app-row">
-        {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => openApp(a.id)} />)}
-        {more.length > 0 && (
-          <button className="app-btn" onClick={() => setMoreOpen(true)}>
-            <span className="app-icon folder">
-              {more.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
-              {moreBadge > 0 && <span className="badge-dot">{moreBadge > 9 ? '9+' : moreBadge}</span>}
-            </span>
-            <span className="app-label">More</span>
-          </button>
-        )}
+        {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
+        {folders.map((f) => {
+          const n = f.apps.reduce((sum, a) => sum + badgeOf(a, me), 0);
+          return (
+            <button key={f.id} className="app-btn" onClick={() => setOpenFolder(f.id)}>
+              <span className="app-icon folder">
+                {f.apps.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
+                {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+              </span>
+              <span className="app-label">{f.name}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="list-title">Up next</div>
@@ -57,13 +66,13 @@ export default function Home() {
       </div>
 
       <p className="small muted center">Delta Chi · Florida Chapter</p>
-      {moreOpen && (
-        <Sheet title="More" left="Done" onClose={() => setMoreOpen(false)}>
+      {folder && (
+        <Sheet title={folder.name} left="Done" onClose={() => setOpenFolder(null)}>
           <div className="list">
-            {more.map((a) => {
+            {folder.apps.map((a) => {
               const n = badgeOf(a, me);
               return (
-                <button key={a.id} className="row" onClick={() => { setMoreOpen(false); if (a.href) window.open(a.href, '_blank', 'noopener'); else openApp(a.id); }}>
+                <button key={a.id} className="row" onClick={() => open(a)}>
                   <img className="more-icon" src={a.icon} alt="" />
                   <div className="grow">{a.name}<div className="sub">{a.blurb}</div></div>
                   {n > 0 && <span className="badge-dot static">{n > 9 ? '9+' : n}</span>}
@@ -79,6 +88,13 @@ export default function Home() {
 }
 
 const badgeOf = (a, me) => (a.badge ? a.badge(me) : 0);
+
+// Folders at the end of the Home icon row, in this order. An app joins one with folder: '<id>' in apps.jsx (more: true = 'more').
+const FOLDERS = [
+  { id: 'games', name: 'Games' },
+  { id: 'more', name: 'More' },
+];
+const folderOf = (a) => a.folder || (a.more ? 'more' : null);
 
 function AppIcon({ app, me, onOpen }) {
   const n = badgeOf(app, me);

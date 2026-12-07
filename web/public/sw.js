@@ -1,5 +1,5 @@
 // Service worker: offline app shell + Web Push. API responses are never cached.
-const CACHE = 'dc-shell-v2';
+const CACHE = 'dc-shell-v3';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -12,6 +12,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (e.request.mode === 'navigate' && (url.pathname === '/pool' || url.pathname === '/pool/')) {
+    // The pool app is its own page (not the shell). Keep its last good copy apart so it opens offline
+    // and never replaces the main app's cached shell.
+    e.respondWith(fetch(e.request).then((res) => {
+      if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/pool', copy)); }
+      return res;
+    }).catch(() => caches.match('/pool').then((hit) => hit || caches.match('/'))));
+    return;
+  }
   if (e.request.mode === 'navigate') {
     // Network first so updates show up; fall back to the cached shell offline.
     e.respondWith(fetch(e.request).then((res) => {
