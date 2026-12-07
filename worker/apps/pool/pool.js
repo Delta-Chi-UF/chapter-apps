@@ -67,16 +67,25 @@ async function readMeta(db) {
   return { season: m.season, si: m.si, pastSeasons: JSON.parse(m.past_seasons || '[]') };
 }
 
+// Every brother with an active, named account is on the ladder as 'user-<id>' (named from his profile, so new
+// brothers and name changes show up by themselves). pool_players holds the rest: names typed in search, and a saved
+// copy of each brother who has played, so his matches still have a name if his account is deactivated.
+const ACCOUNTS = "SELECT id, name, created_at FROM users WHERE status = 'active' AND name IS NOT NULL AND trim(name) != ''";
+const accountId = (id) => (/^user-\d+$/.test(id) ? Number(id.slice(5)) : null);
+
 async function getAll(ctx) {
   const db = ctx.env.DB;
-  const [meta, players, matches] = await Promise.all([
+  const [meta, accounts, stored, matches] = await Promise.all([
     readMeta(db),
+    db.prepare(ACCOUNTS).all(),
     db.prepare('SELECT id, name, created FROM pool_players ORDER BY created, id').all(),
     db.prepare('SELECT id, ts, season, side_a, side_b, winner, balls_left FROM pool_matches ORDER BY ts, id').all(),
   ]);
+  const live = accounts.results.map((u) => ({ id: `user-${u.id}`, name: u.name.replace(/\s+/g, ' ').trim(), created: Date.parse(u.created_at) || 0 }));
+  const liveIds = new Set(live.map((p) => p.id));
   return {
     ...meta,
-    players: players.results,
+    players: [...live, ...stored.results.filter((p) => !liveIds.has(p.id))],
     matches: matches.results.map((m) => {
       const out = { id: m.id, ts: m.ts, s: m.season, a: JSON.parse(m.side_a), b: JSON.parse(m.side_b), winner: m.winner };
       if (m.balls_left != null) out.left = m.balls_left;
@@ -123,15 +132,25 @@ function readMatch(m, si) {
 const sameMatch = (row, m) => row.ts === m.ts && row.season === m.s && row.side_a === JSON.stringify(m.a)
   && row.side_b === JSON.stringify(m.b) && row.winner === m.winner && (row.balls_left ?? null) === m.left;
 
+// Names for these player ids: active accounts first, then saved rows. A missing id means that player doesn't exist.
 async function playerNames(db, ids) {
-  const { results } = await db.prepare(`SELECT id, name FROM pool_players WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
-  return new Map(results.map((r) => [r.id, r.name]));
+  const q = ids.map(() => '?').join(',');
+  const { results } = await db.prepare(`SELECT id, name FROM pool_players WHERE id IN (${q})`).bind(...ids).all();
+  const names = new Map(results.map((r) => [r.id, r.name]));
+  const uids = ids.map(accountId).filter((n) => n);
+  if (uids.length) {
+    const acc = await db.prepare(`${ACCOUNTS} AND id IN (${uids.map(() => '?').join(',')})`).bind(...uids).all();
+    for (const u of acc.results) names.set(`user-${u.id}`, u.name.replace(/\s+/g, ' ').trim());
+  }
+  return names;
 }
 
 const sideName = (names, ids) => ids.map((id) => names.get(id) || 'someone').join(' & ');
 
+// A typed name can't match a brother's account name or another player's name.
 async function nameTaken(db, name, exceptId) {
-  return !!(await db.prepare('SELECT 1 FROM pool_players WHERE lower(name) = lower(?) AND id != ?').bind(name, exceptId).first());
+  return !!(await db.prepare('SELECT 1 FROM pool_players WHERE lower(name) = lower(?) AND id != ?').bind(name, exceptId).first())
+    || !!(await db.prepare(`${ACCOUNTS} AND lower(name) = lower(?)`).bind(name).first());
 }
 
 // ---------- changes ----------
@@ -175,6 +194,12 @@ async function change(ctx) {
         stmts.push(db.prepare('INSERT INTO pool_matches (id, ts, season, side_a, side_b, winner, balls_left, logged_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .bind(m.id, m.ts, m.s, JSON.stringify(m.a), JSON.stringify(m.b), m.winner, m.left, ctx.user.id, t));
       }
+      // Save a copy of each brother's name, so his matches keep a name if his account is ever deactivated.
+      for (const id of [...m.a, ...m.b]) {
+        if (!accountId(id)) continue;
+        stmts.push(db.prepare('INSERT INTO pool_players (id, name, created, user_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name')
+          .bind(id, names.get(id), Date.now(), accountId(id), ctx.user.id, t));
+      }
       stmts.push(auditStmt(ctx, {
         action: row ? 'pool.match.update' : 'pool.match.add', entity_type: 'pool_match', entity_id: m.id,
         summary: row ? `${me} changed a pool match: ${what}` : `${me} logged a pool match: ${what}`,
@@ -201,6 +226,12 @@ async function change(ctx) {
     case 'player.add':
     case 'player.update': {
       const p = readPlayer(c.player);
+      // Brothers are on the ladder through their accounts: adding one is a no-op, and his name comes from his profile.
+      if (p.id.startsWith('user-')) {
+        if (c.type === 'player.update') { needMod(); throw refuse("A brother's name comes from his profile"); }
+        if (accountId(p.id) && (await playerNames(db, [p.id])).has(p.id)) return { ok: true };
+        throw new HttpError(400, 'Player id is not valid');
+      }
       const row = await db.prepare('SELECT * FROM pool_players WHERE id = ?').bind(p.id).first();
       if (c.type === 'player.update') {
         needMod();
@@ -209,14 +240,7 @@ async function change(ctx) {
         if (row.name === p.name) return { ok: true };
         needMod();
       }
-      // 'user-<id>' ties a player to an account. Brothers may only add themselves that way.
-      let userId = null;
-      if (p.id.startsWith('user-')) {
-        userId = Number(p.id.slice(5));
-        if (!Number.isInteger(userId) || userId < 1) throw new HttpError(400, 'Player id is not valid');
-        if (!mod && userId !== ctx.user.id) throw new HttpError(403, 'You can only add yourself that way');
-        if (!(await db.prepare('SELECT 1 FROM users WHERE id = ?').bind(userId).first())) throw new HttpError(400, 'Player id is not valid');
-      }
+      const userId = null;
       if (await nameTaken(db, p.name, p.id)) throw refuse(`${p.name} is already on the ladder`);
       if (row) {
         await db.batch([
@@ -228,7 +252,7 @@ async function change(ctx) {
           db.prepare('INSERT INTO pool_players (id, name, created, user_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .bind(p.id, p.name, p.created, userId, ctx.user.id, t),
           auditStmt(ctx, { action: 'pool.player.add', entity_type: 'pool_player', entity_id: p.id,
-            summary: userId === ctx.user.id ? `${me} joined the pool ladder` : `${me} added ${p.name} to the pool ladder` }),
+            summary: `${me} added ${p.name} to the pool ladder` }),
         ]);
       }
       return { ok: true };
@@ -236,8 +260,10 @@ async function change(ctx) {
 
     case 'player.delete': {
       needMod();
+      // For a brother this clears his matches; he stays on the ladder because his account is still active.
       const id = pid(c.id);
-      const row = await db.prepare('SELECT * FROM pool_players WHERE id = ?').bind(id).first();
+      let row = await db.prepare('SELECT * FROM pool_players WHERE id = ?').bind(id).first();
+      if (!row && accountId(id)) { const name = (await playerNames(db, [id])).get(id); if (name) row = { name }; }
       if (!row) return { ok: true };
       const inMatch = 'EXISTS (SELECT 1 FROM json_each(side_a) WHERE value = ?1) OR EXISTS (SELECT 1 FROM json_each(side_b) WHERE value = ?1)';
       const n = await db.prepare(`SELECT COUNT(*) AS n FROM pool_matches WHERE ${inMatch}`).bind(id).first();
