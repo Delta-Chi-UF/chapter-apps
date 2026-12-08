@@ -4,6 +4,7 @@ import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
 import { LinkOldAccount } from './Auth.jsx';
 import { YourWeek } from './Week.jsx';
 import { AlarmStart } from './Alarm.jsx';
+import { SchedulePage } from './Schedule.jsx';
 import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, Toggle, useLoad } from './ui.jsx';
 
 export default function Profile() {
@@ -15,6 +16,7 @@ export default function Profile() {
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
   const [sync, setSync] = useState(false);
+  const [sched, setSched] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
   const [alarm, setAlarm] = useState(false);
   const [theme, setThemeState] = useState(getTheme);
@@ -126,8 +128,9 @@ export default function Profile() {
       <div className="list-title">Your calendar</div>
       <div className="list">
         <Row label="Add to Google or iPhone Calendar" icon="cal" onClick={() => setSync(true)} chevron />
+        <Row label="Schedule and linked calendars" icon="school" onClick={() => setSched(true)} chevron />
       </div>
-      <p className="list-foot">Chapter events show up next to your own and stay updated.</p>
+      <p className="list-foot">Chapter events show up next to your own and stay updated. Your schedule helps exec plan events when brothers are free.</p>
       </>}
 
       <div className="list-title">Account</div>
@@ -146,6 +149,7 @@ export default function Profile() {
         </Sheet>
       )}
       {sync && <CalendarSync onClose={() => setSync(false)} />}
+      {sched && <SchedulePage onBack={() => setSched(false)} />}
       {weekOpen && <YourWeek back="Profile" onBack={() => setWeekOpen(false)} />}
       {alarm && <AlarmStart refreshMe={refreshMe} toast={toast} onClose={() => setAlarm(false)} onStarted={() => setAlarm(false)} />}
       {logout && (

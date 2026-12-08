@@ -63,7 +63,7 @@ shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0025 (0020–0025 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0026 (0020–0026 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -95,6 +95,14 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Who can:** run (code, mark by hand `PUT /api/events/:id/attendance/:user`, spot `PUT …/checkin/spot`) = runners (`event_runners`), the creator, A/B/C; pick runners (`PUT …/runners`, push) = creator, A/B/C; see statuses = those plus D/F; save the house = A/B. `GET /api/events/:id/attendance` returns the people list (me first), counts and flags. `expectedIds()`: a cleaning's sign-ups, else a mandatory event's `audienceIds()`, else nobody.
 - **Cleaning sign-ups** (`/api/housing/days`, `/api/housing/month`, `/api/housing/days/:id[/signup]`): managers = H, Internal H, External H, A, B. Posting creates one mandatory House event with check-in per day (`cleaning_days.event_id`); the leader is added to `event_runners`. Sign-up is one INSERT that checks the cap, so two brothers can't take the last spot. `mineSql()` includes picked cleanings.
 - **Checks:** the phase 5 block of `scripts/smoke.mjs`.
+
+## Availability heatmap, phase 6 (web/src/Schedule.jsx, web/src/Heatmap.jsx, worker/schedules.js, worker/ics.js, migration 0026)
+
+- **Class schedules** (`class_schedules`: day 0 = Monday, NY times): brothers edit their own (`GET/PUT /api/me/schedule`); A imports a CSV (`POST /api/admin/schedules/preview` then `/import`; `parseDays`, `parseClock`, `matchName` in schedules.js; an ambiguous name never auto-matches); `GET /api/admin/schedules` lists coverage for exec.
+- **Linked calendars** (`POST/DELETE /api/me/calendars`): host allowlist (Google, iCloud, Outlook, canvas.ufl.edu, *.instructure.com), `webcal://` becomes https, up to 3 busy + 1 Canvas. `refreshCalendar()` fetches and `parseIcs()` (worker/ics.js: TZIDs, RRULE daily/weekly/monthly/yearly with UNTIL/COUNT/INTERVAL/BYDAY, EXDATE, moved occurrences) and replaces `busy_blocks` (timed, non-free events; never names) or `exams` (`isExam()` titles). `calendarsCron` re-reads 4 calendars a minute older than 12 hours. The URL is a secret: never return it.
+- **Heatmap** (`GET /api/heatmap?week=`, `GET /api/heatmap/slot?week=&day=&slot=`; exec): 7 days × 32 half hours from 8 AM; busy = a class (skipped on `school_days`), a busy block, or a mandatory event's `audienceIds()`. Returns free counts, coverage, the week's events, exams and 8 weeks of exam load. UI in Admin (A/B/C).
+- Fresh setup ends with `SetupCalendars` (optional). `LinkCalendars` works without AppCtx there.
+- **Checks:** the phase 6 block of `scripts/smoke.mjs` (it reads one real public Google Calendar if the internet is up).
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js, shared/rush.js, migration 0014)
 

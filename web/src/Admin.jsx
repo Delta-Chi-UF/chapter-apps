@@ -3,6 +3,7 @@ import { useApp, BellButton } from './App.jsx';
 import { api, catStyle, cls, ago, fmtStamp } from './lib.js';
 import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton, Segmented } from './ui.jsx';
 import { todayKey, addDays, fmtDate, dateKey } from '../../shared/time.js';
+import { Heatmap, Schedules } from './Heatmap.jsx';
 
 const SECTIONS = [
   ['people', 'People & invites', 'users'],
@@ -12,6 +13,8 @@ const SECTIONS = [
   ['log', 'Notification log', 'bell'],
   ['groups', 'Groups', 'users'],
   ['history', 'Edit history', 'history'],
+  ['heatmap', 'Availability heatmap', 'grid'],
+  ['schedules', 'Class schedules', 'school'],
   ['school', 'School calendar', 'school'],
   ['classes', 'Pledge classes', 'list'],
   ['committees', 'Committee cleanup', 'users'],
@@ -49,6 +52,8 @@ export default function Admin() {
           {section === 'groups' && <Groups />}
           {section === 'history' && <History />}
           {section === 'school' && <School />}
+          {section === 'heatmap' && <Heatmap />}
+          {section === 'schedules' && <Schedules />}
           {section === 'classes' && <PledgeClasses />}
           {section === 'committees' && <CommitteeCleanup />}
           {section === 'legacy' && <OldAddress />}

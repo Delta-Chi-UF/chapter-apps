@@ -217,3 +217,36 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 - **Who sees attendance:** everyone sees the expected list; statuses go to the creator, runners, A, B, C, D and F (each brother sees his own).
 - **Cleaning sign-ups** live in Housing above the pledge-class room posting, which stays as it was (now titled "Room assignments"). The leader is picked from the brothers signed up that day.
 - **Login limits raised for launch night:** failed logins per IP 30 → 100 every 15 minutes (only failures count, so 150 brothers on the house Wi-Fi can log in), sign-ups and join links 10 → 40 per IP per hour. Per-email limits are unchanged.
+
+## Phase 6 — Availability heatmap: class schedules, linked calendars, Canvas exams (staging, Dec 7)
+
+**Your schedule (any brother)**
+1. Profile › **Schedule and linked calendars**: **Add a class** (tap the days, start, end, class name). Tap a class to remove it.
+2. **Link Google Calendar**: follow the steps on the sheet (the "Secret address in iCal format" from calendar.google.com on a computer), paste, **Link**. It shows "N busy times". Tap it to unlink.
+3. **Link iPhone Calendar**: Calendar app › Calendars › ⓘ › Public Calendar › Share Link › Copy, paste, **Link**.
+4. **Link Canvas (exams)**: Canvas › Calendar › Calendar Feed, copy, paste. It shows "N exams found", and your exams list appears below.
+5. A wrong link (e.g. a normal website) gets a plain message and isn't saved.
+
+**Fresh setup**
+6. After the profile step there's an optional **Link your calendars** step (Skip for now works). To see it on staging, raise the `setup_round` setting or use a new account.
+
+**Admin › Class schedules (A imports; A, B, C see the list)**
+7. Tap **Paste CSV text** (or **Upload a CSV file**) with lines like `Jake Smith,MWF,9:35,10:25,STA 2023`. The preview matches each name to an account; pick by hand where it says Skip, then **Import**. Lines it couldn't read are listed with the reason.
+8. **No schedule yet** lists active brothers with neither a schedule nor a linked calendar.
+
+**Admin › Availability heatmap**
+9. One week (‹ › to move), 8 AM to midnight in half hours. Each square = how many brothers are free (greener = more). Squares with a red outline have a mandatory event, gray outline another event. Crossed-out day = no-class day.
+10. Tap a square: **Free** and **Busy** names (busy says Class, His calendar or Chapter event, never what his event was).
+11. **Exam load**: exams per week for 8 weeks (tap a bar to jump there) and the list of this week's exams with names.
+
+**Choices Claude made on its own**
+- **Who sees the heatmap:** A, B and C in Admin (the server also allows the rest of exec, for later). Brothers count as **free when the app knows nothing about them**; the top line says how many have a schedule or calendar.
+- **Mandatory events** count as busy for everyone they're for; other events are only outlined.
+- **Classes repeat every week** and are skipped on the school calendar's no-class, reading and finals days. There are no semester start/end dates, so **A should re-import schedules each semester** (re-importing replaces those brothers' classes).
+- **CSV times:** "2:00" with no AM/PM means 2 PM (1:00–6:59 are read as afternoon); "9:35" stays morning. Days: Mon, Monday, MWF, TR, Tue/Thu, etc.
+- **Name matching:** exact name, then first + last name, then last name + first initial, then a unique first name. A name that fits two accounts is never matched automatically.
+- **Import is A only** (as the plan says); everyone else in Admin sees the list.
+- **Linked calendars:** only Google, iCloud, Outlook and Canvas links are accepted; up to 3 calendars plus 1 Canvas each. Each is re-read about every 12 hours (4 a minute from the main app's cron), 120 days ahead. Event names are never stored, all-day events and events marked "free" don't count as busy, and the link is never shown again (not even to him).
+- **iPhone calendars** only offer a Public Calendar link (Apple has no private one), so the sheet warns not to share it anywhere else.
+- **Canvas exams** = titles with exam, midterm, final or test (not quizzes, and not "review" or "practice"). Exec sees exam names and who has them.
+- **Setup:** calendar linking was added to fresh setup as an optional step. Location wasn't added to setup; the phone asks the first time he checks in.

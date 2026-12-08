@@ -284,7 +284,7 @@ Everything ships as one planned update, run by Claude Code in phases. **Claude C
 3. **On staging Dec 7** (3a: Announcements with Important + Bulletin, polls on posts, Got it and seen counts, pins, who can post, Monday newsletter flag, Bulletin reminder; 3b: new Home per the mockup, Home search, Your week, Emergency alarm, offline Home). Home redesign + Announcements (Important + Bulletin, polls) + Home search + Monday newsletter + Your week + Emergency alarm
 4. **On staging Dec 7** (busy-time import moved to phase 6 with the heatmap). Events: event types, duplicate, Maps link, reminders, in-app banners, checklists, sober monitors, Can you make it, photos, Calendar search, My events tab, two-way calendar sync
 5. **On staging Dec 7**. Attendance (in-app Scan + location + check-in runners) + who's expected + cleaning sign-ups
-6. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
+6. **On staging Dec 7**. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
 7. Rush (pre-rush mode + rush night, per the Rush notes and approved screens); live by the first rush night
 8. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
 9. Requests: receipts and reimbursements; concern and complaint forms to the G

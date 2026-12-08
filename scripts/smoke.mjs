@@ -936,6 +936,62 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('A changes days each', (await admin.put('/api/housing/month', { month: nm, required: 2 })).status === 200);
 }
 
+// ---- phase 6: availability (class schedules, linked calendars, heatmap) ----
+{
+  const { startOfWeek, todayKey: nyToday6, addDays: add6, localToIso } = await import('../shared/time.js');
+  sql('DELETE FROM rate_limits;');
+  const bme = (await bro2.get('/api/me')).data.user, ame = (await asker.get('/api/me')).data.user;
+  check('a brother saves his own classes', (await bro2.put('/api/me/schedule', { classes: [{ day: 0, start: '09:35', end: '10:25', label: 'STA 2023' }] })).status === 200
+    && (await bro2.get('/api/me/schedule')).data.classes.length === 1);
+  check('a class that ends before it starts is refused', (await bro2.put('/api/me/schedule', { classes: [{ day: 0, start: '10:00', end: '09:00' }] })).status === 400);
+  check('brothers cannot see the heatmap', (await bro2.get('/api/heatmap')).status === 403);
+  check('brothers cannot import schedules', (await bro2.post('/api/admin/schedules/preview', { csv: 'x' })).status === 403);
+  // Earlier test runs left accounts with the same names; ambiguous names are (correctly) never auto-matched.
+  sql(`UPDATE users SET status = 'deactivated' WHERE name IN ('${bme.name}', '${ame.name}') AND id NOT IN (${bme.id}, ${ame.id});`);
+  const csv = `name,day,start,end,class\n${bme.name},MWF,9:35,10:25,STA 2023\n${ame.name},TR,2:00,3:15 PM,ENC 1101\nNobody Here${run},Mon,9,10,X\nBad Line,Funday,9,10,X`;
+  const pv = (await admin.post('/api/admin/schedules/preview', { csv })).data;
+  const pb = pv.people.find((p) => p.name === bme.name), pa = pv.people.find((p) => p.name === ame.name);
+  check('the preview matches names, reads days and times, and flags bad lines',
+    pv.people.length === 3 && pb.match.id === bme.id && pb.rows.length === 3 && pa.match.id === ame.id && pa.rows[0].start === '14:00' && pa.rows[0].end === '15:15'
+    && !pv.people.find((p) => p.name.startsWith('Nobody')).match && pv.errors.length === 1, JSON.stringify(pv).slice(0, 400));
+  const imp = await admin.post('/api/admin/schedules/import', { people: [{ user_id: bme.id, rows: pb.rows }, { user_id: ame.id, rows: pa.rows }] });
+  check('A imports schedules', imp.status === 200 && imp.data.imported === 2, JSON.stringify(imp.data));
+  check('the import replaces his classes', (await bro2.get('/api/me/schedule')).data.classes.filter((c) => c.source === 'import').length === 3);
+  check('two names on one brother are refused', (await admin.post('/api/admin/schedules/import', { people: [{ user_id: bme.id, rows: pb.rows }, { user_id: bme.id, rows: pa.rows }] })).status === 400);
+  const list = (await admin.get('/api/admin/schedules')).data;
+  check('Admin lists who has a schedule', list.can_import && list.people.find((p) => p.id === bme.id).classes === 3);
+
+  const next = add6(startOfWeek(nyToday6()), 7);
+  const hm = (await admin.get(`/api/heatmap?week=${next}`)).data;
+  check('the heatmap has 7 days of half hours and counts coverage', hm.days.length === 7 && hm.free[0].length === hm.slots && hm.covered >= 2 && hm.total >= 2, JSON.stringify(hm).slice(0, 200));
+  if (!hm.no_class.some((d) => d.date === next)) {
+    const s = (await admin.get(`/api/heatmap/slot?week=${next}&day=0&slot=3`)).data;
+    check('a class makes him busy in that half hour', s.busy.some((p) => p.id === bme.id && p.why === 'Class') && s.free.length + s.busy.length === hm.total, JSON.stringify(s).slice(0, 200));
+  }
+  check('links outside Google, iCloud, Outlook and Canvas are refused', (await bro2.post('/api/me/calendars', { kind: 'busy', url: 'https://example.com/cal.ics' })).status === 400);
+  check('the Canvas slot takes only Canvas links', (await bro2.post('/api/me/calendars', { kind: 'canvas', url: 'https://calendar.google.com/calendar/ical/x/basic.ics' })).status === 400);
+  sql(`INSERT INTO linked_calendars (id, user_id, kind, url, host, created_at) VALUES (90001, ${ame.id}, 'busy', 'https://calendar.google.com/x${run}', 'calendar.google.com', '2026-01-01'),
+       (90002, ${ame.id}, 'canvas', 'https://canvas.ufl.edu/x${run}', 'canvas.ufl.edu', '2026-01-01');
+       INSERT INTO busy_blocks VALUES (90001, ${ame.id}, '${localToIso(`${next}T20:00`)}', '${localToIso(`${next}T21:00`)}');
+       INSERT INTO exams VALUES (90002, ${ame.id}, 'Midterm 1 [ENC1101]', '${add6(next, 2)}', NULL);`);
+  const s2 = (await admin.get(`/api/heatmap/slot?week=${next}&day=0&slot=24`)).data;
+  check("his calendar's busy time counts, without its name", s2.busy.some((p) => p.id === ame.id && p.why === 'His calendar'));
+  const hm2 = (await admin.get(`/api/heatmap?week=${next}`)).data;
+  check('exam load shows for exec', hm2.exams.some((x) => x.title.startsWith('Midterm') && x.name === ame.name) && hm2.exam_weeks[0].exams >= 1);
+  const mine = (await asker.get('/api/me/schedule')).data;
+  check('he sees his calendars and exams, never the link', mine.calendars.length === 2 && mine.calendars.every((c) => !('url' in c)) && mine.exams.length === 1);
+  check('he unlinks a calendar and its busy times go', (await asker.del('/api/me/calendars/90001')).status === 200
+    && !(await admin.get(`/api/heatmap/slot?week=${next}&day=0&slot=24`)).data.busy.some((p) => p.id === ame.id && p.why === 'His calendar'));
+  check("he can't unlink someone else's", (await bro2.del('/api/me/calendars/90002')).status === 404);
+  await asker.del('/api/me/calendars/90002');
+  // A real public Google calendar (needs the internet).
+  const g = await bro2.post('/api/me/calendars', { kind: 'busy', url: 'webcal://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics' });
+  if (g.status === 200) {
+    check('a real Google Calendar link is read', (await bro2.get('/api/me/schedule')).data.calendars.some((c) => c.host === 'calendar.google.com' && !c.last_error));
+    await bro2.del(`/api/me/calendars/${g.data.id}`);
+  } else console.log('SKIP  real calendar link (no internet?)', JSON.stringify(g.data));
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

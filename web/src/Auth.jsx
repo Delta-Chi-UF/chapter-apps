@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, isIOS, isStandalone, deviceId, store, enablePush, resizeImage } from './lib.js';
 import { Icon, Avatar } from './ui.jsx';
+import { SetupCalendars } from './Schedule.jsx';
 
 function InstallGuide() {
   if (!isIOS || isStandalone) return null;
@@ -307,7 +308,7 @@ export function ProfileSetup({ me, onDone }) {
     try {
       if (photo) await api('/api/me/photo', { method: 'PUT', body: { data: photo } });
       await api('/api/me/setup', { method: 'POST', body: f });
-      onDone();
+      setStep('calendars');
     } catch (e2) {
       setErr(e2.message);
       setBusy(false);
@@ -315,6 +316,8 @@ export function ProfileSetup({ me, onDone }) {
   }
 
   if (link) return <LinkOldAccount onClose={() => setLink(false)} onLinked={onDone} />;
+
+  if (step === 'calendars') return <SetupCalendars onDone={onDone} />;
 
   if (step === 'welcome') {
     return (
@@ -326,6 +329,7 @@ export function ProfileSetup({ me, onDone }) {
         </div>
         <ol className="steps setup-steps">
           <li>Your photo, phone, grad year and pledge class</li>
+          <li>Link your calendars (optional)</li>
           <li>Notifications on this phone</li>
         </ol>
         <button className="btn" onClick={() => setStep('profile')}>Start</button>
