@@ -63,7 +63,7 @@ shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0024 (0020–0024 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0025 (0020–0025 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -73,7 +73,7 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Gates:** no session → `Auth`; no name → `ProfileSetup`; notifications not allowed → `NotifyGate` (skipped on localhost). The main app is locked until notifications are on.
 - **Tab bar:** `[Home/Apps] + <open app's tabs> + Profile + Admin(A/B/C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)` (opening an app's tab opens that app). Each app's tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (`/calendar`) via `history.replaceState`, so `/calendar` links and Home Screen installs from that page land in the app.
-- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID` and `?availability=ID` (open Polls inside My events), `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID` and `?availability=ID` (open Polls inside My events), `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), `?checkin=ID-CODE` (opens Scan and checks in), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
 - **AppCtx (`useApp()`):** `me` (the `/api/me` payload), `refreshMe`, `toast(msg, 'error'?)`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus` (hand-off for deep links), `dataVersion`/`bump()` (refetch signal). It also still carries calendar-only values (`cats`, `canEdit`, `openEvent`, `openEventId`). New apps should keep their own state in their own components instead of adding to AppCtx.
 - **BellButton** (exported from App.jsx) goes in the top-right of every tab's title bar.
 
@@ -86,6 +86,15 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Add to my calendar** opens `/api/calendar-feed/<token>/event/<id>` (uses his feed token because calendar apps have no cookie) or a Google Calendar template link. Calendar sync options `calendar_feeds.mine_only`, `alert_min` (VALARM).
 - Important posts can ask "Can you make it?" too (`posts.rsvp`, answer kept in `post_seen.answer`; A and B see who hasn't answered at `/api/posts/:id/waiting`).
 - Nightly backup now pages through each table; photo tables split into `table.partN.json` files of about 20 MB.
+
+## Attendance and cleaning sign-ups, phase 5 (web/src/Scan.jsx, web/src/qr.js, web/src/apps/calendar/Attendance.jsx, web/src/apps/housing/Days.jsx, worker/apps/calendar/attendance.js, worker/apps/housing/signups.js, migration 0025)
+
+- **Check-in** is per event (`events.checkin`). The code = HMAC(`events.checkin_secret`, `id:30-second window`) → 4 digits; the server also takes the previous window. Runners get `GET /api/events/:id/checkin/code` → `{code, url: /?checkin=ID-CODE, expires_in}`, shown as a QR code by `web/src/qr.js` (own encoder, byte mode, level M, versions 1–6; no library). Opens 1 hour before the start; cleanings stay open 1 hour after the end.
+- `POST /api/checkin {code, event_id?, lat, lng, accuracy, how}`: without event_id the digits find the open event. Location must be within `checkin_radius` (150 m) of `events.checkin_lat/lng` or the `house_location` setting ("lat,lng"; empty = no check), with accuracy credited up to 75 m. Late = minutes after the start (never for cleanings). 30 tries per 10 min.
+- **Scan** (`ScanSheet` in Scan.jsx, opened by `openScan()` in AppCtx, the Home scan button, the event's Check in button or a `?checkin=ID-CODE` link): BarcodeDetector camera where supported (Android Chrome), else typed digits. A `?checkin` link opened outside the logged-in app shows `CheckinLanding` ("open the app").
+- **Who can:** run (code, mark by hand `PUT /api/events/:id/attendance/:user`, spot `PUT …/checkin/spot`) = runners (`event_runners`), the creator, A/B/C; pick runners (`PUT …/runners`, push) = creator, A/B/C; see statuses = those plus D/F; save the house = A/B. `GET /api/events/:id/attendance` returns the people list (me first), counts and flags. `expectedIds()`: a cleaning's sign-ups, else a mandatory event's `audienceIds()`, else nobody.
+- **Cleaning sign-ups** (`/api/housing/days`, `/api/housing/month`, `/api/housing/days/:id[/signup]`): managers = H, Internal H, External H, A, B. Posting creates one mandatory House event with check-in per day (`cleaning_days.event_id`); the leader is added to `event_runners`. Sign-up is one INSERT that checks the cap, so two brothers can't take the last spot. `mineSql()` includes picked cleanings.
+- **Checks:** the phase 5 block of `scripts/smoke.mjs`.
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js, shared/rush.js, migration 0014)
 

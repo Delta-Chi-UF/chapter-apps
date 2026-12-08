@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
+import { ScanButton } from './Scan.jsx';
 import { api, ago, cls, haptic, store } from './lib.js';
 import { Icon, Screen, Sheet, Spinner, useLoad } from './ui.jsx';
 import { APPS } from './apps.jsx';
@@ -42,7 +43,7 @@ export default function Home() {
 
   const searching = q.trim().length > 0;
   return (
-    <Screen title="Delta Chi" right={<BellButton />}>
+    <Screen title="Delta Chi" right={<><ScanButton /><BellButton /></>}>
       <label className="hm-search">
         <Icon name="search" size={18} />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={active ? 'Search events, forms, bylaws' : 'Search forms, bylaws, exec'}

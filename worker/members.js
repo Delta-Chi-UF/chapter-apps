@@ -202,6 +202,8 @@ const USER_REFS = [
   ['alarms', 'started_by'], ['alarms', 'message_by'], ['alarms', 'cleared_by'],
   ['event_types', 'created_by'], ['event_types', 'updated_by'], ['event_checklist', 'done_by'], ['event_checklist', 'created_by'],
   ['event_sober', 'user_id', 1], ['event_sober', 'added_by'], ['event_rsvps', 'user_id', 1], ['event_photos', 'created_by'],
+  ['event_runners', 'user_id', 1], ['event_runners', 'added_by'], ['attendance', 'user_id', 1], ['attendance', 'marked_by'],
+  ['cleaning_months', 'posted_by'], ['cleaning_days', 'leader_id'], ['cleaning_days', 'created_by'], ['cleaning_signups', 'user_id', 1],
 ];
 
 // Moves everything from the new account (fromId) onto the old one (intoId), which keeps its history.

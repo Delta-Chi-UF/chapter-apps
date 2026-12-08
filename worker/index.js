@@ -6,6 +6,8 @@ import { adminRoutes } from './admin.js';
 import { pollRoutes } from './apps/calendar/polls.js';
 import { feedRoutes } from './apps/calendar/feed.js';
 import { extraRoutes, eventsCron } from './apps/calendar/extras.js';
+import { attendanceRoutes } from './apps/calendar/attendance.js';
+import { signupRoutes } from './apps/housing/signups.js';
 import { resourceRoutes } from './apps/resources/resources.js';
 import { dodgebeerRoutes } from './apps/dodgebeer/dodgebeer.js';
 import { deltadieRoutes } from './apps/deltadie/deltadie.js';
@@ -20,13 +22,13 @@ import { announceRoutes, bulletinCron } from './apps/announce/announce.js';
 import { homeRoutes } from './home.js';
 import { alarmRoutes } from './alarm.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
 });
 
-const CALENDAR_RE = /^\/api\/(events|event-types|polls|availability|school-days|me\/calendar-link|me\/events|posts|bulletin)(\/|$)/;
+const CALENDAR_RE = /^\/api\/(events|event-types|checkin|polls|availability|school-days|me\/calendar-link|me\/events|posts|bulletin)(\/|$)/;
 
 async function handleApi(req, env, execCtx) {
   const url = new URL(req.url);

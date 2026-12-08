@@ -5,6 +5,7 @@ import { Icon, Sheet, Page, ActionSheet, Toggle, Segmented, Spinner, Avatar, use
 import { UndoSheet } from '../../Admin.jsx';
 import { dateKey, timeOf, addDays, fmtDate, fmtTime } from '../../../../shared/time.js';
 import { Rsvp, Sober, Checklist, Photos, AddToCalendar, mapsUrl, REMINDER_OPTS, isSoberCat } from './Extras.jsx';
+import { Attendance } from './Attendance.jsx';
 
 const lastDay = (ev) => {
   const s = dateKey(ev.start_at);
@@ -73,6 +74,7 @@ export function EventDetail({ id, onClose, onEdit, onDuplicate, onChanged, back 
               {ev.reminder_min && <span className="tag"><Icon name="bell" />{REMINDER_OPTS.find((o) => o[0] === ev.reminder_min)?.[1] || 'Reminder'}</span>}
             </div>
           </div>
+          {ev.checkin && <Attendance ev={ev} />}
           {ev.rsvp && <Rsvp ev={ev} onChanged={changed} />}
           {ev.people_list && (
             <div className="list">
@@ -152,7 +154,7 @@ function defaultsFor(initial, editable, cats) {
       fine_amount: ev.fine_amount == null ? '' : String(ev.fine_amount), visibility: ev.people ? 'people' : ev.visibility,
       people: ev.people || [], rule: '', until: initial.duplicate ? addDays(dateKey(ev.start_at), 56) : '',
       reminder_min: ev.reminder_min || '', banner: !!ev.banner_at, banner_at: ev.banner_at || '12:00', rsvp: !!ev.rsvp,
-      sober_needed: ev.sober_needed == null ? '' : String(ev.sober_needed), type_id: ev.type_id || null, checklist: [],
+      sober_needed: ev.sober_needed == null ? '' : String(ev.sober_needed), type_id: ev.type_id || null, checklist: [], checkin: !!ev.checkin,
     };
   }
   const category_id = editable.includes(1) ? 1 : editable[0];
@@ -164,7 +166,7 @@ function defaultsFor(initial, editable, cats) {
     end_time: initial.end_time || fromMin(Math.min(h * 60 + m + 60, 23 * 60 + 59)),
     location: '', description: '', mandatory: false, fine_amount: '',
     visibility: (cats.get(category_id) || {}).default_visibility || 'everyone', people: [], rule: '', until: addDays(initial.date, 56),
-    reminder_min: '', banner: false, banner_at: '12:00', rsvp: false, sober_needed: '', type_id: null, checklist: [],
+    reminder_min: '', banner: false, banner_at: '12:00', rsvp: false, sober_needed: '', type_id: null, checklist: [], checkin: false,
   };
 }
 
@@ -196,7 +198,7 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
       type_id: t.id, title: x.title || f.title, location: x.location || '', description: x.description || '', mandatory: x.mandatory,
       fine_amount: x.fine_amount == null ? '' : String(x.fine_amount), all_day: x.all_day, reminder_min: x.reminder_min || '',
       banner: !!x.banner_at, banner_at: x.banner_at || '12:00', rsvp: x.rsvp, sober_needed: x.sober_needed == null ? '' : String(x.sober_needed),
-      checklist: x.checklist || [],
+      checklist: x.checklist || [], checkin: !!x.checkin,
       ...(x.visibility && !visTouched ? { visibility: x.visibility } : {}),
     };
     if (x.start_time && !x.all_day) {
@@ -211,7 +213,7 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
     all_day: f.all_day, start_time: f.all_day ? null : f.start_time,
     duration_min: f.all_day ? null : Math.max(0, Math.round((new Date(`${f.end_date}T${f.end_time}`) - new Date(`${f.start_date}T${f.start_time}`)) / 60000)),
     visibility: f.visibility === 'people' ? null : f.visibility, reminder_min: f.reminder_min || null, banner_at: f.banner ? f.banner_at : null,
-    rsvp: f.rsvp, sober_needed: f.sober_needed === '' ? null : Number(f.sober_needed), checklist: f.checklist,
+    rsvp: f.rsvp, sober_needed: f.sober_needed === '' ? null : Number(f.sober_needed), checklist: f.checklist, checkin: f.checkin,
   });
 
   const setStart = (patch) => {
@@ -242,7 +244,7 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
       location: f.location, description: f.description, mandatory: f.mandatory,
       fine_amount: f.mandatory && f.fine_amount !== '' ? Number(f.fine_amount) : null, visibility: f.visibility,
       ...(f.visibility === 'people' ? { people: f.people } : {}),
-      reminder_min: f.reminder_min || null, banner_at: f.banner ? f.banner_at : null, rsvp: f.rsvp,
+      reminder_min: f.reminder_min || null, banner_at: f.banner ? f.banner_at : null, rsvp: f.rsvp, checkin: f.checkin,
       sober_needed: soberCat && f.sober_needed !== '' ? Number(f.sober_needed) : null, type_id: f.type_id,
       ...(allDay ? { start_date: f.start_date, end_date: f.is_deadline ? f.start_date : f.end_date }
         : { start: `${f.start_date}T${f.start_time}`, end: `${f.end_date}T${f.end_time}` }),
@@ -354,6 +356,7 @@ export function EventForm({ initial, cats, onClose, onSaved }) {
         <div className="row"><Icon name="flag" className="ico" /><div className="grow">Banner on the day<div className="sub">At the top of the app until it starts</div></div><Toggle checked={f.banner} onChange={(v) => set({ banner: v })} label="Banner on the day" /></div>
         {f.banner && <div className="row"><div className="grow">Banner from</div><input type="time" step="900" value={f.banner_at} onChange={(e) => e.target.value && set({ banner_at: e.target.value })} style={{ flex: 'none', width: 112 }} /></div>}
         <div className="row"><Icon name="check" className="ico" /><div className="grow">Ask "Can you make it?"</div><Toggle checked={f.rsvp} onChange={(v) => set({ rsvp: v })} label="Can you make it" /></div>
+        <div className="row"><Icon name="qr" className="ico" /><div className="grow">Check-in<div className="sub">Brothers scan a code at the event</div></div><Toggle checked={f.checkin} onChange={(v) => set({ checkin: v })} label="Check-in" /></div>
         {soberCat && (
           <label className="row"><Icon name="shield" className="ico" /><div className="grow">Sober monitors needed</div>
             <input value={f.sober_needed} onChange={(e) => set({ sober_needed: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" placeholder="None" style={{ flex: 'none', width: 70 }} />

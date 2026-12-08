@@ -17,7 +17,7 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice was ended on production on Dec 7 and Rush is hidden from brothers (`rush_launched` = 0) until the new Rush (spring update phase 7) launches. UF spring 2027 no-class, reading and finals days are in the school calendar. Spring update phases 1–4 are on staging (migrations 0020–0024 there only).
+**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice was ended on production on Dec 7 and Rush is hidden from brothers (`rush_launched` = 0) until the new Rush (spring update phase 7) launches. UF spring 2027 no-class, reading and finals days are in the school calendar. Spring update phases 1–5 are on staging (migrations 0020–0025 there only).
 
 **Spring 2027 update:** a large update is being built in phases on staging. The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`. Parts of this handbook (for example "Don't build attendance check-in or announcements" below) change as those phases land.
 
@@ -30,7 +30,7 @@ The chapter already uses **Flare** for group chats, the announcements wall, atte
 3. **Recruitment:** potential new members with notes, who has met each one, and bid votes. Exec and Rush Chair only.
 4. **House duties:** a weekly chore rotation with reminders and sign-off from the H.
 
-Don't build chat, attendance check-in, points, a directory or announcements; Flare already covers those. (Resources lists who holds each position and sits on each committee so brothers know who to ask; it is not a contact directory and shows no phone numbers.)
+Don't build chat, points or a directory; Flare already covers those. (The spring 2027 update adds announcements and attendance check-in to the app on purpose.) (Resources lists who holds each position and sits on each committee so brothers know who to ask; it is not a contact directory and shows no phone numbers.)
 
 ## Architecture
 
@@ -146,6 +146,8 @@ There are 66 tables (counted on production Dec 7; the table below lists the main
 | `event_checklist` | Checklist items on an event (text, due date, done by); the owner gets a push the morning one is due | Calendar |
 | `event_sober`, `event_rsvps` | Sober monitors on an event (with reminder stamp) and "Can you make it?" answers | Calendar |
 | `event_photos` | Event photos (JPEG data URL plus a small thumbnail) | Calendar |
+| `attendance`, `event_runners` | Who checked in to an event (present or late, minutes late, scan/code/by hand, distance, who marked him) and the brothers running its check-in. `events.checkin` turns it on; `checkin_secret` makes the changing code; `checkin_lat/lng` is a spot set for that event (otherwise the `house_location` setting) | Calendar |
+| `cleaning_months`, `cleaning_days`, `cleaning_signups` | Cleaning sign-ups: each posted month (days each brother picks, times), each day (cap, its House event, leader) and who picked it | Housing |
 | `alarms` | Emergency alarms: who sounded it and when, the latest instruction, who gave the all clear (only one open at a time) | Main app |
 | `posts`, `post_photos`, `post_seen`, `bulletin_posters` | Announcements posts (board important/bulletin, title, message, link, poll, photo, Got it, newsletter, pin, soft delete), their photos, who saw and tapped Got it on Important posts, and brothers A or B let post on the Bulletin. `users.bulletin_seen_at` / `bulletin_nudged_at` drive the Bulletin red dot and reminder | Announcements |
 | `resources_items`, `resources_members` | Resources entries (people, form or info; section, link, details, hidden search words, exec-only, order) and who holds each position or sits on each committee | Resources |
@@ -237,8 +239,9 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 - **Passwords:** PBKDF2-SHA256 at 100,000 iterations (the Workers maximum, about 22 ms of CPU per login) with a 16-byte salt. Minimum 8 characters, and common passwords are blocked.
 - **CSRF:** every write needs the `x-dc-csrf: 1` header and a matching `Origin`.
 - **Rate limits:**
-  - Logins: 5 per email and 30 per IP every 15 minutes.
-  - Sign-ups: 10 per IP per hour.
+  - Logins: 5 failed per email and 100 failed per IP every 15 minutes (raised so a whole chapter on the house Wi-Fi can log in at once).
+  - Sign-ups and join links: 40 per IP per hour.
+  - Check-in: 30 tries per brother every 10 minutes.
   - Password changes and resets are limited too.
 - **No account hints:** login errors never reveal whether an account exists. The one exception: someone waiting for approval who enters their own correct password is told they're still waiting.
 - **Exec-only and people-only data:** exec-only events and events for specific people are filtered in SQL (`visFilter` in `worker/apps/calendar/events.js`), and the calendar feed applies the same rule.
@@ -255,6 +258,8 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | Calendar sync | Profile › Your calendar gives each brother a secret `.ics` link with "Add to Google Calendar" and "Add to iPhone Calendar" buttons. It covers 60 days back and 400 days ahead, exec-only events go only to exec, it refreshes about hourly, the brother can reset it, and it stops working if he's deactivated. |
 | Edit history | Every change logged in plain English; undo and redo with a preview and conflict warning |
 | Event extras (phase 4) | **Event types** per category fill in the form (title, time and length, place, mandatory and fine, reminder, banner, Can you make it, sober monitors, checklist); **Duplicate**; tap the place to open Maps; **Reminder** push (15 min to 2 days before); **Banner on the day** (a card on Home and a bar on every screen from a set time until it starts, plus a push then); **Can you make it?** (yes/no; the owner sees who hasn't answered; also on Important posts); **Sober monitors** (A, B, F pick them on Brotherhood, Social and Recruitment events; push when picked and 2 hours before); **Checklist & notes** (exec only; the owner and category editors check items off; the master checklist adds GatorConnect permit 21 business days ahead, risk plan to SFL a week ahead, sober monitors 3 days ahead; push to the owner the morning an item is due); **Photos** (any brother adds; exec or the uploader deletes); **Add to my calendar**; **Search** in Calendar |
+| Attendance (phase 5) | **Check-in** switch on any event. Brothers tap the scan button on Home (Android scans the QR code with the camera; iPhone types the 4 digits) or Check in on the event; their phone must be within 150 m of the house or the event's spot. The code changes every 30 seconds. Late check-ins are flagged with minutes. **Run check-in** (the creator, runners he or A/B/C pick, A, B, C): QR code, digits, live list, mark by hand, set the spot; A or B save the house's location. **Who's expected**: mandatory events' audience, a cleaning's sign-ups; statuses for the creator, runners, A, B, C, D, F. Scanning with the phone's camera app shows "open the app" |
+| Cleaning sign-ups (phase 5) | Housing › Cleaning: the housing team, A or B post a month's days (cap 25 and 2 days each by default, both editable; times); each day is a mandatory House event with check-in. Brothers pick and drop days; full days close; a leader per day runs its check-in; the team sees who hasn't picked enough |
 | My events | Calendar's second tab: mandatory events meant for you, events you were picked for, sober monitor shifts, events you said Yes to, your cleaning, and Polls. A red underline on a month day means you're required there. Calendar sync can carry only these ("My events only") and an alert before each |
 | Polls | Inside My events (Calendar › My events › Polls). Question and pick-a-time polls; single or multiple choice; named or anonymous; end time; the winning time can become an event; badge counts unanswered polls |
 | Availability | Full-week grids in 30-minute slots with a heatmap |
@@ -275,6 +280,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 7 | Spring 2027 update, phase 5 (staging): **attendance** (Check-in switch on events, scan button on Home, a QR code and 4 digits that change every 30 seconds, location check against the house or the event's spot, late flag, check-in runners, mark by hand, who's expected, "open the app" page for the camera app) and **cleaning sign-ups** in Housing (post days with caps, pick and drop, leaders, who hasn't picked). Login and sign-up limits raised for launch night. iPhones type the code until a QR-reading library is allowed. Migration `0025_attendance.sql` | Spring update plan, sections 13 and 14 |
 | Dec 7 | Spring 2027 update, phase 4 (staging): **events**. Event types, Duplicate, Maps link, reminders, event-day banners, Can you make it (events and Important posts), sober monitors, Checklist & notes with the master checklist and due-date pushes, photos, Calendar search, **My events** tab (replaces the Polls tab; Polls opens from it), calendar sync with My events only and alerts, Add to my calendar for one event. Nightly backups split big photo tables. Migration `0024_events_more.sql` | Spring update plan, sections 5, 7, 9, 9b, 10c, 16, 17, 22 |
 | Dec 7 | Spring 2027 update, phase 3b (staging): **new Home** (the mockup: search, icons in rows of 4 with only a Games folder, Important and Bulletin, Your week card, one week of events with ‹ ›; keeps the last loaded week on the phone for offline), **Home search** (events with the calendar's visibility rules, plus Resources), **Your week** (Home card and Profile row: mandatory and picked-for-you events, your class's cleaning rooms, polls waiting, repairs assigned to you) and the **Emergency alarm** (A, B or F hold the button in Profile; every active brother gets a push and a red bar on every screen; follow-up instructions and All clear; all in the notification log). Migration `0023_alarm.sql` | Spring update plan, sections 3, 7, 10b and 23 |
 | Dec 7 | Spring 2027 update, phase 3a (staging): **Announcements** app (`/announcements`, tabs Important and Bulletin). Important: only A and B post; every post pushes every active brother; optional Got it button and a seen count for A and B; Monday newsletter flag keeps a post on top that day. Bulletin: anyone holding a position, plus brothers A or B add, posts without pushes; red dot for unseen posts and one reminder push after 3 unseen sit for 48 hours. Posts can have a link, a photo and a poll; A and B pin (3 per board), edit and delete anything. Migration `0022_announcements.sql` | Spring update plan, section 4 |
@@ -312,7 +318,7 @@ Change log, newest first:
 | Nov 4 | Pages render outside scroll areas; push fix; join links with position approval; notifications required; pick-a-time polls; iOS-style navigation | Problems found in real use |
 | Nov 3 | First launch of Delta Chi Calendar | |
 
-Still out of scope: email of any kind, card payments, Face ID, RSVPs, attendance check-in (Flare does it).
+Still out of scope: email of any kind, card payments, Face ID.
 
 ## Operating it
 

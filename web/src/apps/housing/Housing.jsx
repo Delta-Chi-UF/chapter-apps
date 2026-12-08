@@ -3,6 +3,7 @@ import { BellButton } from '../../App.jsx';
 import { api, ago, fmtStamp } from '../../lib.js';
 import { Screen, Spinner, useLoad } from '../../ui.jsx';
 import Edit from './Edit.jsx';
+import CleaningDays from './Days.jsx';
 
 // Housing app main tab: Cleaning. Everyone sees the live posting (every pledge class and its rooms)
 // for 24 hours after it's posted. The H, Internal H and External H get Edit (worker/apps/housing/cleaning.js).
@@ -15,10 +16,12 @@ export default function Housing({ active }) {
       {data && data.me.full && <button className="pill-btn" onClick={() => setEditing(true)}>Edit</button>}
       <BellButton />
     </>}>
+      <CleaningDays active={active} />
       {error ? <div className="empty">{error.message}</div> : !data ? <Spinner /> : !p ? (
-        <div className="empty">No cleaning posted right now.</div>
+        <div className="empty">No room assignments posted right now.</div>
       ) : (
         <>
+          <div className="list-title">Room assignments</div>
           <div className="note">Posted by {p.posted_name} {ago(p.posted_at)}. Up until {fmtStamp(p.expires_at)}.</div>
           {p.classes.map((c) => (
             <React.Fragment key={c.name}>

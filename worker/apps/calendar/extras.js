@@ -130,6 +130,7 @@ function cleanType(b) {
     reminder_min: REMINDERS.includes(Number(f.reminder_min)) ? Number(f.reminder_min) : null,
     banner_at: f.banner_at && HHMM.test(f.banner_at) ? f.banner_at : null,
     rsvp: !!f.rsvp,
+    checkin: !!f.checkin,
     sober_needed: f.sober_needed == null || f.sober_needed === '' ? null : int(f.sober_needed, 'Sober monitors', { min: 0, max: 20 }),
     checklist: cleanChecklist(f.checklist),
   };
@@ -431,8 +432,9 @@ export function mineSql(userId) {
     sql: `(e.mandatory = 1 AND (e.people IS NULL OR EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?)))
       OR EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?)
       OR EXISTS (SELECT 1 FROM event_sober s WHERE s.event_id = e.id AND s.user_id = ?)
-      OR EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id = e.id AND r.user_id = ? AND r.answer = 'yes')`,
-    args: [userId, userId, userId, userId],
+      OR EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id = e.id AND r.user_id = ? AND r.answer = 'yes')
+      OR EXISTS (SELECT 1 FROM cleaning_days cd JOIN cleaning_signups cs ON cs.day_id = cd.id WHERE cd.event_id = e.id AND cs.user_id = ?)`,
+    args: [userId, userId, userId, userId, userId],
   };
 }
 
@@ -443,12 +445,13 @@ export async function myEvents(db, perms, userId, fromIso, toIso, limit = 200) {
     `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.is_deadline, e.location, e.category_id, e.mandatory, e.fine_amount, e.people, e.visibility, e.series_id,
             EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?) AS for_me,
             EXISTS (SELECT 1 FROM event_sober s WHERE s.event_id = e.id AND s.user_id = ?) AS sober_me,
-            (SELECT answer FROM event_rsvps r WHERE r.event_id = e.id AND r.user_id = ?) AS my_rsvp
+            (SELECT answer FROM event_rsvps r WHERE r.event_id = e.id AND r.user_id = ?) AS my_rsvp,
+            EXISTS (SELECT 1 FROM cleaning_days cd JOIN cleaning_signups cs ON cs.day_id = cd.id WHERE cd.event_id = e.id AND cs.user_id = ?) AS cleaning_me
      FROM events e WHERE e.deleted_at IS NULL AND e.start_at < ? AND e.end_at > ? AND (${m.sql})${v.sql}
      ORDER BY e.start_at LIMIT ${limit}`
-  ).bind(userId, userId, userId, toIso, fromIso, ...m.args, ...v.args).all();
+  ).bind(userId, userId, userId, userId, toIso, fromIso, ...m.args, ...v.args).all();
   return results.map((e) => ({
-    ...e, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, for_me: !!e.for_me, sober_me: !!e.sober_me,
+    ...e, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, for_me: !!e.for_me, sober_me: !!e.sober_me, cleaning_me: !!e.cleaning_me,
     people: e.people ? JSON.parse(e.people) : null,
   }));
 }

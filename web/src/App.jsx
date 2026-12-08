@@ -8,6 +8,7 @@ import Profile from './Profile.jsx';
 import Admin from './Admin.jsx';
 import { AlarmBar } from './Alarm.jsx';
 import { useBanners, EventBar } from './apps/calendar/Extras.jsx';
+import { ScanSheet, CheckinLanding, parseCheckin } from './Scan.jsx';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -19,6 +20,7 @@ export default function App() {
   const [me, setMe] = useState(undefined);
   const [fatal, setFatal] = useState(null);
   const [push, setPush] = useState(SKIP_PUSH_GATE ? 'on' : null);
+  const [landing, setLanding] = useState(() => !!parseCheckin(location.search));
 
   const load = useCallback(() => api('/api/me').then((m) => { setMe(m); setFatal(null); }).catch((e) => {
     if (e.status === 401) setMe(null);
@@ -47,6 +49,9 @@ export default function App() {
       </div>
     );
   }
+  // A check-in code scanned with the phone's normal camera opens here: point him to the app instead.
+  const outside = !me || (push !== 'on' && me.user.member === 'active');
+  if (landing && outside) return <CheckinLanding onLogin={() => { history.replaceState(null, '', '/'); setLanding(false); }} />;
   if (!me) return <Auth onDone={load} />;
   if (!me.user.name || me.setup.needed) return <ProfileSetup me={me} onDone={load} />;
   // Inactive and alumni brothers get no notifications, so they aren't asked to turn them on.
@@ -65,6 +70,7 @@ function readLink(href) {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
     dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'), alarm: q.get('alarm'),
+    checkin: parseCheckin(q.toString()),
   };
 }
 
@@ -81,6 +87,7 @@ function Main({ me, refreshMe }) {
   const [openEventId, setOpenEventId] = useState(null);
   const [focus, setFocus] = useState(null);
   const [alarmOpen, setAlarmOpen] = useState(false);
+  const [scan, setScan] = useState(null);
   const [banners, dismissBanner] = useBanners(me);
   const [dataVersion, setDataVersion] = useState(0);
   const timer = useRef();
@@ -116,7 +123,8 @@ function Main({ me, refreshMe }) {
     const u = new URL(href, location.origin);
     const l = readLink(href);
     const a = appByPath(u.pathname);
-    if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
+    if (l.checkin) setScan(l.checkin);
+    else if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
     else if (l.poll) go('mine', { poll: Number(l.poll) });
     else if (l.availability) go('mine', { availability: Number(l.availability) });
     else if (l.resource) go('resources', { resource: Number(l.resource) });
@@ -157,6 +165,7 @@ function Main({ me, refreshMe }) {
     focus, clearFocus: () => setFocus(null),
     dataVersion, bump: () => setDataVersion((v) => v + 1),
     go, openApp, goHome, appId,
+    openScan: (p) => setScan(p || {}),
   }), [me, refreshMe, showToast, openEventId, focus, dataVersion, go, openApp, goHome, appId]);
 
   const app = appById(appId);
@@ -197,6 +206,7 @@ function Main({ me, refreshMe }) {
           })}
         </nav>
       </div>
+      {scan && <ScanSheet key={JSON.stringify(scan)} {...scan} onClose={() => setScan(null)} />}
       {inboxOpen && <Inbox onClose={() => { setInboxOpen(false); refreshMe(); }} follow={(l) => { setInboxOpen(false); follow(l); }} />}
       <Toast toast={toast} />
     </AppCtx.Provider>

@@ -102,7 +102,8 @@ async function login(ctx) {
   const e = String(ctx.body.email || '').trim().toLowerCase();
   const pw = String(ctx.body.password || '');
   const ek = `login:e:${e}`, ik = `login:ip:${ctx.ip}`;
-  if (await isLimited(db, ek, 5, 900) || await isLimited(db, ik, 30, 900)) {
+  // Only failed logins count. Everyone at the house shares one Wi-Fi address, so that cap is high.
+  if (await isLimited(db, ek, 5, 900) || await isLimited(db, ik, 100, 900)) {
     throw new HttpError(429, 'Too many attempts. Wait a few minutes and try again.');
   }
   const user = e ? await db.prepare('SELECT id, password_hash, status FROM users WHERE email = ?').bind(e).first() : null;
@@ -126,7 +127,7 @@ async function login(ctx) {
 async function signup(ctx) {
   const db = ctx.env.DB;
   const ik = `signup:ip:${ctx.ip}`;
-  if (await isLimited(db, ik, 10, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
+  if (await isLimited(db, ik, 40, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
   await bump(db, ik, 3600);
   const e = emailOf(ctx.body.email);
   checkPasswordStrength(ctx.body.password);
@@ -207,7 +208,7 @@ async function joinInfo(ctx) {
 async function join(ctx) {
   const db = ctx.env.DB;
   const ik = `signup:ip:${ctx.ip}`;
-  if (await isLimited(db, ik, 10, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
+  if (await isLimited(db, ik, 40, 3600)) throw new HttpError(429, 'Too many attempts. Wait a bit and try again.');
   await bump(db, ik, 3600);
   const type = await joinType(db, ctx.body.token);
   if (!type) throw new HttpError(404, 'This invite link is no longer active. Ask exec for a new one.');

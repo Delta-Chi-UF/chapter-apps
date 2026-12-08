@@ -856,6 +856,86 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('type delete works', (await admin.del(`/api/event-types/${ty.data.id}`)).status === 200);
 }
 
+// ---- phase 5: attendance (check-in, runners, who's expected) and cleaning sign-ups ----
+{
+  const { isoToLocal } = await import('../shared/time.js');
+  sql("DELETE FROM rate_limits; UPDATE settings SET value = '' WHERE key = 'house_location';");
+  const broId5 = (await bro2.get('/api/me')).data.user.id;
+  const askerId = (await asker.get('/api/me')).data.user.id;
+  const socialId5 = (await social.get('/api/me')).data.user.id;
+  const at = (min) => isoToLocal(new Date(Date.now() + min * 60000).toISOString()).slice(0, 16);
+  const ck = await admin.post('/api/events', { title: `Check ${run}`, category_id: 3, start: at(-10), end: at(60), mandatory: true, checkin: true });
+  check('an event saves check-in', ck.status === 200 && ck.data.checkin === true && !('checkin_secret' in ck.data), JSON.stringify(ck.data));
+  const id = ck.data.id;
+  check('brothers cannot get the check-in code', (await bro2.get(`/api/events/${id}/checkin/code`)).status === 403);
+  const code = (await admin.get(`/api/events/${id}/checkin/code`)).data;
+  check('the owner gets a 4-digit code and its link', /^\d{4}$/.test(code.code) && code.url.endsWith(`?checkin=${id}-${code.code}`) && code.expires_in <= 30, JSON.stringify(code));
+  const wrong = String((Number(code.code) + 5000) % 10000).padStart(4, '0');
+  check('a wrong code is refused', (await bro2.post('/api/checkin', { event_id: id, code: wrong })).status === 400);
+  const av = (await bro2.get(`/api/events/${id}/attendance`)).data;
+  check("brothers see who's expected, themselves first, and no one else's status",
+    av.open && !av.can_run && av.expected_count > 1 && av.people[0].id === broId5 && av.people.slice(1).every((p) => !('status' in p)), JSON.stringify(av).slice(0, 300));
+  const ci = await bro2.post('/api/checkin', { event_id: id, code: code.code, how: 'code' });
+  check('the right code checks him in, flagged late', ci.status === 200 && ci.data.status === 'late' && ci.data.minutes_late >= 10, JSON.stringify(ci.data));
+  check('checking in twice is harmless', (await bro2.post('/api/checkin', { event_id: id, code: code.code })).data.already === true);
+  const ci2 = await asker.post('/api/checkin', { code: (await admin.get(`/api/events/${id}/checkin/code`)).data.code });
+  check('the 4 digits alone find the event', ci2.status === 200 && ci2.data.event_id === id, JSON.stringify(ci2.data));
+  const future = await admin.post('/api/events', { title: `Later ${run}`, category_id: 3, start: at(180), end: at(240), checkin: true });
+  const fcode = (await admin.get(`/api/events/${future.data.id}/checkin/code`)).data.code;
+  check("check-in isn't open hours early", (await bro2.post('/api/checkin', { event_id: future.data.id, code: fcode })).status === 400);
+
+  // Location: once the house is saved, phones must be near it.
+  sql("UPDATE settings SET value = '29.643600,-82.354900' WHERE key = 'house_location';");
+  const c3 = (await admin.get(`/api/events/${id}/checkin/code`)).data.code;
+  check('no location is refused once the house is saved', (await social.post('/api/checkin', { event_id: id, code: c3 })).status === 400);
+  check('too far from the house is refused', (await social.post('/api/checkin', { event_id: id, code: c3, lat: 29.70, lng: -82.35, accuracy: 10 })).status === 403);
+  check('near the house checks in', (await social.post('/api/checkin', { event_id: id, code: c3, lat: 29.6440, lng: -82.3551, accuracy: 20 })).status === 200);
+  sql("UPDATE settings SET value = '' WHERE key = 'house_location';");
+
+  const sv = (await admin.get(`/api/events/${id}/attendance`)).data;
+  check('the owner sees who is in and who is late', sv.can_run && sv.in_count >= 3 && sv.people.find((p) => p.id === broId5).status === 'late', JSON.stringify(sv).slice(0, 300));
+  check('brothers cannot mark others', (await asker.put(`/api/events/${id}/attendance/${socialId5}`, { status: 'present' })).status === 403);
+  check('A picks a check-in runner', (await admin.put(`/api/events/${id}/runners`, { user_ids: [broId5] })).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === "You're running check-in"));
+  check('the runner sees it in his runs', (await bro2.get('/api/checkin/runs')).data.some((e) => e.id === id));
+  check('a runner marks someone by hand', (await bro2.put(`/api/events/${id}/attendance/${socialId5}`, { status: 'present' })).status === 200);
+  check('a runner cannot pick runners', (await bro2.put(`/api/events/${id}/runners`, { user_ids: [] })).status === 403);
+  check('hand marks go in edit history', (await admin.get(`/api/events/${id}/history`)).data.some((h) => /marked .* present/.test(h.summary)));
+  check('a check-in can be taken away', (await admin.put(`/api/events/${id}/attendance/${askerId}`, { status: null })).status === 200
+    && (await asker.get(`/api/events/${id}/attendance`)).data.me.status === null);
+  check('the runner sets the spot to where he is', (await bro2.put(`/api/events/${id}/checkin/spot`, { where: 'here', lat: 29.6, lng: -82.3 })).status === 200
+    && (await bro2.get(`/api/events/${id}/attendance`)).data.spot.where === 'event');
+  check('only A and B save the house', (await bro2.put(`/api/events/${id}/checkin/spot`, { where: 'save_house', lat: 29.6, lng: -82.3 })).status === 403);
+
+  // Cleaning sign-ups (next month, so every day is in the future).
+  const d0 = new Date(); d0.setUTCDate(1); d0.setUTCMonth(d0.getUTCMonth() + 1);
+  const nm = d0.toISOString().slice(0, 7);
+  sql(`DELETE FROM cleaning_signups; DELETE FROM cleaning_days; DELETE FROM cleaning_months; DELETE FROM rate_limits;`);
+  check('brothers cannot post cleaning days', (await bro2.post('/api/housing/days', { month: nm, dates: [`${nm}-10`], cap: 1, required: 1, start: '10:00', end: '12:00' })).status === 403);
+  const pd = await admin.post('/api/housing/days', { month: nm, dates: [`${nm}-10`, `${nm}-11`], cap: 1, required: 1, start: '10:00', end: '12:00' });
+  check('A posts cleaning days', pd.status === 200 && pd.data.added === 2, JSON.stringify(pd.data));
+  check('everyone gets a push', (await bro2.get('/api/inbox')).data.some((n) => /^Cleaning days for/.test(n.title)));
+  const dl = (await bro2.get(`/api/housing/days?month=${nm}`)).data;
+  check('brothers see the days', dl.days.length === 2 && dl.required === 1 && !dl.can_manage && !dl.unpicked, JSON.stringify(dl).slice(0, 300));
+  const [d1, d2] = dl.days;
+  check('a brother picks a day', (await bro2.post(`/api/housing/days/${d1.id}/signup`)).status === 200);
+  check('a full day is closed', (await asker.post(`/api/housing/days/${d1.id}/signup`)).status === 409);
+  check('he cannot pick more than the month asks', (await bro2.post(`/api/housing/days/${d2.id}/signup`)).status === 400);
+  const cev = (await bro2.get(`/api/events/${d1.event_id}`)).data;
+  check('each day is a mandatory event with check-in', cev.mandatory && cev.checkin === true, JSON.stringify(cev).slice(0, 200));
+  check("only the brothers signed up are expected", (await admin.get(`/api/events/${d1.event_id}/attendance`)).data.expected_count === 1);
+  const mg = (await admin.get(`/api/housing/days?month=${nm}`)).data;
+  check("A sees who hasn't picked", mg.can_manage && mg.unpicked.some((u) => u.id === askerId) && !mg.unpicked.some((u) => u.id === broId5));
+  check('A picks a leader, who can run check-in', (await admin.put(`/api/housing/days/${d1.id}`, { leader_id: broId5 })).status === 200
+    && (await bro2.get(`/api/events/${d1.event_id}/attendance`)).data.can_run === true
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === "You're leading a cleaning"));
+  check('a brother drops his day', (await bro2.del(`/api/housing/days/${d1.id}/signup`)).status === 200
+    && (await bro2.get(`/api/housing/days?month=${nm}`)).data.days[0].count === 0);
+  check('A cancels a day', (await admin.del(`/api/housing/days/${d2.id}`)).status === 200
+    && (await bro2.get(`/api/housing/days?month=${nm}`)).data.days.length === 1);
+  check('A changes days each', (await admin.put('/api/housing/month', { month: nm, required: 2 })).status === 200);
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

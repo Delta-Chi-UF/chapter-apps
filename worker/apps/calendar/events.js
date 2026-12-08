@@ -10,16 +10,16 @@ const SELECT = `SELECT e.*, s.rule AS series_rule, s.until AS series_until,
   LEFT JOIN users uu ON uu.id = e.updated_by`;
 
 const EVENT_COLS = ['id', 'title', 'category_id', 'start_at', 'end_at', 'all_day', 'is_deadline', 'location', 'description',
-  'mandatory', 'fine_amount', 'visibility', 'people', 'reminder_min', 'banner_at', 'rsvp', 'sober_needed', 'type_id', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
+  'mandatory', 'fine_amount', 'visibility', 'people', 'reminder_min', 'banner_at', 'rsvp', 'sober_needed', 'type_id', 'checkin', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
 
 export const snapshot = (row) => Object.fromEntries(EVENT_COLS.map((c) => [c, row[c] ?? null]));
 export const evChange = (row) => ({ t: 'events', k: { id: row.id }, r: row ? snapshot(row) : null });
 
 function out(ctx, e) {
   // Checklist notes are for exec and the event's owner only (added back by getOne when allowed).
-  const { notes, reminder_sent_at, banner_sent_at, ...rest } = e;
+  const { notes, reminder_sent_at, banner_sent_at, checkin_secret, checkin_lat, checkin_lng, ...rest } = e;
   return {
-    ...rest, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, rsvp: !!e.rsvp,
+    ...rest, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, rsvp: !!e.rsvp, checkin: !!e.checkin,
     people: e.people ? JSON.parse(e.people) : null, can_edit: ctx.perms.editCats.has(e.category_id),
   };
 }
@@ -141,6 +141,7 @@ async function parseInput(ctx, b) {
       reminder_min: b.reminder_min == null || b.reminder_min === '' ? null : REMINDERS.includes(Number(b.reminder_min)) ? Number(b.reminder_min) : badField('Reminder'),
       banner_at: !b.banner_at ? null : /^([01]\d|2[0-3]):[0-5]\d$/.test(b.banner_at) ? b.banner_at : badField('Banner time'),
       rsvp: bool(b.rsvp),
+      checkin: bool(b.checkin),
       sober_needed: b.sober_needed == null || b.sober_needed === '' ? null : int(b.sober_needed, 'Sober monitors', { min: 0, max: 20 }),
       type_id: b.type_id ? int(b.type_id, 'Type') : null,
     },
@@ -157,7 +158,7 @@ const whenText = (e) => (e.all_day ? fmtDate(dateKey(e.start_at)) : `${fmtDate(d
 const FIELD_LABELS = {
   title: 'title', category_id: 'category', start_at: 'time', end_at: 'time', all_day: 'time', is_deadline: 'type',
   location: 'location', description: 'notes', mandatory: 'mandatory', fine_amount: 'fine', visibility: 'visibility', people: "who it's for",
-  reminder_min: 'reminder', banner_at: 'banner', rsvp: 'Can you make it', sober_needed: 'sober monitors',
+  reminder_min: 'reminder', banner_at: 'banner', rsvp: 'Can you make it', sober_needed: 'sober monitors', checkin: 'check-in',
 };
 
 export function describeEdit(actorName, before, after, extra = 0) {

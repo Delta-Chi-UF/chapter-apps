@@ -182,3 +182,38 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 - Business days for the master checklist skip weekends only, not holidays.
 - **Photos**: JPEG only (phones convert), up to 300 per event, 60 per brother an hour. Anyone can save them (blocking screenshots isn't possible in a web app).
 - **Nightly backup** now reads tables in pages and splits photo tables into parts, so a large photo table can't break the backup.
+
+## Phase 5 — Attendance, who's expected, cleaning sign-ups (staging, Dec 7)
+
+**First, once: save the house's location** (A or B, standing at the house)
+1. Make any event with **Check-in** on (Calendar › + › Check-in). Open it › **Run check-in** › **Location check** › **Save where I am standing as the house**. Allow Location when asked. Until this is done, check-in skips the location check.
+
+**Check-in (any event with Check-in on)**
+2. Event form: new **Check-in** switch (event types remember it too).
+3. On the event, a **Check-in** section: before it opens (1 hour before the start) it says when it opens; then a red **Check in** button; afterwards "You're checked in" (orange if late, with the minutes) or "You didn't check in".
+4. **Run check-in** (the event's creator, its runners, A, B, C): a big QR code and 4 digits that change every 30 seconds with a countdown bar, the screen stays on, and the list underneath updates every 5 seconds: **Not in** / **Here**. Tap a brother to **Mark here**, **Mark late** or **Take away check-in**. **Mark someone here by hand** adds anyone.
+5. Second phone, brother account: Home › the **scan button** (top right, next to the bell). **Android:** the camera opens; point it at the runner's QR code and it checks you in. **iPhone:** type the 4 digits (no camera yet, see below). You can also tap **Check in** on the event.
+6. Check in after the start: it says "Checked in, N min late" and the runner's list shows Late.
+7. Turn Location off for the app and try again: it explains how to turn it on (iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using the App). Walk ~200 m away: "Your phone says you're about … away".
+8. Scan the QR code with the phone's normal **Camera app**: the page says to open the app and tap the scan button (the camera app can't check you in).
+9. **Check-in runners** row (creator, A, B, C): pick brothers; each gets a push "You're running check-in". A runner sees the event under "You're running check-in" when he taps the scan button.
+10. **Location check** row on Run check-in: **Where I am standing (this event only)** for events away from the house; **The house** to switch back.
+11. **Who's expected** row: brothers see the list (you first). The creator, runners, A, B, C, D and F see "N of M checked in" and who's missing; after the event ends, missing brothers show as Missed.
+
+**Cleaning sign-ups (Housing › Cleaning)**
+12. As H, Internal H, External H, A or B: **Post cleaning days** › pick the month, tap the days, cap (25), days each (2), start and end time › **Post**. Everyone gets a push the first time a month is posted. Each day appears on the calendar as a mandatory **House cleaning** event with check-in on.
+13. Brother: **Pick** a day (green with a check); after picking the month's number, the other Pick buttons turn off. **Drop** frees the spot. A full day shows **Full**.
+14. Tap a day: who's signed up. Housing team: change the cap, pick a **Leader** from the brothers signed up (he gets a push and can run that day's check-in), or **Hold to cancel this day** (signed-up brothers get a push).
+15. **Haven't picked enough** (housing team): brothers short of the month's number.
+16. Cleaning check-in: only the brothers signed up are expected, it's never "late", and the code still works up to 1 hour after the cleaning ends.
+17. My events and Your week show the cleanings you picked.
+
+**Choices Claude made on its own**
+- **QR scanning on iPhone:** installing a QR-reading library (`jsqr`) was blocked by Claude's safety check, so the app reads QR codes only where the phone's browser can (Android Chrome). iPhones type the 4 digits, which takes a few seconds. If Zack OKs `npm install jsqr`, iPhones can scan with the camera too. The QR code itself is drawn by a small QR maker written into the app (`web/src/qr.js`, checked by reading every code it makes back).
+- **The 4 digits alone are enough:** typed digits find the open event they belong to, so brothers don't pick the event first.
+- **Location:** within 150 m of the house (setting `checkin_radius`) or of the spot a runner set for that event; the phone's accuracy counts up to 75 m in his favor. Location is read only at the moment he checks in.
+- **Late** = any check-in after the start time (minutes recorded for fines in phase 8). Cleanings are never late.
+- **Who's expected:** a mandatory event's audience (picked people, exec for exec-only events, else all active members); optional events expect no one (check-in still records who came); a cleaning day expects its sign-ups.
+- **Who sees attendance:** everyone sees the expected list; statuses go to the creator, runners, A, B, C, D and F (each brother sees his own).
+- **Cleaning sign-ups** live in Housing above the pledge-class room posting, which stays as it was (now titled "Room assignments"). The leader is picked from the brothers signed up that day.
+- **Login limits raised for launch night:** failed logins per IP 30 → 100 every 15 minutes (only failures count, so 150 brothers on the house Wi-Fi can log in), sign-ups and join links 10 → 40 per IP per hour. Per-email limits are unchanged.
