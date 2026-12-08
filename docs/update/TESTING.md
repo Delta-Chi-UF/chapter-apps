@@ -440,3 +440,58 @@ The plan said the outreach rules, reminders and layout were to be confirmed with
 | 150 brothers over 10 s | 150/150 ok, p95 1.3 s | 150/150, p95 1.3 s | 150/150, p95 2.2 s | 150 of 150 |
 
 No errors. The login limit counts only failed logins (100 per address every 15 minutes since phase 2), so the shared house Wi-Fi is fine. Run it again before launch night if anything about login or check-in changes.
+
+## Round 2 — post-launch fixes (staging, Dec 8)
+
+Plan: `docs/update/round2.md`. Built on staging only; production is untouched until Zack says so. Migration `0032_frat_families.sql`. API checks: the phase 10 block and the three "round 2" blocks of `scripts/smoke.mjs` (604 checks pass on a fresh local database).
+
+Use two phones (or one phone and a laptop): one logged in as **you (A)**, one as an **ordinary brother** with no position.
+
+### Part 1 — Family tree: unlimited changes, A/B/C save their own
+
+**As the brother**
+1. Open **Family tree**. Search your name, tap yourself › **Add your big** › type a name that isn't in the app (e.g. "Test Alumnus") › **Add "Test Alumnus", not in the app** › Add.
+2. A **Your changes (1)** bar appears at the bottom and stays there while you scroll. Tap **See your family**: your new big sits above you with a **dashed** line and a **Pending** tag.
+3. Tap **Test Alumnus** on the drawn tree (a name that only exists in your changes) › **Add his big** › type another new name › Add. Then **Add a little** on yourself. The bar counts up; everything new is dashed.
+4. Tap the bar › the list shows every change in plain words › **Send for review**. Only A, B and C get a push ("Family tree changes to review"); you get none.
+5. Start a second batch right away (any change) and send it too. No limit on changes; up to 30 sends an hour.
+6. Ask someone else to look at the tree: your dashed changes are **not** on their screen.
+
+**As A (or B, C)**
+7. Your **Changes to review** badge shows the brother's batch. Approve it. The brother gets "Family tree updated"; the badge clears on B's and C's phones with **no** push to them.
+8. Make your own change (e.g. give someone a big). The bar says "Tap to save them" and the button on the list is **Save to tree**. Tap it: it's on the tree for everyone at once, nobody gets a push, and **Admin › History** has the row with Undo.
+9. If you have an older batch of your own waiting in Changes to review, you can **Approve** it yourself (or **Drop them**). No push to you.
+
+### Part 2 — Frat families, patriarchs, backgrounds
+
+10. Family tree now has three tabs: **Families · Frat families · Pledge classes**. Frat families shows four cards: **Tau Rho Beta, Bullseye, Target, BDB** (each a plain color to start), with brother counts and patriarchs, then **Not in a frat family** (lines with no family yet).
+11. **As the brother:** **Add yourself** › 1 of 3 pick **Bullseye** › 2 of 3 the list is Bullseye's brothers (empty at first) › **My big isn't here** › pick any brother or type a name › 3 of 3 **Add a little** (optional) › **Done, look over and send**. A and B/C approve as in part 1.
+12. **Conflict:** do Add yourself again, pick **Target**, then pick a big whose line is already in **Bullseye**. The app asks: **Move the whole line to Target** or **Use Bullseye**. Either choice goes into your changes.
+13. Tap anyone on a family's tree: **Add his big** (if he has none), **Add a little**, **Put someone between him and his big**, **Move him (and his littles) under another big**, **He has no big**, **Move this whole line to another frat family**. Each one goes into your changes (dashed until approved; A/B/C Save to tree).
+14. Open **Bullseye**: the patriarch and count sit on top; the lines are drawn over the background on white name chips.
+15. **As A:** ··· › **Choose patriarch** › pick the brother › confirm. Only he gets "You're now the patriarch of Bullseye."
+16. **As that patriarch:** ··· › **Pass it down** lists only brothers on the Bullseye tree › pick one › confirm. Only the new one gets the push. ··· › **Change background** › take a photo (it's cropped square like a profile photo) or tap a color. It changes for everyone at once. Admin › History has both rows with Undo.
+
+### Part 3 — A, B and C edit brothers' profiles
+
+17. **Admin › People** › tap a brother › **Edit profile**: change his photo, name, pledge class (from the list), grad year and phone › Save. He gets no push. Email, password and member status are not on this screen.
+18. Admin › History shows "… edited …'s profile: phone, photo"; Undo puts the old values (and old photo) back.
+19. Tap the **Incomplete profile** chip › **Fix them one by one (N)**. The sheet says "1 of N" and what's still missing; **Save & next** or **Skip him**; **Stop** ends it. The C sees the filters and this button too.
+
+### Part 4 — Reimbursements with an optional receipt
+
+20. Open **Requests**: the first tab is **Reimbursements**; the button is **Request a reimbursement**. Fill in what it was for, cost, budget, date and how you paid, leave **Receipt photo, if you have one** empty › Send. It goes through.
+21. As B or D: the request shows a **No receipt** tag. Approval works as before (B and D, A too over $100).
+22. As the sender, open your waiting request › **Add the receipt photo** › pick one. The tag disappears for the approvers. Once it's decided the button is gone.
+
+### Choices Claude made on its own (round 2)
+
+- **Draft preview:** only he sees his dashed preview (it's built on the phone from his own draft). Typed names that exist only in his draft can be tapped, renamed and taken out.
+- **No cap per draft:** the server takes up to 1,000 items in one draft (a whole family); sends are limited to 30 an hour.
+- **A, B and C** always get **Save to tree** (no Send for review). A save writes Edit history row `tree.save` (undoable) and no push. Approving or dropping their own waiting batch sends them no push either.
+- **Frat family on the top person:** giving the top of a line a big clears his own family; if the new big's line has no family it takes his, and if it's in another family the app asks (same question as Add yourself). "He has no big" keeps his line in the family it was in.
+- **Add yourself, step 2** also offers **I have no big** (start your line at the top of that family), for founders and patriarchs.
+- **Patriarch:** A, B or C can pick any active brother (not only ones on the tree) and can change it anytime; the patriarch can pass it only to a brother with an account on his family's tree. The four families start with plain colors (brown, red, blue, green).
+- **Background photos** are square JPEGs at 720 px (profile photos are 320 px) so they stay sharp behind the tree. Old photos are kept so Undo can put one back.
+- **Profile edits by A, B, C:** grad year, phone and pledge class may be left blank (A may not know them); a pledge class typed before the official list is kept unless one is picked. Photo changes are undoable (Edit history keeps the old photo).
+- **Reimbursements:** pushes are the same ones to the same people, now titled "Reimbursement to approve / approved / denied". Adding a photo later sends no push.
