@@ -192,7 +192,7 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 2. Event form: new **Check-in** switch (event types remember it too).
 3. On the event, a **Check-in** section: before it opens (1 hour before the start) it says when it opens; then a red **Check in** button; afterwards "You're checked in" (orange if late, with the minutes) or "You didn't check in".
 4. **Run check-in** (the event's creator, its runners, A, B, C): a big QR code and 4 digits that change every 30 seconds with a countdown bar, the screen stays on, and the list underneath updates every 5 seconds: **Not in** / **Here**. Tap a brother to **Mark here**, **Mark late** or **Take away check-in**. **Mark someone here by hand** adds anyone.
-5. Second phone, brother account: Home › the **scan button** (top right, next to the bell). **Android:** the camera opens; point it at the runner's QR code and it checks you in. **iPhone:** type the 4 digits (no camera yet, see below). You can also tap **Check in** on the event.
+5. Second phone, brother account: Home › the **scan button** (top right, next to the bell). The camera opens (allow it the first time); point it at the runner's QR code and it checks you in. Typing the 4 digits works too. Try it on an iPhone **and** an Android phone. You can also tap **Check in** on the event.
 6. Check in after the start: it says "Checked in, N min late" and the runner's list shows Late.
 7. Turn Location off for the app and try again: it explains how to turn it on (iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using the App). Walk ~200 m away: "Your phone says you're about … away".
 8. Scan the QR code with the phone's normal **Camera app**: the page says to open the app and tap the scan button (the camera app can't check you in).
@@ -209,7 +209,7 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 17. My events and Your week show the cleanings you picked.
 
 **Choices Claude made on its own**
-- **QR scanning on iPhone:** installing a QR-reading library (`jsqr`) was blocked by Claude's safety check, so the app reads QR codes only where the phone's browser can (Android Chrome). iPhones type the 4 digits, which takes a few seconds. If Zack OKs `npm install jsqr`, iPhones can scan with the camera too. The QR code itself is drawn by a small QR maker written into the app (`web/src/qr.js`, checked by reading every code it makes back).
+- **QR scanning:** the phone's own QR reader where the browser has one (Android Chrome), otherwise the `jsqr` library (Zack OK'd installing it), which is downloaded only when the camera opens. The QR code itself is drawn by a small QR maker written into the app (`web/src/qr.js`); jsQR reads every code it makes.
 - **The 4 digits alone are enough:** typed digits find the open event they belong to, so brothers don't pick the event first.
 - **Location:** within 150 m of the house (setting `checkin_radius`) or of the spot a runner set for that event; the phone's accuracy counts up to 75 m in his favor. Location is read only at the moment he checks in.
 - **Late** = any check-in after the start time (minutes recorded for fines in phase 8). Cleanings are never late.

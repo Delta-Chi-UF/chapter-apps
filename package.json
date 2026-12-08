@@ -19,6 +19,7 @@
     "test:rush": "node scripts/rush-check.mjs"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

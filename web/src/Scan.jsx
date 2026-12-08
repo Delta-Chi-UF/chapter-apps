@@ -6,7 +6,8 @@ import { fmtTime } from '../../shared/time.js';
 
 // Spring update phase 5: Scan to check in (worker/apps/calendar/attendance.js).
 // The runner's phone shows a QR code (a link with the event and a 4-digit code that changes every 30 seconds).
-// Phones with a QR reader built into the browser (Android Chrome) scan it here; everyone can type the 4 digits.
+// The camera reads it with the browser's own QR reader where there is one (Android Chrome), otherwise with jsQR
+// (loaded only when the camera opens, e.g. iPhone). Everyone can also type the 4 digits.
 
 export const parseCheckin = (s) => {
   const m = /checkin=(\d+)-(\d{4})/.exec(s || '');
@@ -23,6 +24,32 @@ export function getLocation() {
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
   });
+}
+
+// Returns a function that reads QR codes in the video's current frame.
+async function makeReader() {
+  if ('BarcodeDetector' in window) {
+    try {
+      if ((await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+        const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+        return async (v) => (await det.detect(v)).map((x) => x.rawValue);
+      }
+    } catch { /* use jsQR */ }
+  }
+  const { default: jsQR } = await import('jsqr');
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  return async (v) => {
+    const w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h) return [];
+    const s = Math.min(1, 640 / Math.max(w, h));
+    canvas.width = Math.round(w * s);
+    canvas.height = Math.round(h * s);
+    g.drawImage(v, 0, 0, canvas.width, canvas.height);
+    const img = g.getImageData(0, 0, canvas.width, canvas.height);
+    const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    return r ? [r.data] : [];
+  };
 }
 
 export function LocationHelp({ error }) {
@@ -61,7 +88,7 @@ export function ScanSheet({ event, code, onClose }) {
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState(null);
   const [err, setErr] = useState(null);
-  const [canScan, setCanScan] = useState(false);
+  const canScan = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   const [camErr, setCamErr] = useState('');
   const loc = useRef(null);
   const video = useRef(null);
@@ -91,19 +118,14 @@ export function ScanSheet({ event, code, onClose }) {
 
   useEffect(() => { if (code) submit(code, event, 'scan'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!('BarcodeDetector' in window)) return;
-    window.BarcodeDetector.getSupportedFormats().then((f) => setCanScan(f.includes('qr_code'))).catch(() => {});
-  }, []);
-
-  // Camera (only where the browser can read QR codes).
+  // Camera.
   const camOn = canScan && phase === 'scan';
   useEffect(() => {
     if (!camOn) return undefined;
     let stream, timer, stopped = false;
     (async () => {
       try {
-        const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const read = await makeReader();
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
         if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
         video.current.srcObject = stream;
@@ -111,7 +133,7 @@ export function ScanSheet({ event, code, onClose }) {
         const tick = async () => {
           if (stopped) return;
           try {
-            const hit = (await det.detect(video.current)).map((x) => parseCheckin(x.rawValue)).find(Boolean);
+            const hit = (await read(video.current)).map(parseCheckin).find(Boolean);
             if (hit) { submit(hit.code, hit.event, 'scan'); return; }
           } catch { /* next frame */ }
           timer = setTimeout(tick, 250);
