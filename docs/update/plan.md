@@ -280,17 +280,17 @@ Not doing: pledge tracking in the app (AMC), alumni role, date names / guest lis
 Everything ships as one planned update, run by Claude Code in phases. **Claude Code runs straight through the phases on staging without stopping (Decided Dec 7).** Production deploys happen only when Zack says, after he tests staging on his phone, in batches (phases 1–6 before Jan 11; Rush before the first rush night).
 
 1. **Done Dec 7** (no code changes; practice ended on production with Rush hidden, spring school days entered on staging and production). Step 0 (docs into repo, machine setup, commit the updated handbook and CLAUDE.md) + quick fixes: end Rush practice, spring school days, zoom fix (already in `main` via the Pool commit; just deploy)
-2. **On staging Dec 7** (2a: member status, fresh setup, sign-up approval sets status, pledge classes, linking an old account; 2b: committees tied to accounts with chairs editing members, committee audience, F edits any event, admin People filters, the old address banner, count and redirect; C and D rights come with phases 8 and 9). Foundations: member status, fresh setup flow, sign-up approval sets status, committees and pledge classes tied to accounts, new F, C and D rights, admin cleanup, retire the old calendar address
-3. **On staging Dec 7** (3a: Announcements with Important + Bulletin, polls on posts, Got it and seen counts, pins, who can post, Monday newsletter flag, Bulletin reminder; 3b: new Home per the mockup, Home search, Your week, Emergency alarm, offline Home). Home redesign + Announcements (Important + Bulletin, polls) + Home search + Monday newsletter + Your week + Emergency alarm
-4. **On staging Dec 7** (busy-time import moved to phase 6 with the heatmap). Events: event types, duplicate, Maps link, reminders, in-app banners, checklists, sober monitors, Can you make it, photos, Calendar search, My events tab, two-way calendar sync
-5. **On staging Dec 7**. Attendance (in-app Scan + location + check-in runners) + who's expected + cleaning sign-ups
-6. **On staging Dec 7**. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
-7. **On staging Dec 7** (7a: rush night server; 7b: the dark screens per the approved designs). Rush (pre-rush mode + rush night, per the Rush notes and approved screens); live by the first rush night
-8. **On staging Dec 8**. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
-9. **On staging Dec 8**. Requests: receipts and reimbursements; concern and complaint forms to the G
-10. **On staging Dec 8**. Family tree (Games folder and Pool are already done)
-11. **On staging Dec 8** (with the notification preview and Resources Answer it). A's dashboard
-12. **On staging Dec 8** (first version built without the rules talk; see TESTING.md phase 12). Rush in-app outreach (summer 2027)
+2. **Live Dec 8** (2a: member status, fresh setup, sign-up approval sets status, pledge classes, linking an old account; 2b: committees tied to accounts with chairs editing members, committee audience, F edits any event, admin People filters, the old address banner, count and redirect; C and D rights come with phases 8 and 9). Foundations: member status, fresh setup flow, sign-up approval sets status, committees and pledge classes tied to accounts, new F, C and D rights, admin cleanup, retire the old calendar address
+3. **Live Dec 8** (3a: Announcements with Important + Bulletin, polls on posts, Got it and seen counts, pins, who can post, Monday newsletter flag, Bulletin reminder; 3b: new Home per the mockup, Home search, Your week, Emergency alarm, offline Home). Home redesign + Announcements (Important + Bulletin, polls) + Home search + Monday newsletter + Your week + Emergency alarm
+4. **Live Dec 8** (busy-time import moved to phase 6 with the heatmap). Events: event types, duplicate, Maps link, reminders, in-app banners, checklists, sober monitors, Can you make it, photos, Calendar search, My events tab, two-way calendar sync
+5. **Live Dec 8**. Attendance (in-app Scan + location + check-in runners) + who's expected + cleaning sign-ups
+6. **Live Dec 8**. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
+7. **Live Dec 8** (7a: rush night server; 7b: the dark screens per the approved designs). Rush (pre-rush mode + rush night, per the Rush notes and approved screens); live by the first rush night
+8. **Live Dec 8**. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
+9. **Live Dec 8**. Requests: receipts and reimbursements; concern and complaint forms to the G
+10. **Live Dec 8**. Family tree (Games folder and Pool are already done)
+11. **Live Dec 8** (with the notification preview and Resources Answer it). A's dashboard
+12. **Live Dec 8** (first version built without the rules talk; see TESTING.md phase 12). Rush in-app outreach (summer 2027)
 13. **Written up Dec 8** (steps in `docs/update/app-store.md`; needs a Mac with Xcode and the developer account, so nothing built). Later, optional: App Store app (section 6)
 
 ## Change log (history only; the sections above are current)

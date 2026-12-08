@@ -3,6 +3,8 @@
 One section per phase. Test at the staging address unless a step says otherwise:
 https://deltachi-staging.delta-chi-calendar.workers.dev
 
+**Released to production on Dec 8** (phases 1–12). The same checks now work at the main address too: https://deltachi.delta-chi-calendar.workers.dev. Try risky ones (alarm, pushes to everyone) on staging only.
+
 Use 2+ phones (one iPhone, one Android if you can). Each section ends with the choices Claude made on its own, so you can veto any of them.
 
 ## Phase 1 — Step 0 and quick fixes
