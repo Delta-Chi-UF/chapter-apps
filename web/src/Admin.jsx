@@ -4,6 +4,7 @@ import { api, catStyle, cls, ago, fmtStamp } from './lib.js';
 import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton, Segmented } from './ui.jsx';
 import { todayKey, addDays, fmtDate, dateKey } from '../../shared/time.js';
 import { Heatmap, Schedules } from './Heatmap.jsx';
+import Dashboard, { PushPreview } from './Dashboard.jsx';
 
 const SECTIONS = [
   ['people', 'People & invites', 'users'],
@@ -31,8 +32,11 @@ export default function Admin() {
   const [section, setSection] = useState(null);
   useEffect(() => { if (focus && focus.admin) { setSection(focus.admin); clearFocus(); } }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const title = section && SECTIONS.find((s) => s[0] === section)[1];
+  const dash = me.perms.pos.includes('A') || me.perms.pos.includes('B');
   return (
     <Screen title="Admin" right={<BellButton />}>
+      {dash && <Dashboard />}
+      {dash && <div className="list-title">Admin</div>}
       <div className="list">
         {SECTIONS.map(([id, label, icon]) => (
           <button key={id} className="row" onClick={() => setSection(id)}>
@@ -419,6 +423,7 @@ function Compose({ onSent }) {
         <label className="row title-input"><input value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" maxLength={80} /></label>
         <label className="row stack"><textarea value={f.body} onChange={(e) => set({ body: e.target.value })} placeholder="Message" maxLength={500} /></label>
       </div>
+      <PushPreview title={f.title} body={f.body} />
       <div className="list">
         <label className="row"><div className="grow">Link to</div>
           <select value={f.link} onChange={(e) => set({ link: e.target.value })} style={{ maxWidth: '60%' }}>

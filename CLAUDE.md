@@ -34,6 +34,7 @@ web/src/
   MoneyManage.jsx     Manage fines: Review, Appeals, Owed, MyGreek (charge lists, report import), More
   Auth.jsx            log in, sign up, join links, forgot password, profile setup, notification gate
   Profile.jsx         profile, test push, calendar sync link, password, log out (shared tab)
+  Dashboard.jsx       A's dashboard at the top of Admin (A/B; /api/admin/dashboard) and PushPreview (iPhone lock-screen preview in Send a notification)
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
   ui.jsx              iOS-style UI kit (Screen, Page, Sheet, ActionSheet, Row, Toggle, Segmented, Avatar, Spinner, HoldButton, Icon, useLoad)
   lib.js              api() client, push helpers, haptics, formatting
@@ -42,7 +43,7 @@ web/src/
   apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
   apps/tree/          Tree.jsx (families drawn top-down, pledge classes, person sheet, picker, draft, review), tree.css
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
-  apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
+  apps/resources/     Resources.jsx (search, browse, editor; Missed searches with Answer it), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
   apps/deltadie/      League.jsx (standings, bracket, players, history), Games.jsx (schedule, results, weekly availability), parts.jsx (page stack, game/team/player pages, sheets), Commish.jsx, data.js
 worker/
@@ -51,6 +52,7 @@ worker/
   auth.js             sessions, loadPerms, /api/me, login/signup/join/forgot, profile, directory
   admin.js            admin API (people, invites, join links, roles, resets, groups, settings, school days)
   home.js             /api/home (Home's announcements area + Your week) and /api/me/week (weekData)
+  dashboard.js        A's dashboard: live counts from the other apps (app use, push, read rates, flags, attendance, budgets, open requests, unseen Important posts); A and B only, never concern forms
   alarm.js            Emergency alarm: A/B/F start (confirm:true), message, clear; /api/me returns alarm + canAlarm
   fines.js            fines: drafting (draftCron), posting, appeals, excuses; moneyMe() for /api/me
   money.js            Fines and dues page, flags, extensions, due dates, who lives in the house, MyGreek report import, reminders (moneyCron)

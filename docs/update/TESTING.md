@@ -382,3 +382,23 @@ New tile **Family tree** on Home (after Requests). Empty to start: brothers fill
 - Alumni and inactive brothers show only once they're part of a line, so the Pledge classes list stays mostly active brothers.
 - Reviewing is A, B and C; the reason for a denial is optional. Approving writes one Edit history entry that undo reverses.
 - Anyone with an account can suggest changes, alumni included. 10 sends an hour.
+
+## Phase 11 — A's dashboard, notification preview, Answer it (staging, Dec 8)
+
+**A and B (Admin)**
+1. **Dashboard** at the top of Admin (only A and B see it). Six tiles: **Opened this week**, **Notifications on**, **Read rate** (notifications sent by hand in the last 30 days), **Fines owed**, **Last mandatory event** (attendance), **Open requests**. Red text means something needs a look. Tap a tile for the names behind it (who hasn't opened the app in 14 days, who has no notifications, brothers in arrears and why, who missed each recent mandatory event).
+2. **Important posts seen**: the last 5 Important posts with a bar; tap one for who hasn't seen it.
+3. **Budgets this semester**: a bar per budget (orange near the limit, red over).
+
+**Anyone who sends notifications (Admin › Send notification)**
+4. Under the title and message, a **preview of how it looks on a locked iPhone**. If the title is too long or the message runs past 4 lines, an orange warning says it will be cut off. Schedule for later still picks the exact send time.
+
+**A, B and C (Resources › Missed searches)**
+5. Each missed search has **Answer it**: it opens a new Info entry with those words as the title and search words. Saving it clears that missed search.
+
+**Choices Claude made on its own**
+- The dashboard counts active members only. "Opened" uses the last time the app was opened on any of his phones (updated at most once an hour).
+- Read rate only counts notifications sent by hand from Admin (not the automatic ones like reminders), and "read" means opened in the bell.
+- Attendance covers mandatory events with check-in in the last 30 days (up to 6), on time and late both count as there.
+- Concern forms never show on the dashboard; only the G sees them.
+- The C doesn't see the dashboard (the plan says A and B); fines detail stays in Fines and dues › Manage.

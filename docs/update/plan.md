@@ -289,7 +289,7 @@ Everything ships as one planned update, run by Claude Code in phases. **Claude C
 8. **On staging Dec 8**. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
 9. **On staging Dec 8**. Requests: receipts and reimbursements; concern and complaint forms to the G
 10. **On staging Dec 8**. Family tree (Games folder and Pool are already done)
-11. A's dashboard
+11. **On staging Dec 8** (with the notification preview and Resources Answer it). A's dashboard
 12. Rush in-app outreach (summer 2027)
 13. Later, optional: App Store app (section 6)
 

@@ -1335,6 +1335,21 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('a typed name can be removed; his littles have no big', !t4.people.some((p) => p.key === oldKey) && !bigOf(t4, U(broId)) && !bigOf(t4, U(askerId)));
 }
 
+// ---- phase 11: A's dashboard ----
+{
+  const cee = new Client();
+  await cee.post('/api/auth/login', { email: email('cee'), password: PW });
+  check('brothers cannot see the dashboard', (await bro2.get('/api/admin/dashboard')).status === 403);
+  check('C cannot see the dashboard (A and B only)', (await cee.get('/api/admin/dashboard')).status === 403);
+  const dsh = await admin.get('/api/admin/dashboard');
+  const dd = dsh.data;
+  check('A sees the dashboard', dsh.status === 200 && dd.use.total > 0 && dd.use.week >= 1 && Array.isArray(dd.noPush) && Array.isArray(dd.important)
+    && typeof dd.money.fines_cents === 'number' && Array.isArray(dd.attendance) && Array.isArray(dd.budgets) && typeof dd.open.tree === 'number', JSON.stringify(dsh.data).slice(0, 300));
+  const post = dd.important[0];
+  check('each Important post lists who has not seen it', !post || (post.seen + post.missing.length === post.total));
+  check('no concern forms on the dashboard', !JSON.stringify(dd).includes('concern'));
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });
