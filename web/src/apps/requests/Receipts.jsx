@@ -6,13 +6,12 @@ import { fmtDate, todayKey } from '../../../../shared/time.js';
 import './requests.css';
 
 // Requests app › Reimbursements (spring update phase 9, renamed in round 2; worker/apps/requests/requests.js).
-// Everyone: request a reimbursement (receipt photo optional; he can add it later while it waits), see his own. B and D (A too over $100): approve. The D: pay back reimbursements.
+// Everyone: request a reimbursement (receipt photo optional; he can add it later while it waits), see his own. Any one of A, B, C or D approves or denies (one decision is enough). The D: pay back reimbursements.
 // A, B and D: budgets with live totals, every receipt of a semester, CSV.
 
 export const cents = (c) => `$${(c / 100).toFixed(2).replace(/\.00$/, '')}`;
 const STATUS = { pending: 'Waiting', approved: 'Approved', denied: 'Denied', paid: 'Paid back' };
 const termName = (t) => `${t.endsWith('S') ? 'Spring' : 'Fall'} ${t.slice(0, 4)}`;
-const leftKeys = (r) => r.needs.filter((k) => !r.approvals.some((a) => a.key === k));
 
 function Chip({ status }) {
   return <span className={`rq-chip ${status}`}>{STATUS[status]}</span>;
@@ -26,7 +25,7 @@ function ReceiptRow({ r, who, onOpen }) {
         <div className="sub">{who ? `${r.user_name} · ` : ''}{r.budget_name || 'No budget'} · {fmtDate(r.purchased_on, { dow: false })}</div>
         <Chip status={r.status} />
         {!r.has_photo && <span className="rq-chip none">No receipt</span>}
-        {r.status === 'pending' && <span className="sub rq-wait"> needs {leftKeys(r).join(', ')}</span>}
+        {r.status === 'pending' && <span className="sub rq-wait"> waiting for A, B, C or D</span>}
       </div>
       <span className="rq-amt">{cents(r.cost_cents)}</span>
     </button>
@@ -86,7 +85,7 @@ export default function Receipts({ active }) {
               {!d.mine.length && <div className="row"><div className="grow sub">None yet. Bought something for the chapter? Ask to be reimbursed here.</div></div>}
               {d.mine.map((r) => <ReceiptRow key={r.id} r={r} onOpen={setOpen} />)}
             </div>
-            <p className="list-foot">B and D approve, and A too over $100. If you paid with your own money, the D pays you back once it's approved.</p>
+            <p className="list-foot">A, B, C or D approves it (one is enough). If you paid with your own money, the D pays you back once it's approved.</p>
           </>
         )}
       </div>
@@ -154,7 +153,7 @@ function SendSheet({ d, onClose, onSent }) {
       <div className="list" style={{ marginTop: 14 }}>
         <label className="row stack"><textarea value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="Anything else (optional)" maxLength={400} /></label>
       </div>
-      <p className="muted small" style={{ margin: '0 4px' }}>{costCents > d.over_cents ? 'Over $100: A, B and D approve it.' : 'B and D approve it.'}</p>
+      <p className="muted small" style={{ margin: '0 4px' }}>A, B, C or D approves it. One yes or no decides it.</p>
     </Sheet>
   );
 }
@@ -171,7 +170,7 @@ function ReceiptPage({ r, d, onBack, onChanged }) {
     try { await api(`/api/receipts/${r.id}/photo`, { method: 'PUT', body: { photo: await resizePhoto(file, 1600) } }); toast('Receipt photo added'); onChanged(); }
     catch (e) { toast(e.message || "Couldn't read that photo", 'error'); } finally { setAdding(false); }
   };
-  const myLeft = r.status === 'pending' && !mine ? leftKeys(r).filter((k) => d && d.me.keys.includes(k)) : [];
+  const canDecide = r.status === 'pending' && !mine && d && d.me.keys.length > 0;
   const b = d && d.budgets && d.budgets.find((x) => x.id === r.budget_id);
   const after = b && r.status === 'pending' ? b.spent_cents + r.cost_cents : null;
   const run = async (path, body, msg) => {
@@ -195,20 +194,20 @@ function ReceiptPage({ r, d, onBack, onChanged }) {
         </div>
         <div className="list-title">Approval</div>
         <div className="list">
-          {r.needs.map((k) => {
-            const a = r.approvals.find((x) => x.key === k);
-            return <div key={k} className="row"><span className={`rq-key ${a ? a.decision : ''}`}>{k}</span>
-              <div className="grow">{a ? `${a.decision === 'approve' ? 'Approved' : 'Denied'} by ${a.by}` : 'Waiting'}{a && a.note ? <div className="sub">{a.note}</div> : null}</div></div>;
-          })}
+          {r.approvals.map((a) => (
+            <div key={a.key} className="row"><span className={`rq-key ${a.decision}`}>{a.key}</span>
+              <div className="grow">{a.decision === 'approve' ? 'Approved' : 'Denied'} by {a.by}{a.note ? <div className="sub">{a.note}</div> : null}</div></div>
+          ))}
+          {r.status === 'pending' && <div className="row"><div className="grow sub">Waiting for A, B, C or D. One of them decides it.</div></div>}
           {r.status === 'paid' && <div className="row"><Icon name="check" className="ico" /><div className="grow">Paid back{r.paid_by ? ` by ${r.paid_by}` : ''}<div className="sub">{fmtDate(r.paid_at.slice(0, 10))}{r.paid_note ? ` · ${r.paid_note}` : ''}</div></div></div>}
         </div>
-        {after !== null && myLeft.length > 0 && (
+        {after !== null && canDecide && (
           <p className={`rq-warn${after > b.allocated_cents ? ' over' : after > b.allocated_cents * 0.9 ? ' near' : ''}`}>
             Approving puts {b.name} at {cents(after)} of {cents(b.allocated_cents)} ({b.allocated_cents ? Math.round((after / b.allocated_cents) * 100) : 0}%).</p>
         )}
-        {myLeft.length > 0 && (
+        {canDecide && (
           <div className="btn-row">
-            <button className="btn" onClick={() => run(`/api/receipts/${r.id}/decide`, { approve: true }, 'Approved')}>Approve as {myLeft.join(' and ')}</button>
+            <button className="btn" onClick={() => run(`/api/receipts/${r.id}/decide`, { approve: true }, 'Approved')}>Approve</button>
             <button className="btn danger" onClick={() => setDeny(true)}>Deny</button>
           </div>
         )}

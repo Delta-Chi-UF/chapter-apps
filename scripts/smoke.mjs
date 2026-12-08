@@ -1178,6 +1178,8 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   await admin.post(`/api/admin/users/${askerId}/roles`, { role_id: roleId('B'), on: true });
   await admin.post(`/api/admin/users/${socialId}/roles`, { role_id: roleId('G'), on: true });
   const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const cee = new Client();
+  await cee.post('/api/auth/login', { email: email('cee'), password: PW });
 
   // Budgets: A, B and D only.
   check('brothers cannot add budgets', (await bro2.post('/api/budgets', { name: 'Mine', allocated_cents: 100 })).status === 403);
@@ -1187,7 +1189,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const rb = (await bro2.get('/api/requests')).data;
   check('brothers see budget names but no totals', rb.budget_names.some((b) => b.id === bud.data.id) && rb.budgets === null && rb.me.keys.length === 0);
 
-  // A receipt under $100: B and D approve; paid with his own money, the D pays him back.
+  // Any one of A, B, C or D decides; paid with his own money, the D pays him back.
   const day = new Date().toISOString().slice(0, 10);
   // Round 2: the receipt photo is optional; he can add it later while it waits.
   const r0 = await bro2.post('/api/receipts', { item: `No slip ${run}`, cost_cents: 1500, method: 'card', purchased_on: day });
@@ -1200,32 +1202,33 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
     && (await asker.req('GET', `/api/receipts/${r0.data.id}/photo`)).status !== 404);
   await bro2.del(`/api/receipts/${r0.data.id}`);
   const r1 = await bro2.post('/api/receipts', { item: `Ice and cups ${run}`, cost_cents: 5000, method: 'personal', purchased_on: day, budget_id: bud.data.id, photo: pic });
-  check('a brother sends a receipt; B and D must approve', r1.status === 200 && JSON.stringify(r1.data.needs) === '["B","D"]', JSON.stringify(r1.data));
-  check('B gets a push', (await asker.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement to approve'));
-  check('it waits on B', (await asker.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id) && (await asker.get('/api/me')).data.badges.receipts >= 1);
-  check("A isn't needed under $100", (await admin.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  check('a brother sends a request; A, B, C or D can decide it', r1.status === 200 && JSON.stringify(r1.data.needs) === '["A","B","C","D"]', JSON.stringify(r1.data));
+  check('B and the C get a push', (await asker.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement to approve')
+    && (await cee.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement to approve'));
+  check('it waits on B and on the C', (await asker.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id) && (await asker.get('/api/me')).data.badges.receipts >= 1
+    && (await cee.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id));
   check('a brother cannot approve', (await social.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
-  const a1 = await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: true });
-  check('B approves; it still waits on D', a1.status === 200 && a1.data.status === 'pending');
-  check('B cannot approve twice', (await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
-  const a2 = await dee.post(`/api/receipts/${r1.data.id}/decide`, { approve: true });
-  check('D approves: approved, and he is told', a2.status === 200 && a2.data.status === 'approved' && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement approved'));
+  const a1 = await cee.post(`/api/receipts/${r1.data.id}/decide`, { approve: true });
+  check('the C alone approves it: approved, and he is told', a1.status === 200 && a1.data.status === 'approved' && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement approved'));
+  check('nobody decides it twice', (await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: false, note: 'No' })).status === 409
+    && !(await asker.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id));
+  check('the C sees the receipt photo', (await fetch(`${BASE}/api/receipts/${r1.data.id}/photo`, { headers: { cookie: cee.cookie } })).status === 200);
   check('it is on the pay-back list', (await dee.get('/api/requests')).data.reimburse.some((r) => r.id === r1.data.id));
   check('only the D marks it paid', (await asker.post(`/api/receipts/${r1.data.id}/paid`, {})).status === 403);
   check('the D pays him back and he is told', (await dee.post(`/api/receipts/${r1.data.id}/paid`, { note: 'Venmo' })).status === 200
     && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Paid back'));
   check('a decided receipt cannot be taken back', (await bro2.del(`/api/receipts/${r1.data.id}`)).status === 409);
 
-  // Over $100: A, B and D. A denial needs a reason and ends it.
+  // Over $100 too: one decision. A denial needs a reason and ends it.
   const r2 = await bro2.post('/api/receipts', { item: `Speaker ${run}`, cost_cents: 15000, method: 'card', purchased_on: day, budget_id: bud.data.id, photo: pic });
-  check('over $100 needs A, B and D', JSON.stringify(r2.data.needs) === '["A","B","D"]');
-  check('a denial needs a reason', (await admin.post(`/api/receipts/${r2.data.id}/decide`, { approve: false })).status === 400);
-  check('A denies it and he is told why', (await admin.post(`/api/receipts/${r2.data.id}/decide`, { approve: false, note: 'Not in the budget' })).data.status === 'denied'
+  check('a denial needs a reason', (await dee.post(`/api/receipts/${r2.data.id}/decide`, { approve: false })).status === 400);
+  check('the D alone denies a $150 one and he is told why', (await dee.post(`/api/receipts/${r2.data.id}/decide`, { approve: false, note: 'Not in the budget' })).data.status === 'denied'
     && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Reimbursement denied' && /Not in the budget/.test(n.body)));
-  // Nobody approves his own: when the D sends one, A stands in for D.
+  // Nobody decides his own; another of A, B, C or D does.
   const r3 = await dee.post('/api/receipts', { item: `Stamps ${run}`, cost_cents: 2000, method: 'card', purchased_on: day, photo: pic });
-  check('the D can’t approve his own receipt; A stands in', JSON.stringify(r3.data.needs) === '["A","B"]'
-    && (await dee.post(`/api/receipts/${r3.data.id}/decide`, { approve: true })).status === 403);
+  check('the D can’t approve his own request; it isn’t on his list', (await dee.post(`/api/receipts/${r3.data.id}/decide`, { approve: true })).status === 403
+    && !(await dee.get('/api/requests')).data.waiting.some((r) => r.id === r3.data.id));
+  check('A approves the D’s request', (await admin.post(`/api/receipts/${r3.data.id}/decide`, { approve: true })).data.status === 'approved');
   const r4 = await bro2.post('/api/receipts', { item: `Oops ${run}`, cost_cents: 100, method: 'other', purchased_on: day, photo: pic });
   check('he takes back a waiting receipt', (await bro2.del(`/api/receipts/${r4.data.id}`)).status === 200
     && !(await bro2.get('/api/requests')).data.mine.some((r) => r.id === r4.data.id));

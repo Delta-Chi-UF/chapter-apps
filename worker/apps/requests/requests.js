@@ -10,9 +10,9 @@ import { sendSystemNotification } from '../../notify.js';
 import { holderIds, termOf } from '../../fines.js';
 import { todayKey, addDays } from '../../../shared/time.js';
 
-export const OVER = 10000;              // over $100 needs A too
 const METHODS = { card: 'Chapter card', personal: 'My own money (pay me back)', other: 'Other' };
-const KEYS = ['A', 'B', 'D'];
+// Any one of A, B, C or D approves or denies a request on his own (Dec 8: one decision is enough, any amount).
+const KEYS = ['A', 'B', 'C', 'D'];
 const LINK = '/?tab=requests';
 const money = (c) => `$${(c / 100).toFixed(2).replace(/\.00$/, '')}`;
 const myKeys = (ctx) => KEYS.filter((k) => holds(ctx, k));
@@ -21,16 +21,6 @@ const needBudgets = (ctx) => { if (!seesBudgets(ctx)) throw new HttpError(403, '
 const isTerm = (t) => /^\d{4}[SF]$/.test(t);
 const curTerm = () => termOf(now());
 
-// Who must approve a receipt of this cost sent by someone holding these positions.
-export function needsFor(costCents, held) {
-  let needs = costCents > OVER ? ['A', 'B', 'D'] : ['B', 'D'];
-  for (const k of held) {
-    if (!needs.includes(k)) continue;
-    needs = needs.filter((x) => x !== k);
-    if (k !== 'A' && !needs.includes('A')) needs.unshift('A');
-  }
-  return needs;
-}
 
 function push(ctx, userIds, title, body) {
   const ids = [...new Set(userIds)].filter((id) => id !== ctx.user.id);
@@ -79,17 +69,14 @@ async function home(ctx) {
   const q = (sql, ...a) => db.prepare(sql).bind(...a).all().then((r) => r.results);
   const [mine, waiting, reimburse, names, totals] = await Promise.all([
     q(`SELECT ${COLS} ${FROM} WHERE r.user_id = ? AND r.deleted_at IS NULL ORDER BY r.created_at DESC LIMIT 50`, ctx.user.id),
-    keys.length ? q(`SELECT ${COLS} ${FROM} WHERE r.status = 'pending' AND r.deleted_at IS NULL AND r.user_id != ?
-      AND EXISTS (SELECT 1 FROM json_each(r.needs) n WHERE n.value IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM receipt_approvals a WHERE a.receipt_id = r.id AND a.role_key = n.value))
-      ORDER BY r.created_at`, ctx.user.id, JSON.stringify(keys)) : [],
+    keys.length ? q(`SELECT ${COLS} ${FROM} WHERE r.status = 'pending' AND r.deleted_at IS NULL AND r.user_id != ? ORDER BY r.created_at`, ctx.user.id) : [],
     budgets ? q(`SELECT ${COLS} ${FROM} WHERE r.status = 'approved' AND r.method = 'personal' AND r.deleted_at IS NULL ORDER BY r.decided_at`) : [],
     q('SELECT id, name FROM budgets WHERE term = ? AND archived = 0 ORDER BY sort, name COLLATE NOCASE', term),
     budgets ? budgetTotals(db, term) : null,
   ]);
   return {
     me: { keys, budgets, pays: holds(ctx, 'D') },
-    term, methods: METHODS, over_cents: OVER,
+    term, methods: METHODS,
     mine: await withApprovals(db, mine), waiting: await withApprovals(db, waiting), reimburse: await withApprovals(db, reimburse),
     budget_names: names, budgets: totals,
   };
@@ -150,7 +137,7 @@ async function create(ctx) {
   }
   const key = `receipt:${ctx.user.id}`;
   if (await isLimited(db, key, 20, 3600)) throw new HttpError(429, 'That is a lot of receipts. Try again in an hour.');
-  const needs = needsFor(cost, myKeys(ctx));
+  const needs = KEYS; // any one of them
   const t = now();
   const r = await db.prepare(`INSERT INTO receipts (user_id, budget_id, term, item, cost_cents, method, purchased_on, note, needs, has_photo, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`).bind(ctx.user.id, budget ? budget.id : null, term, item, cost, method, day, note, JSON.stringify(needs), photo ? 1 : 0, t).first();
@@ -159,13 +146,13 @@ async function create(ctx) {
     auditStmt(ctx, { action: 'receipt.new', entity_type: 'receipt', entity_id: r.id, summary: `${firstName(ctx.user.name)} asked to be reimbursed: ${item}, ${money(cost)}${budget ? ` (${budget.name})` : ''}${photo ? '' : ', no receipt'}` }),
   ]);
   await bump(db, key, 3600);
-  push(ctx, await approverIds(db, needs), 'Reimbursement to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)}${budget ? ` from ${budget.name}` : ''}`);
+  push(ctx, await approverIds(db, KEYS), 'Reimbursement to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)}${budget ? ` from ${budget.name}` : ''}`);
   return { id: r.id, needs };
 }
 
 async function photo(ctx) {
   const db = ctx.env.DB, r = await find(db, int(ctx.params.id, 'Receipt'));
-  if (r.user_id !== ctx.user.id && !seesBudgets(ctx)) throw new HttpError(403, 'Not your receipt');
+  if (r.user_id !== ctx.user.id && !myKeys(ctx).length) throw new HttpError(403, 'Not your receipt');
   const p = await db.prepare('SELECT photo FROM receipt_photos WHERE receipt_id = ?').bind(r.id).first();
   if (!p) throw new HttpError(404, 'No photo');
   const [, type, data] = /^data:([^;]+);base64,(.*)$/.exec(p.photo);
@@ -173,30 +160,28 @@ async function photo(ctx) {
   return new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'private, max-age=3600' } });
 }
 
-// Approve or deny as every position he holds that this receipt still needs.
+// Any one of A, B, C or D approves or denies it, and that decides it (any amount). Nobody decides his own.
+// The first one wins; the others' badges clear without a push.
 async function decide(ctx) {
   const db = ctx.env.DB, r = await find(db, int(ctx.params.id, 'Receipt'));
-  if (r.user_id === ctx.user.id) throw new HttpError(403, "You can't approve your own receipt");
-  if (r.status !== 'pending') throw new HttpError(409, 'Someone already decided this receipt');
+  const mine = myKeys(ctx);
+  if (!mine.length) throw new HttpError(403, 'Only A, B, C or D approve reimbursements');
+  if (r.user_id === ctx.user.id) throw new HttpError(403, "You can't approve your own request");
+  if (r.status !== 'pending') throw new HttpError(409, 'Someone already decided this request');
   const approve = !!ctx.body.approve;
   const note = ctx.body.note ? str(ctx.body.note, 'Note', { max: 200 }) : null;
   if (!approve && !note) throw new HttpError(400, 'Say why you are denying it');
-  const needs = JSON.parse(r.needs);
-  const { results: done } = await db.prepare('SELECT role_key FROM receipt_approvals WHERE receipt_id = ?').bind(r.id).all();
-  const left = needs.filter((k) => !done.some((d) => d.role_key === k));
-  const mine = left.filter((k) => holds(ctx, k));
-  if (!mine.length) throw new HttpError(403, needs.some((k) => holds(ctx, k)) ? 'You already approved this one' : 'Only B and D approve receipts (and A over $100)');
-  const t = now();
-  const finished = !approve || mine.length === left.length;
-  const status = !approve ? 'denied' : finished ? 'approved' : 'pending';
-  const stmts = mine.map((k) => db.prepare('INSERT INTO receipt_approvals (receipt_id, role_key, user_id, decision, note, at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(r.id, k, ctx.user.id, approve ? 'approve' : 'deny', note, t));
-  if (finished) stmts.push(db.prepare("UPDATE receipts SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending'").bind(status, t, r.id));
-  stmts.push(auditStmt(ctx, { action: approve ? 'receipt.approve' : 'receipt.deny', entity_type: 'receipt', entity_id: r.id,
-    summary: `${firstName(ctx.user.name)} ${approve ? 'approved' : 'denied'} the receipt "${r.item}" (${money(r.cost_cents)}) as ${mine.join(' and ')}${note ? `: ${note}` : ''}` }));
-  await db.batch(stmts);
+  const t = now(), status = approve ? 'approved' : 'denied', key = mine[0];
+  const claim = await db.prepare("UPDATE receipts SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND deleted_at IS NULL").bind(status, t, r.id).run();
+  if (!claim.meta.changes) throw new HttpError(409, 'Someone already decided this request');
+  await db.batch([
+    db.prepare('INSERT OR REPLACE INTO receipt_approvals (receipt_id, role_key, user_id, decision, note, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(r.id, key, ctx.user.id, approve ? 'approve' : 'deny', note, t),
+    auditStmt(ctx, { action: approve ? 'receipt.approve' : 'receipt.deny', entity_type: 'receipt', entity_id: r.id,
+      summary: `${firstName(ctx.user.name)} ${approve ? 'approved' : 'denied'} the reimbursement "${r.item}" (${money(r.cost_cents)}) as ${key}${note ? `: ${note}` : ''}` }),
+  ]);
   if (!approve) push(ctx, [r.user_id], 'Reimbursement denied', `${r.item} (${money(r.cost_cents)}): ${note}`);
-  else if (finished) {
+  else {
     push(ctx, [r.user_id], 'Reimbursement approved', `${r.item} (${money(r.cost_cents)})${r.method === 'personal' ? '. The D will pay you back.' : ''}`);
     if (r.method === 'personal') push(ctx, await holderIds(db, 'D'), 'Reimbursement to pay', `${r.item}, ${money(r.cost_cents)}`);
   }
@@ -322,9 +307,7 @@ export async function requestsMe(ctx) {
   if (!keys.length) return { todo: 0 };
   const db = ctx.env.DB;
   const [w, p] = await Promise.all([
-    db.prepare(`SELECT COUNT(*) AS n FROM receipts r WHERE r.status = 'pending' AND r.deleted_at IS NULL AND r.user_id != ?
-      AND EXISTS (SELECT 1 FROM json_each(r.needs) n WHERE n.value IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM receipt_approvals a WHERE a.receipt_id = r.id AND a.role_key = n.value))`).bind(ctx.user.id, JSON.stringify(keys)).first(),
+    db.prepare("SELECT COUNT(*) AS n FROM receipts r WHERE r.status = 'pending' AND r.deleted_at IS NULL AND r.user_id != ?").bind(ctx.user.id).first(),
     keys.includes('D') ? db.prepare("SELECT COUNT(*) AS n FROM receipts WHERE status = 'approved' AND method = 'personal' AND deleted_at IS NULL").first() : { n: 0 },
   ]);
   return { todo: w.n + p.n };
