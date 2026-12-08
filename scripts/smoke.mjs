@@ -1383,6 +1383,73 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('a typed name can be removed; his littles have no big', !t4.people.some((p) => p.key === oldKey) && !bigOf(t4, U(broId)) && !bigOf(t4, U(askerId)));
 }
 
+// ---- round 2: frat families, patriarchs, backgrounds ----
+{
+  sql('DELETE FROM rate_limits;');
+  const cee = new Client();
+  await cee.post('/api/auth/login', { email: email('cee'), password: PW });
+  const idOf = async (c) => (await c.get('/api/me')).data.user.id;
+  const [broId, askerId, adminId] = await Promise.all([idOf(bro2), idOf(asker), idOf(admin)]);
+  const U = (id) => `u:${id}`;
+  const tree = async (c = bro2) => (await c.get('/api/tree')).data;
+  const pushes = async (c, body) => (await c.get('/api/inbox')).data.filter((n) => n.body === body).length;
+  const t0 = await tree();
+  check('there are exactly four frat families, spelled right', t0.families.map((f) => f.name).join('|') === 'Tau Rho Beta|Bullseye|Target|BDB', JSON.stringify(t0.families));
+  const bull = t0.families.find((f) => f.name === 'Bullseye').id, tgt = t0.families.find((f) => f.name === 'Target').id;
+  check('a made-up frat family is refused', (await bro2.put('/api/tree/draft', { items: [{ op: 'family', who: U(broId), family: 999 }] })).status === 400);
+
+  // Add yourself: a typed big at the top of Bullseye, him under it; his little comes along.
+  const top = `Bull Founder ${run}`;
+  await bro2.put('/api/tree/draft', { items: [{ op: 'new', ref: 'n:1', name: top, pc: '' }, { op: 'big', who: U(broId), big: 'n:1' },
+    { op: 'family', who: 'n:1', family: bull }, { op: 'big', who: U(askerId), big: U(broId) }] });
+  await bro2.post('/api/tree/draft/submit', {});
+  const ch = (await cee.get('/api/tree/review')).data.waiting.find((c) => c.user_id === broId);
+  check('the review shows the frat family in plain words', ch && ch.lines.some((l) => l.includes('goes in Bullseye')), JSON.stringify(ch && ch.lines));
+  await cee.post(`/api/tree/changes/${ch.id}/decide`, { approve: true });
+  const t1 = await tree();
+  const topKey = t1.people.find((p) => p.name === top).key;
+  check('the family sits on the top of the line only', t1.people.find((p) => p.key === topKey).fam === bull && !t1.people.find((p) => p.key === U(broId)).fam
+    && !t1.people.find((p) => p.key === U(askerId)).fam);
+
+  // Moving the whole line, and giving the top a big, which clears his own family.
+  await admin.put('/api/tree/draft', { items: [{ op: 'family', who: topKey, family: tgt }] });
+  check('A moves the whole line to Target at once', (await admin.post('/api/tree/draft/save', {})).status === 200 && (await tree()).people.find((p) => p.key === topKey).fam === tgt);
+  await admin.put('/api/tree/draft', { items: [{ op: 'new', ref: 'n:1', name: `Above ${run}`, pc: '' }, { op: 'big', who: topKey, big: 'n:1' }, { op: 'family', who: 'n:1', family: bull }] });
+  await admin.post('/api/tree/draft/save', {});
+  const t2 = await tree();
+  const above = t2.people.find((p) => p.name === `Above ${run}`);
+  check('a new top carries the family; the old top no longer does', above.fam === bull && !t2.people.find((p) => p.key === topKey).fam);
+
+  // Patriarch: A, B or C choose; he passes it to a brother on his family's tree. One push to the new one.
+  check('a brother cannot choose a patriarch', (await bro2.put(`/api/tree/families/${bull}/patriarch`, { user_id: broId })).status === 403);
+  const cBody = "You're now the patriarch of Bullseye.";
+  const cBefore = await pushes(cee, cBody);
+  check('A chooses the patriarch', (await admin.put(`/api/tree/families/${bull}/patriarch`, { user_id: broId })).status === 200
+    && (await tree()).families.find((f) => f.id === bull).patriarch.id === broId);
+  check('only the new patriarch is told', (await pushes(bro2, cBody)) === 1 && (await pushes(cee, cBody)) === cBefore && (await pushes(asker, cBody)) === 0);
+  check('the patriarch can only pass it to a brother on his tree', (await bro2.put(`/api/tree/families/${bull}/patriarch`, { user_id: adminId })).status === 409);
+  check('the patriarch passes it down', (await bro2.put(`/api/tree/families/${bull}/patriarch`, { user_id: askerId })).status === 200
+    && (await pushes(asker, cBody)) === 1 && (await bro2.put(`/api/tree/families/${bull}/patriarch`, { user_id: broId })).status === 403);
+
+  // Background: the patriarch or A/B/C; applies at once, in Edit history, undoable.
+  check('a brother cannot change the background', (await bro2.put(`/api/tree/families/${bull}/background`, { color: '#112233' })).status === 403);
+  check('a bad color is refused', (await asker.put(`/api/tree/families/${bull}/background`, { color: 'red' })).status === 400);
+  check('the patriarch picks a color', (await asker.put(`/api/tree/families/${bull}/background`, { color: '#112233' })).status === 200
+    && (await tree()).families.find((f) => f.id === bull).bg_color === '#112233');
+  const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  const bp = await asker.put(`/api/tree/families/${bull}/background`, { photo: pic });
+  const img = await fetch(BASE + bp.data.bg_photo, { headers: { cookie: bro2.cookie } });
+  check('the patriarch sets a photo; everyone can load it', bp.status === 200 && img.status === 200 && img.headers.get('content-type') === 'image/jpeg');
+  const bh = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'family.background');
+  check('a background change is undoable', bh && bh.undoable === 1 && (await admin.post(`/api/admin/audit/${bh.id}/revert`, { confirm: true })).status === 200
+    && (await tree()).families.find((f) => f.id === bull).bg_photo === null);
+  const ph = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'family.patriarch');
+  check('a patriarch change is undoable', ph && (await admin.post(`/api/admin/audit/${ph.id}/revert`, { confirm: true })).status === 200
+    && (await tree()).families.find((f) => f.id === bull).patriarch.id === broId);
+  // Leave the tree as the dashboard checks expect it.
+  sql(`UPDATE frat_families SET patriarch_id = NULL, bg_photo_id = NULL; UPDATE tree_people SET big_id = NULL, family_id = NULL;`);
+}
+
 // ---- phase 11: A's dashboard ----
 {
   const cee = new Client();

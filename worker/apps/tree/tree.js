@@ -2,12 +2,14 @@
 // Big/little lines drawn from tree_people. Anyone may suggest changes: they wait in his draft (the app draws
 // it on his own tree as a preview) until he taps Send, then A, B or C approve or deny them. A, B and C tap
 // Save to tree instead, which applies their own draft at once. Pushes: sending tells only A, B and C (never
-// the sender); a decision tells only the sender. Nothing else in the tree sends a push.
+// the sender); a decision tells only the sender. The only other push: a new frat family patriarch is told.
+// Frat families (migration 0032): four fixed families; a line's family sits on its top person
+// (tree_people.family_id) and everyone under him inherits it. Patriarch and background change at once, no review.
 import { HttpError, now, str, int, auditStmt, firstName, isLimited, bump } from '../../lib.js';
 import { holds } from '../../members.js';
 import { sendSystemNotification } from '../../notify.js';
 import { holderIds } from '../../fines.js';
-import { REF, applyItems, findLoop, describe } from '../../../shared/tree.js';
+import { REF, applyItems, findLoop, describe, rootOf } from '../../../shared/tree.js';
 
 const LINK = '/?tab=tree';
 const MAX_ITEMS = 1000;         // a whole line at once; no real cap
@@ -18,13 +20,14 @@ const photoUrl = (u) => (u.has_photo ? `/api/users/${u.id}/photo?v=${u.photo_ver
 
 // Everyone who can appear on the tree, the current big of each, and the pledge class order.
 async function load(db) {
-  const [{ results: users }, { results: rows }, { results: classes }] = await Promise.all([
+  const [{ results: users }, { results: rows }, { results: classes }, { results: families }] = await Promise.all([
     db.prepare(`SELECT u.id, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.member, COALESCE(pc.name, u.pledge_class) AS pc
       FROM users u LEFT JOIN pledge_classes pc ON pc.id = u.pledge_class_id
       WHERE u.name IS NOT NULL AND u.name != ''
         AND (u.status = 'active' OR u.id IN (SELECT user_id FROM tree_people WHERE user_id IS NOT NULL))`).all(),
     db.prepare('SELECT * FROM tree_people').all(),
     db.prepare('SELECT name FROM pledge_classes ORDER BY sort DESC, id DESC').all(),
+    db.prepare('SELECT f.*, u.name AS patriarch_name FROM frat_families f LEFT JOIN users u ON u.id = f.patriarch_id ORDER BY f.sort, f.id').all(),
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const rowOfUser = new Map(rows.filter((r) => r.user_id).map((r) => [r.user_id, r]));
@@ -33,18 +36,22 @@ async function load(db) {
     people.set(`u:${u.id}`, { key: `u:${u.id}`, user_id: u.id, name: u.name, pc: u.pc || '', photo_url: photoUrl(u), member: u.member });
   }
   for (const r of rows) if (!r.user_id) people.set(`p:${r.id}`, { key: `p:${r.id}`, name: r.name, pc: r.pledge_class || '' });
-  const bigOf = {};
+  const bigOf = {}, famOf = {};
   for (const k of people.keys()) bigOf[k] = null;
   for (const r of rows) {
     const k = keyOf(r);
     if (!people.has(k)) continue;
     const b = r.big_id && byId.get(r.big_id);
     bigOf[k] = b && people.has(keyOf(b)) ? keyOf(b) : null;
+    if (r.family_id) famOf[k] = r.family_id;
   }
-  return { people, bigOf, rows, byId, rowOfUser, classes: classes.map((c) => c.name) };
+  return { people, bigOf, famOf, rows, byId, rowOfUser, classes: classes.map((c) => c.name), families };
 }
 
 const nameFn = (st) => (k) => (st.people.get(k) || {}).name;
+const famNameFn = (st) => (id) => (st.families.find((f) => f.id === id) || {}).name || 'a frat family';
+// His frat family today: the one on the top of his line.
+const familyOf = (st, k) => st.famOf[rootOf(st.bigOf, k)] || null;
 
 // Checks a draft's items against the tree as it is now. Returns the cleaned list.
 function check(items, st) {
@@ -63,6 +70,10 @@ function check(items, st) {
       if (it.big != null && !known(it.big)) throw new HttpError(409, 'A big in your changes is no longer on the list. Take that change out.');
       if (it.big === it.who) throw new HttpError(400, "He can't be his own big");
       out.push({ op: 'big', who: it.who, big: it.big || null });
+    } else if (it.op === 'family') {
+      if (!known(it.who)) throw new HttpError(409, 'Someone in your changes is no longer on the list. Take that change out.');
+      if (it.family != null && !st.families.some((f) => f.id === it.family)) throw new HttpError(400, 'Pick one of the four frat families');
+      out.push({ op: 'family', who: it.who, family: it.family || null });
     } else if (it.op === 'edit' || it.op === 'delete') {
       if (!/^p:\d{1,9}$/.test(it.who) || !st.people.has(it.who)) throw new HttpError(409, 'Only typed names can be changed or removed, and that one is gone. Take that change out.');
       out.push(it.op === 'edit'
@@ -83,8 +94,16 @@ function check(items, st) {
 const changeOut = (c, st) => ({
   id: c.id, status: c.status === 'approving' ? 'submitted' : c.status, note: c.note, created_at: c.created_at, submitted_at: c.submitted_at,
   decided_at: c.decided_at, decision_note: c.decision_note, user_name: c.user_name, user_id: c.user_id, own_save: c.decided_by === c.user_id,
-  lines: describe(JSON.parse(c.items), nameFn(st), (k) => (st.people.has(k) ? st.bigOf[k] : undefined)),
+  // 'was' only makes sense before it's applied.
+  lines: describe(JSON.parse(c.items), nameFn(st), (k) => (['submitted', 'approving'].includes(c.status) && st.people.has(k) ? st.bigOf[k] : undefined), famNameFn(st)),
 });
+
+const photoOf = (f) => (f.bg_photo_id ? `/api/tree/family-photos/${f.bg_photo_id}` : null);
+const familiesOut = (ctx, st) => st.families.map((f) => ({
+  id: f.id, name: f.name, bg_color: f.bg_color, bg_photo: photoOf(f),
+  patriarch: f.patriarch_id ? { key: `u:${f.patriarch_id}`, id: f.patriarch_id, name: f.patriarch_name } : null,
+  can_edit: canReview(ctx) || f.patriarch_id === ctx.user.id,
+}));
 
 async function home(ctx) {
   const db = ctx.env.DB, st = await load(db), rev = canReview(ctx);
@@ -94,7 +113,8 @@ async function home(ctx) {
     rev ? db.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status IN ('submitted', 'approving')").first() : { n: 0 },
   ]);
   return {
-    people: [...st.people.values()].map((p) => ({ ...p, big: st.bigOf[p.key] || null })),
+    people: [...st.people.values()].map((p) => ({ ...p, big: st.bigOf[p.key] || null, fam: st.famOf[p.key] || null })),
+    families: familiesOut(ctx, st),
     classes: st.classes,
     me: `u:${ctx.user.id}`,
     draft: draft ? JSON.parse(draft.items) : [],
@@ -199,8 +219,11 @@ async function applyChange(ctx, c, { note, action, summary, undo }) {
     for (const it of items) {
       if (it.op === 'big') {
         const [w, wv] = idExpr(it.who);
-        if (it.big) { const [b, bv] = idExpr(it.big); stmts.push(db.prepare(`UPDATE tree_people SET big_id = ${b} WHERE id = ${w}`).bind(bv, wv)); }
+        if (it.big) { const [b, bv] = idExpr(it.big); stmts.push(db.prepare(`UPDATE tree_people SET big_id = ${b}, family_id = NULL WHERE id = ${w}`).bind(bv, wv)); }
         else stmts.push(db.prepare(`UPDATE tree_people SET big_id = NULL WHERE id = ${w}`).bind(wv));
+      } else if (it.op === 'family') {
+        const [w, wv] = idExpr(it.who);
+        stmts.push(db.prepare(`UPDATE tree_people SET family_id = ? WHERE id = ${w}`).bind(it.family || null, wv));
       } else if (it.op === 'edit') {
         stmts.push(db.prepare('UPDATE tree_people SET name = ?, pledge_class = ? WHERE id = ? AND user_id IS NULL').bind(it.name, it.pc || null, +it.who.slice(2)));
       } else if (it.op === 'delete') {
@@ -216,7 +239,7 @@ async function applyChange(ctx, c, { note, action, summary, undo }) {
       OR id IN (SELECT value FROM json_each(?))`).bind(`c${id}:%`, JSON.stringify([...uRefs]), JSON.stringify([...pRefs, ...before.map((r) => r.id)])).all();
     const ids = new Set([...before.map((r) => r.id), ...afterRows.map((r) => r.id)]);
     const b = new Map(before.map((r) => [r.id, r])), a = new Map(afterRows.map((r) => [r.id, r]));
-    const lines = describe(items, nameFn(st));
+    const lines = describe(items, nameFn(st), undefined, famNameFn(st));
     await auditStmt(ctx, {
       action, entity_type: 'tree_change', entity_id: id, undoable: true,
       before: [...ids].map((i) => ({ t: 'tree_people', k: { id: i }, r: b.get(i) || null })),
@@ -284,6 +307,88 @@ async function saveOwn(ctx) {
   return { ok: true, id: d.id, n: items.length };
 }
 
+// ---------- frat families: patriarch and background (apply at once, no review) ----------
+
+async function family(db, id) {
+  const f = await db.prepare('SELECT * FROM frat_families WHERE id = ?').bind(id).first();
+  if (!f) throw new HttpError(404, 'That frat family is gone');
+  return f;
+}
+
+// A, B or C choose the patriarch (any brother with an account). The patriarch passes it down to a brother in
+// his family's tree. The new patriarch gets one push; nobody else is told.
+async function setPatriarch(ctx) {
+  const db = ctx.env.DB, id = int(ctx.params.id, 'Family');
+  const f = await family(db, id);
+  const admin = canReview(ctx);
+  if (!admin && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B or C change the patriarch');
+  const uid = ctx.body.user_id == null ? null : int(ctx.body.user_id, 'Brother');
+  if (uid === null && !admin) throw new HttpError(400, 'Pick who gets it');
+  let u = null;
+  if (uid !== null) {
+    u = await db.prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active' AND name IS NOT NULL AND name != ''").bind(uid).first();
+    if (!u) throw new HttpError(404, 'That brother is not in the app');
+    if (!admin) {
+      const st = await load(db);
+      if (familyOf(st, `u:${uid}`) !== id) throw new HttpError(409, `Pass it to a brother on the ${f.name} tree`);
+    }
+  }
+  if (uid === f.patriarch_id) return { ok: true };
+  const t = now();
+  await db.batch([
+    db.prepare('UPDATE frat_families SET patriarch_id = ?, updated_at = ? WHERE id = ?').bind(uid, t, id),
+    auditStmt(ctx, {
+      action: 'family.patriarch', entity_type: 'frat_family', entity_id: id, undoable: true,
+      before: [{ t: 'frat_families', k: { id }, r: { name: f.name, patriarch_id: f.patriarch_id } }],
+      after: [{ t: 'frat_families', k: { id }, r: { name: f.name, patriarch_id: uid } }],
+      summary: u ? `${firstName(ctx.user.name)} made ${u.name} the patriarch of ${f.name}` : `${firstName(ctx.user.name)} cleared the patriarch of ${f.name}`,
+    }),
+  ]);
+  if (u && u.id !== ctx.user.id) {
+    await sendSystemNotification(ctx.env, { title: 'Family tree', body: `You're now the patriarch of ${f.name}.`, link: LINK, userIds: [u.id], label: 'Family tree' });
+  }
+  return { ok: true };
+}
+
+// The patriarch, A, B or C: a photo (square JPEG, made on the phone like a profile photo) or a plain color.
+async function setBackground(ctx) {
+  const db = ctx.env.DB, id = int(ctx.params.id, 'Family');
+  const f = await family(db, id);
+  if (!canReview(ctx) && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B or C change the background');
+  const t = now();
+  const stmts = [];
+  let after;
+  if (ctx.body.photo != null) {
+    const data = ctx.body.photo;
+    if (typeof data !== 'string' || data.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) throw new HttpError(400, 'The photo must be a JPEG under 300 KB');
+    const ph = await db.prepare('INSERT INTO frat_family_photos (family_id, photo, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING id').bind(id, data, ctx.user.id, t).first();
+    after = { ...f, bg_photo_id: ph.id, updated_at: t };
+    stmts.push(db.prepare('UPDATE frat_families SET bg_photo_id = ?, updated_at = ? WHERE id = ?').bind(ph.id, t, id));
+  } else {
+    const color = str(ctx.body.color, 'Color', { max: 7 });
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new HttpError(400, 'Pick a color');
+    after = { ...f, bg_color: color.toLowerCase(), bg_photo_id: null, updated_at: t };
+    stmts.push(db.prepare('UPDATE frat_families SET bg_color = ?, bg_photo_id = NULL, updated_at = ? WHERE id = ?').bind(after.bg_color, t, id));
+  }
+  stmts.push(auditStmt(ctx, {
+    action: 'family.background', entity_type: 'frat_family', entity_id: id, undoable: true,
+    before: [{ t: 'frat_families', k: { id }, r: { name: f.name, bg_color: f.bg_color, bg_photo_id: f.bg_photo_id } }],
+    after: [{ t: 'frat_families', k: { id }, r: { name: f.name, bg_color: after.bg_color, bg_photo_id: after.bg_photo_id } }],
+    summary: `${firstName(ctx.user.name)} changed the ${f.name} background to ${ctx.body.photo != null ? 'a photo' : 'a plain color'}`,
+  }));
+  await db.batch(stmts);
+  return { ok: true, bg_photo: photoOf(after), bg_color: after.bg_color };
+}
+
+async function familyPhoto(ctx) {
+  const row = await ctx.env.DB.prepare('SELECT photo FROM frat_family_photos WHERE id = ?').bind(int(ctx.params.id, 'Photo')).first();
+  if (!row) throw new HttpError(404, 'No photo');
+  const [, type, b64] = row.photo.match(/^data:([^;]+);base64,(.*)$/);
+  return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), {
+    headers: { 'content-type': type, 'cache-control': 'private, max-age=31536000, immutable' },
+  });
+}
+
 // For /api/me: changes waiting for A, B or C (not counting his own). Clears for all three once one decides.
 export async function treeMe(ctx) {
   if (!canReview(ctx)) return 0;
@@ -299,4 +404,7 @@ export const treeRoutes = [
   ['POST', '/api/tree/changes/:id/back', takeBack],
   ['GET', '/api/tree/review', review],
   ['POST', '/api/tree/changes/:id/decide', decide],
+  ['PUT', '/api/tree/families/:id/patriarch', setPatriarch],
+  ['PUT', '/api/tree/families/:id/background', setBackground],
+  ['GET', '/api/tree/family-photos/:id', familyPhoto],
 ];

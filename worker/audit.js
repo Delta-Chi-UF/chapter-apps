@@ -21,6 +21,7 @@ const TABLES = {
   money_extensions: { key: ['user_id'] },
   budgets: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
   tree_people: { key: ['id'] },
+  frat_families: { key: ['id'], cols: ['name', 'patriarch_id', 'bg_color', 'bg_photo_id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },
@@ -140,6 +141,7 @@ const FIELD_NAMES = {
   kind: 'Type', label: 'Label', value: 'Value', role_ids: 'Roles on signup',
   section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
   member: 'Member status', pledge_class: 'Pledge class', pledge_class_id: 'Pledge class (list)', sort: 'Order',
+  patriarch_id: 'Patriarch', bg_color: 'Background color', bg_photo_id: 'Background photo', big_id: 'Big', family_id: 'Frat family',
 };
 
 function fmtVal(field, v, L, row) {
@@ -150,7 +152,9 @@ function fmtVal(field, v, L, row) {
     return `${fmtDate(dateKey(v), { year: true })} ${fmtTime(v)}`;
   }
   if (['all_day', 'is_deadline', 'mandatory', 'enabled', 'exec_only'].includes(field)) return v ? 'Yes' : 'No';
-  if (field === 'fine_amount') return `$${v}`;
+  if (field === 'fine_amount') return `${v}`;
+  if (field === 'patriarch_id') return L.users.get(v) || 'someone';
+  if (field === 'bg_photo_id') return 'Photo';
   if (field === 'people') return JSON.parse(v).map((id) => L.users.get(id) || 'someone').join(', ');
   if (field === 'closed_at' || field === 'deleted_at') return 'Yes';
   return String(v);
@@ -166,6 +170,8 @@ function labelFor(ch, row, L) {
     case 'roles': return `Role ${L.roles.get(ch.k.id) || ''}`;
     case 'school_days': return `School calendar ${fmtDate(ch.k.date)}`;
     case 'pledge_classes': return `Pledge class ${r.name || ''}`;
+    case 'frat_families': return `Frat family ${r.name || ''}`;
+    case 'tree_people': return `Family tree: ${r.user_id ? L.users.get(r.user_id) || 'brother' : r.name || 'name'}`;
     case 'group_members': return `${L.users.get(ch.k.user_id) || 'Brother'} in ${L.groups.get(ch.k.group_id) || 'group'}`;
     case 'polls': return 'Poll';
     case 'availability_requests': return 'Availability request';

@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, ago } from '../../lib.js';
 import { ActionSheet, Avatar, Icon, Page, Screen, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
-import { describe, withBig, nextNew } from '../../../../shared/tree.js';
+import { describe, withBig, withFamily, nextNew, rootOf } from '../../../../shared/tree.js';
 import { preview, shownItems, dropNew } from './preview.js';
+import TreeCanvas, { lineSize } from './Canvas.jsx';
+import { FratTab, FratPage, FamPickSheet, ChooseSheet } from './Frat.jsx';
 import './tree.css';
 
 // Family tree app (spring update phase 10, round 2; worker/apps/tree/tree.js).
 // Families are drawn from big/little lines. Anyone suggests changes: they sit in his draft, drawn on his own
 // tree as a preview (dashed lines, Pending tags), until he taps Send for review and A, B or C approve or deny
 // them. A, B and C tap Save to tree instead and their changes apply at once.
+// Tabs: Families (each line) · Frat families (Frat.jsx) · Pledge classes.
 
 const surname = (n) => { const w = (n || '').trim().split(/\s+/); return w.length > 1 ? w[w.length - 1] : w[0]; };
+const first = (n) => (n || '').split(' ')[0];
 
 export default function Tree({ active }) {
   const { toast, refreshMe } = useApp();
@@ -19,8 +23,11 @@ export default function Tree({ active }) {
   const [items, setItems] = useState([]);
   const [view, setView] = useState('families');
   const [q, setQ] = useState('');
-  const [sheet, setSheet] = useState(null);   // { type: 'person' | 'pick' | 'edit', key, mode }
+  const [sheet, setSheet] = useState(null);   // { type: 'person' | 'pick' | 'edit' | 'line', key, mode, fam }
   const [family, setFamily] = useState(null); // { root, focus }
+  const [frat, setFrat] = useState(null);     // frat family id
+  const [add, setAdd] = useState(null);       // Add yourself: { step: 'fam' | 'big' | 'littles', fam }
+  const [conflict, setConflict] = useState(null);
   const [draftOpen, setDraftOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   useEffect(() => { if (d) setItems(d.draft); }, [d]);
@@ -32,11 +39,15 @@ export default function Tree({ active }) {
     const kids = new Map();
     for (const p of people) if (p.big) { if (!kids.has(p.big)) kids.set(p.big, []); kids.get(p.big).push(p.key); }
     for (const list of kids.values()) list.sort((a, b) => byKey.get(a).name.localeCompare(byKey.get(b).name));
-    const rootOf = (k) => { let x = k; const seen = new Set(); while (byKey.get(x) && byKey.get(x).big && !seen.has(x)) { seen.add(x); x = byKey.get(x).big; } return x; };
-    const size = (k) => 1 + (kids.get(k) || []).reduce((s, c) => s + size(c), 0);
-    const families = people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: size(p.key) }))
+    const bigs = Object.fromEntries(people.map((p) => [p.key, p.big]));
+    const top = (k) => rootOf(bigs, k);
+    const famOf = (k) => (byKey.has(k) && (byKey.get(top(k)) || {}).fam) || null;
+    const x = { byKey, kids, rootOf: top, famOf };
+    x.families = people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: lineSize(x, p.key) }))
       .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
-    return { byKey, kids, rootOf, families };
+    x.byFam = (id) => people.filter((p) => !p.big && p.fam === id).map((p) => p.key);
+    x.members = (id) => people.filter((p) => famOf(p.key) === id).map((p) => p.key);
+    return x;
   }, [d, people]);
 
   // Names for keys, including new typed names in his draft.
@@ -46,6 +57,7 @@ export default function Tree({ active }) {
     const n = items.find((it) => it.op === 'new' && it.ref === k);
     return n ? n.name : '';
   };
+  const famName = (id) => ((d && d.families.find((f) => f.id === id)) || {}).name || 'a frat family';
   const n = shownItems(items).length;
   const bar = n > 0 && <DraftBar n={n} review={d && d.can_review} onClick={() => setDraftOpen(true)} />;
 
@@ -55,9 +67,34 @@ export default function Tree({ active }) {
     try { const r = await api('/api/tree/draft', { method: 'PUT', body: { items: next } }); setItems(r.items); return true; }
     catch (e) { setItems(prev); toast(e.message, 'error'); return false; }
   };
+  const commit = async (next, after) => {
+    if (await save(next)) { toast(d.can_review ? 'Added to your changes. Save to tree when ready.' : 'Added to your changes'); if (after) after(); }
+  };
+
+  // Puts `who` (and his littles) under `big`, keeping frat families right. `want` = the family he picked
+  // (Add yourself); otherwise the family his line had, if he topped one. If the big's line has no family it
+  // takes his; if it's in another family, ask: move the whole line, or use the big's family.
+  const placeUnder = (who, big, added = [], want = null, after) => {
+    let next = withBig([...items, ...added], who, big);
+    const p = t.byKey.get(who);
+    const F = want || (p && !p.big ? p.fam : null);
+    if (big && F) {
+      const pv = preview(d.people, next);
+      const root = rootOf(Object.fromEntries(pv.map((x) => [x.key, x.big])), big);
+      const G = (pv.find((x) => x.key === root) || {}).fam || null;
+      if (!G) next = withFamily(next, root, F);
+      else if (G !== F) { setConflict({ next, root, F, G, big, after }); return; }
+    }
+    commit(next, after);
+  };
 
   const refresh = () => { reload(); refreshMe(); };
   const open = (key) => setSheet({ type: 'person', key });
+  const toPerson = (key) => () => setSheet({ type: 'person', key });
+  const fratFam = frat && d && d.families.find((f) => f.id === frat);
+
+  // Add yourself, step 2: brothers on that family's tree, minus him and his own littles.
+  const mineBelow = (k) => { const out = new Set([k]); const go = (x) => (t.kids.get(x) || []).forEach((c) => { out.add(c); go(c); }); go(k); return out; };
 
   return (
     <Screen title="Family tree" right={<BellButton />}>
@@ -78,7 +115,7 @@ export default function Tree({ active }) {
               <Results people={people} q={q} onPick={open} />
             ) : (
               <>
-                <Segmented options={[['families', 'Families'], ['classes', 'Pledge classes']]} value={view} onChange={setView} />
+                <Segmented options={[['families', 'Families'], ['frat', 'Frat families'], ['classes', 'Pledge classes']]} value={view} onChange={setView} />
                 {view === 'families' ? (
                   <>
                     <div className="list-title">{t.families.length} {t.families.length === 1 ? 'family' : 'families'}</div>
@@ -87,12 +124,15 @@ export default function Tree({ active }) {
                       {t.families.map((f) => (
                         <button key={f.root} className="row" onClick={() => setFamily({ root: f.root, focus: f.root })}>
                           <span className="ft-tree-ic"><Icon name="users" /></span>
-                          <div className="grow"><div>The {f.name} family</div><div className="sub">Starts with {t.byKey.get(f.root).name} · {f.size} brothers</div></div>
+                          <div className="grow"><div>The {f.name} family{t.byKey.get(f.root).pending && <span className="ft-tag">Pending</span>}</div>
+                            <div className="sub">Starts with {t.byKey.get(f.root).name} · {f.size} brothers{t.byKey.get(f.root).fam ? ` · ${famName(t.byKey.get(f.root).fam)}` : ''}</div></div>
                           <Icon name="right" className="chev" />
                         </button>
                       ))}
                     </div>
                   </>
+                ) : view === 'frat' ? (
+                  <FratTab d={d} t={t} onOpen={setFrat} onAdd={() => setAdd({ step: 'fam' })} onLine={(root) => setFamily({ root, focus: root })} />
                 ) : <Classes d={d} people={people} t={t} onPick={open} />}
               </>
             )}
@@ -103,36 +143,96 @@ export default function Tree({ active }) {
         )}
       </div>
 
+      {family && <FamilyPage root={family.root} focus={family.focus} t={t} me={d.me} bar={bar} famName={famName} onBack={() => setFamily(null)} onPick={open} />}
+      {fratFam && <FratPage fam={fratFam} d={d} t={t} bar={bar} onBack={() => setFrat(null)} onPick={open} onChanged={refresh} />}
+
       {sheet && sheet.type === 'person' && t && (
-        <PersonSheet k={sheet.key} d={d} t={t} items={items} nameOf={nameOf} onClose={() => setSheet(null)}
+        <PersonSheet k={sheet.key} d={d} t={t} items={items} nameOf={nameOf} famName={famName} onClose={() => setSheet(null)}
           onOpen={open} onFamily={(k) => { setSheet(null); setFamily({ root: t.rootOf(k), focus: k }); }}
           onPick={(mode) => setSheet({ type: 'pick', key: sheet.key, mode })}
+          onLine={() => setSheet({ type: 'line', key: sheet.key })}
           onEdit={() => setSheet({ type: 'edit', key: sheet.key })}
-          onNoBig={async () => { if (await save(withBig(items, sheet.key, null))) { toast('Added to your changes'); setSheet(null); } }}
-          onDelete={async () => {
+          onNoBig={() => {
+            // His line keeps the frat family it was in.
+            let next = withBig(items, sheet.key, null);
+            const f = t.famOf(sheet.key);
+            if (f) next = withFamily(next, sheet.key, f);
+            commit(next, () => setSheet(null));
+          }}
+          onDelete={() => {
             const next = sheet.key.startsWith('n:') ? dropNew(items, sheet.key) : [...items, { op: 'delete', who: sheet.key }];
-            if (await save(next)) { toast(sheet.key.startsWith('n:') ? 'Taken out of your changes' : 'Added to your changes'); setSheet(null); }
+            commit(next, () => setSheet(null));
           }} />
       )}
       {sheet && sheet.type === 'pick' && (
-        <PickSheet k={sheet.key} mode={sheet.mode} d={d} people={people} items={items} nameOf={nameOf} onClose={() => setSheet({ type: 'person', key: sheet.key })}
-          onDone={async (picked, added) => {
-            const base = added ? [...items, added] : items;
-            const next = sheet.mode === 'big' ? withBig(base, sheet.key, picked) : withBig(base, picked, sheet.key);
-            if (await save(next)) { toast('Added to your changes'); setSheet({ type: 'person', key: sheet.key }); }
+        <PickSheet k={sheet.key} mode={sheet.mode} d={d} t={t} people={people} items={items} nameOf={nameOf}
+          onClose={sheet.mode === 'addbig' ? () => { setSheet(null); setAdd({ step: 'big', fam: sheet.fam }); } : sheet.ret ? () => setSheet(null) : toPerson(sheet.key)}
+          onDone={(picked, added) => {
+            const more = added ? [added] : [];
+            const k = sheet.key;
+            const back = sheet.ret ? () => setSheet(null) : toPerson(k);
+            if (sheet.mode === 'little') placeUnder(picked, k, more, null, back);
+            else if (sheet.mode === 'between') {
+              const old = t.byKey.get(k).big;
+              commit(withBig(withBig([...items, ...more], k, picked), picked, old), back);
+            } else if (sheet.mode === 'addbig') {
+              placeUnder(k, picked, more, sheet.fam, () => { setSheet(null); setAdd({ step: 'littles', fam: sheet.fam }); });
+            } else placeUnder(k, picked, more, null, back);
           }} />
       )}
       {sheet && sheet.type === 'edit' && (
-        <EditSheet p={t.byKey.get(sheet.key)} classes={d.classes} onClose={() => setSheet({ type: 'person', key: sheet.key })}
-          onDone={async (name, pc) => {
+        <EditSheet p={t.byKey.get(sheet.key)} classes={d.classes} onClose={toPerson(sheet.key)}
+          onDone={(name, pc) => {
             const next = sheet.key.startsWith('n:')
               ? items.map((it) => (it.op === 'new' && it.ref === sheet.key ? { ...it, name, pc } : it))
               : [...items.filter((it) => !(it.op === 'edit' && it.who === sheet.key)), { op: 'edit', who: sheet.key, name, pc }];
-            if (await save(next)) { toast('Added to your changes'); setSheet({ type: 'person', key: sheet.key }); }
+            commit(next, toPerson(sheet.key));
           }} />
       )}
-      {family && <FamilyPage root={family.root} focus={family.focus} t={t} me={d.me} bar={bar} onBack={() => setFamily(null)} onPick={open} />}
-      {draftOpen && <DraftPage items={items} nameOf={nameOf} save={save} review={d.can_review} onBack={() => setDraftOpen(false)} onSent={() => { setDraftOpen(false); refresh(); }} />}
+      {sheet && sheet.type === 'line' && (
+        <FamPickSheet title={`${first(nameOf(t.rootOf(sheet.key)))}'s whole line`} families={d.families} current={t.famOf(sheet.key)} none
+          onClose={toPerson(sheet.key)}
+          onPick={(id) => commit(withFamily(items, t.rootOf(sheet.key), id), toPerson(sheet.key))} />
+      )}
+
+      {add && !sheet && !conflict && add.step === 'fam' && (
+        <FamPickSheet title="1 of 3 · Your frat family" families={d.families} current={t.famOf(d.me)} onClose={() => setAdd(null)}
+          onPick={(id) => setAdd({ step: 'big', fam: id })} />
+      )}
+      {add && !sheet && !conflict && add.step === 'big' && (
+        <ChooseSheet title="2 of 3 · Your big" left="Back" onClose={() => setAdd({ step: 'fam' })}
+          hint={`Brothers on the ${famName(add.fam)} tree.`}
+          list={(() => { const no = mineBelow(d.me); return t.members(add.fam).filter((k) => !no.has(k)).map((k) => t.byKey.get(k)); })()}
+          onPick={(p) => placeUnder(d.me, p.key, [], add.fam, () => setAdd({ step: 'littles', fam: add.fam }))}
+          extra={<>
+            <button className="row" onClick={() => { setAdd(null); setSheet({ type: 'pick', key: d.me, mode: 'addbig', fam: add.fam }); }}>
+              <Icon name="search" /><div className="grow">My big isn't here<div className="sub">Any brother, or type a name</div></div><Icon name="right" className="chev" /></button>
+            <button className="row" onClick={() => {
+              let next = withFamily(withBig(items, d.me, null), d.me, add.fam);
+              commit(next, () => setAdd({ step: 'littles', fam: add.fam }));
+            }}><Icon name="star" /><div className="grow">I have no big<div className="sub">Start my line at the top of {famName(add.fam)}</div></div></button>
+          </>} />
+      )}
+      {add && !sheet && !conflict && add.step === 'littles' && (
+        <Sheet title="3 of 3 · Your littles" left="Back" onClose={() => setAdd({ step: 'big', fam: add.fam })} right="Done" onRight={() => setAdd(null)}>
+          <div className="ft">
+            <p className="muted small" style={{ margin: '0 4px 10px' }}>Optional. Your littles (and theirs) come with you.</p>
+            <div className="list">
+              {(t.kids.get(d.me) || []).map((c) => <PersonRow key={c} p={t.byKey.get(c)} sub={t.byKey.get(c).pc} onClick={() => {}} />)}
+              <button className="row" onClick={() => setSheet({ type: 'pick', key: d.me, mode: 'little', ret: true })}><Icon name="plus" /><div className="grow">Add a little</div><Icon name="right" className="chev" /></button>
+            </div>
+            <button className="btn" onClick={() => { setAdd(null); setDraftOpen(true); }}>{d.can_review ? 'Done, look over and save' : 'Done, look over and send'}</button>
+          </div>
+        </Sheet>
+      )}
+      {conflict && (
+        <ActionSheet title={`${first(nameOf(conflict.big))}'s line is in ${famName(conflict.G)}, not ${famName(conflict.F)}.`} onClose={() => setConflict(null)}
+          options={[
+            { label: `Move the whole line to ${famName(conflict.F)}`, onClick: () => { const c = conflict; setConflict(null); commit(withFamily(c.next, c.root, c.F), c.after); } },
+            { label: `Use ${famName(conflict.G)}`, onClick: () => { const c = conflict; setConflict(null); commit(c.next, c.after); } },
+          ]} />
+      )}
+      {draftOpen && <DraftPage items={items} nameOf={nameOf} famName={famName} save={save} review={d.can_review} onBack={() => setDraftOpen(false)} onSent={() => { setDraftOpen(false); refresh(); }} />}
       {reviewOpen && <ReviewPage onBack={() => { setReviewOpen(false); refresh(); }} />}
     </Screen>
   );
@@ -144,7 +244,7 @@ function DraftBar({ n, review, onClick }) {
     <button className="ft-bar" onClick={onClick}>
       <span className="ft-bar-n">{n}</span>
       <span className="grow"><b>Your changes ({n})</b><span>{review ? 'Dashed on the tree. Tap to save them.' : 'Only you see these. Tap to send them.'}</span></span>
-      <Icon name="right" className="chev" />
+      <Icon name="right" size={18} className="ft-bar-chev" />
     </button>
   );
 }
@@ -193,19 +293,22 @@ function Classes({ d, people, t, onPick }) {
   ));
 }
 
-function PersonSheet({ k, d, t, items, nameOf, onClose, onOpen, onFamily, onPick, onEdit, onNoBig, onDelete }) {
+function PersonSheet({ k, d, t, items, nameOf, famName, onClose, onOpen, onFamily, onPick, onLine, onEdit, onNoBig, onDelete }) {
   const p = t.byKey.get(k);
   const [askDelete, setAskDelete] = useState(false);
   if (!p) return null;
   const littles = t.kids.get(k) || [];
   const mine = items.filter((it) => it.who === k || it.big === k);
   const self = k === d.me;
+  const his = self ? 'your' : 'his';
   const hasLine = !!p.big || littles.length > 0;
+  const fam = t.famOf(k);
   return (
     <Sheet title={p.name} onClose={onClose} left="Done">
       <div className="ft">
         <div className="list">
           <div className="row"><div className="grow">Pledge class</div><span className="val">{p.pc || '—'}</span></div>
+          <div className="row"><div className="grow">Frat family</div><span className="val">{fam ? famName(fam) : 'None yet'}</span></div>
           {p.big ? <PersonRow p={t.byKey.get(p.big)} sub="Big" onClick={() => onOpen(p.big)} />
             : <div className="row"><div className="grow">Big</div><span className="val">None yet</span></div>}
           {!p.user_id && <div className="row"><div className="grow sub">{p.draft ? 'Typed name, only in your changes so far' : 'Typed name (not in the app)'}</div></div>}
@@ -216,18 +319,21 @@ function PersonSheet({ k, d, t, items, nameOf, onClose, onOpen, onFamily, onPick
             <div className="list">{littles.map((c) => <PersonRow key={c} p={t.byKey.get(c)} sub={t.byKey.get(c).pc} onClick={() => onOpen(c)} />)}</div>
           </>
         )}
-        {hasLine && <button className="btn secondary" onClick={() => onFamily(k)}>See {self ? 'your' : 'his'} family</button>}
+        {hasLine && <button className="btn secondary" onClick={() => onFamily(k)}>See {his} family</button>}
         {mine.length > 0 && (
           <div className="ft-pending">
             <b>In your changes</b>
-            {describe(mine, nameOf).map((l, i) => <div key={i}>{l}</div>)}
+            {describe(mine, nameOf, undefined, famName).map((l, i) => <div key={i}>{l}</div>)}
           </div>
         )}
-        <div className="list-title">Suggest a change</div>
+        <div className="list-title">{d.can_review ? 'Change' : 'Suggest a change'}</div>
         <div className="list">
-          <button className="row" onClick={() => onPick('big')}><Icon name="edit" /><div className="grow">{p.big ? 'Change' : 'Add'} {self ? 'your' : 'his'} big</div><Icon name="right" className="chev" /></button>
+          {!p.big && <button className="row" onClick={() => onPick('big')}><Icon name="plus" /><div className="grow">Add {his} big</div><Icon name="right" className="chev" /></button>}
           <button className="row" onClick={() => onPick('little')}><Icon name="plus" /><div className="grow">Add a little</div><Icon name="right" className="chev" /></button>
+          {p.big && <button className="row" onClick={() => onPick('between')}><Icon name="users" /><div className="grow">Put someone between {self ? 'you and your' : 'him and his'} big</div><Icon name="right" className="chev" /></button>}
+          {p.big && <button className="row" onClick={() => onPick('move')}><Icon name="edit" /><div className="grow">Move {self ? 'you' : 'him'} (and {his} littles) under another big</div><Icon name="right" className="chev" /></button>}
           {p.big && <button className="row" onClick={onNoBig}><Icon name="x" /><div className="grow">{self ? 'You have' : 'He has'} no big</div></button>}
+          <button className="row" onClick={onLine}><Icon name="flag" /><div className="grow">{fam ? 'Move this whole line to another frat family' : 'Put this whole line in a frat family'}</div><Icon name="right" className="chev" /></button>
           {!p.user_id && <button className="row" onClick={onEdit}><Icon name="edit" /><div className="grow">Fix the name or pledge class</div><Icon name="right" className="chev" /></button>}
           {!p.user_id && <button className="row danger" onClick={() => setAskDelete(true)}><Icon name="trash" /><div className="grow">{p.draft ? 'Take this name out of my changes' : 'Take this name off the tree'}</div></button>}
         </div>
@@ -239,8 +345,8 @@ function PersonSheet({ k, d, t, items, nameOf, onClose, onOpen, onFamily, onPick
   );
 }
 
-// Pick a brother (or type a new name) to be his big or his little.
-function PickSheet({ k, mode, d, people, items, nameOf, onClose, onDone }) {
+// Pick a brother (or type a new name): his big, a little, someone between him and his big, or a new big.
+function PickSheet({ k, mode, d, t, people, items, nameOf, onClose, onDone }) {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [pc, setPc] = useState('');
@@ -250,8 +356,9 @@ function PickSheet({ k, mode, d, people, items, nameOf, onClose, onDone }) {
   const pool = people.filter((p) => p.key !== k);
   const hits = s ? pool.filter((p) => p.name.toLowerCase().includes(s)).slice(0, 30) : [];
   const exact = pool.some((p) => p.name.toLowerCase() === s);
-  const who = nameOf(k);
-  const title = mode === 'big' ? `${who.split(' ')[0]}'s big` : `A little for ${who.split(' ')[0]}`;
+  const who = first(nameOf(k));
+  const big = t.byKey.get(k) && t.byKey.get(k).big;
+  const title = { big: `${who}'s big`, addbig: 'Your big', little: `A little for ${who}`, between: `Between ${who} and ${first(nameOf(big))}`, move: `${who}'s new big` }[mode];
   if (adding) {
     return (
       <Sheet title="Not in the app" onClose={() => setAdding(false)} left="Back" right="Add" rightDisabled={q.trim().length < 2}
@@ -308,62 +415,23 @@ function EditSheet({ p, classes, onClose, onDone }) {
   );
 }
 
-// The family drawn top-down: each big above his littles, lines between them. Scrolls sideways when wide.
-const W = 128, H = 54, GX = 12, GY = 40;
-function FamilyPage({ root, focus, t, me, bar, onBack, onPick }) {
-  const box = useRef();
-  const lay = useMemo(() => {
-    const pos = new Map();
-    let leaf = 0, depth = 0;
-    const walk = (k, y) => {
-      depth = Math.max(depth, y);
-      const kids = t.kids.get(k) || [];
-      if (!kids.length) { pos.set(k, { x: leaf++, y }); return; }
-      kids.forEach((c) => walk(c, y + 1));
-      pos.set(k, { x: (pos.get(kids[0]).x + pos.get(kids[kids.length - 1]).x) / 2, y });
-    };
-    walk(root, 0);
-    return { pos, width: leaf * (W + GX) + GX, height: (depth + 1) * (H + GY) + GX };
-  }, [root, t]);
-  const px = (p) => GX + p.x * (W + GX);
-  const py = (p) => GX + p.y * (H + GY);
-  useEffect(() => {
-    const p = lay.pos.get(focus), el = box.current;
-    if (p && el) el.scrollLeft = Math.max(0, px(p) + W / 2 - el.clientWidth / 2);
-  }, [focus, lay]);
-  const name = surname(t.byKey.get(root).name);
-  const lines = [];
-  for (const [k, p] of lay.pos) for (const c of t.kids.get(k) || []) {
-    const q = lay.pos.get(c);
-    const x1 = px(p) + W / 2, y1 = py(p) + H, x2 = px(q) + W / 2, y2 = py(q), ym = y1 + GY / 2;
-    lines.push(<path key={`${k}-${c}`} className={t.byKey.get(c).pendingLine ? 'pending' : undefined} d={`M${x1} ${y1}V${ym}H${x2}V${y2}`} />);
-  }
+// One line drawn top-down (TreeCanvas).
+function FamilyPage({ root, focus, t, me, bar, famName, onBack, onPick }) {
+  const roots = useMemo(() => [root], [root]);
+  const top = t.byKey.get(root);
+  if (!top) return null;
   return (
-    <Page title={`The ${name} family`} back="Family tree" onBack={onBack}>
+    <Page title={`The ${surname(top.name)} family`} back="Family tree" onBack={onBack}>
       <div className="ft">
-        <p className="muted small" style={{ margin: '0 4px 10px' }}>{lay.pos.size} brothers. Bigs sit above their littles. Tap a name to add his big or littles.</p>
-        <div className="ft-canvas" ref={box}>
-          <div className="ft-draw" style={{ width: lay.width, height: lay.height }}>
-            <svg width={lay.width} height={lay.height} className="ft-lines">{lines}</svg>
-            {[...lay.pos].map(([k, p]) => {
-              const per = t.byKey.get(k);
-              return (
-                <button key={k} className={`ft-node${k === focus ? ' focus' : ''}${k === me ? ' me' : ''}${per.user_id ? '' : ' typed'}${per.pending ? ' pending' : ''}`}
-                  style={{ left: px(p), top: py(p), width: W, height: H }} onClick={() => onPick(k)}>
-                  {per.pending && <i className="ft-node-tag">Pending</i>}
-                  <b>{per.name}</b><span>{per.pc || ' '}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <p className="muted small" style={{ margin: '0 4px 10px' }}>{lineSize(t, root)} brothers{top.fam ? ` · ${famName(top.fam)}` : ' · not in a frat family'}. Bigs sit above their littles. Tap a name to add his big or littles.</p>
+        <TreeCanvas roots={roots} t={t} focus={focus} me={me} onPick={onPick} />
         {bar}
       </div>
     </Page>
   );
 }
 
-function DraftPage({ items, nameOf, save, review, onBack, onSent }) {
+function DraftPage({ items, nameOf, famName, save, review, onBack, onSent }) {
   const { toast } = useApp();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -394,7 +462,7 @@ function DraftPage({ items, nameOf, save, review, onBack, onSent }) {
         <div className="list">
           {shown.map(({ it, i }) => (
             <div key={i} className="row">
-              <div className="grow">{describe([...items.filter((x) => x.op === 'new'), it], nameOf).slice(-1)[0]}</div>
+              <div className="grow">{describe([...items.filter((x) => x.op === 'new'), it], nameOf, undefined, famName).slice(-1)[0]}</div>
               <button className="icon-btn" aria-label="Remove" onClick={() => remove(i)}><Icon name="x" /></button>
             </div>
           ))}
