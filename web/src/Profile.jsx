@@ -4,7 +4,7 @@ import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
 import { LinkOldAccount } from './Auth.jsx';
 import { YourWeek } from './Week.jsx';
 import { AlarmStart } from './Alarm.jsx';
-import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, useLoad } from './ui.jsx';
+import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, Toggle, useLoad } from './ui.jsx';
 
 export default function Profile() {
   const { me, refreshMe, toast } = useApp();
@@ -201,6 +201,9 @@ function CalendarSync({ onClose }) {
     .then((l) => { setLink(l); toast('New link made. Add it to your calendar again.'); })
     .catch((e) => toast(e.message, 'error'));
   const google = link && `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(link.webcal)}`;
+  const setOpt = (patch) => api('/api/me/calendar-link', { method: 'PUT', body: { mine_only: link.mine_only, alert_min: link.alert_min, ...patch } })
+    .then((l) => { setLink(l); toast('Saved. Your calendar picks it up at its next refresh.'); })
+    .catch((e) => toast(e.message, 'error'));
 
   return (
     <Sheet title="Sync your calendar" onClose={onClose} left="Done">
@@ -208,6 +211,17 @@ function CalendarSync({ onClose }) {
         <>
           <a className="btn" href={google} target="_blank" rel="noopener noreferrer" style={{ marginBottom: 10 }}>Add to Google Calendar</a>
           <a className="btn secondary" href={link.webcal} style={{ marginBottom: 22 }}>Add to iPhone Calendar</a>
+
+          <div className="list">
+            <div className="row"><div className="grow">My events only<div className="sub">Only what you're expected at, your sober shifts and your Yes answers</div></div>
+              <Toggle checked={link.mine_only} label="My events only" onChange={(v) => setOpt({ mine_only: v })} /></div>
+            <div className="row"><div className="grow">Alert</div>
+              <select value={link.alert_min || ''} onChange={(e) => setOpt({ alert_min: e.target.value ? Number(e.target.value) : null })} style={{ flex: 'none' }}>
+                <option value="">None</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option>
+                <option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option>
+              </select></div>
+          </div>
+          <p className="list-foot">iPhone shows alerts if Remove Alerts is off for this calendar (Settings › Calendar › Accounts). Google Calendar ignores alerts from a link.</p>
 
           <div className="list-title">Your link</div>
           <div className="list">

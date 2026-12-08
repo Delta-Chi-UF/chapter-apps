@@ -1,4 +1,5 @@
 import { HttpError, now, str, int, bool, dateStr, auditStmt, firstName } from '../../lib.js';
+import { eventExtras, checklistStmts, cleanChecklist, REMINDERS } from './extras.js';
 import { localToIso, isoToLocal, dateKey, addDays, daysBetween, expandSeries, parseLocal, fmtTime, fmtDate } from '../../../shared/time.js';
 
 const SELECT = `SELECT e.*, s.rule AS series_rule, s.until AS series_until,
@@ -9,14 +10,16 @@ const SELECT = `SELECT e.*, s.rule AS series_rule, s.until AS series_until,
   LEFT JOIN users uu ON uu.id = e.updated_by`;
 
 const EVENT_COLS = ['id', 'title', 'category_id', 'start_at', 'end_at', 'all_day', 'is_deadline', 'location', 'description',
-  'mandatory', 'fine_amount', 'visibility', 'people', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
+  'mandatory', 'fine_amount', 'visibility', 'people', 'reminder_min', 'banner_at', 'rsvp', 'sober_needed', 'type_id', 'series_id', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at'];
 
 export const snapshot = (row) => Object.fromEntries(EVENT_COLS.map((c) => [c, row[c] ?? null]));
 export const evChange = (row) => ({ t: 'events', k: { id: row.id }, r: row ? snapshot(row) : null });
 
 function out(ctx, e) {
+  // Checklist notes are for exec and the event's owner only (added back by getOne when allowed).
+  const { notes, reminder_sent_at, banner_sent_at, ...rest } = e;
   return {
-    ...e, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory,
+    ...rest, all_day: !!e.all_day, is_deadline: !!e.is_deadline, mandatory: !!e.mandatory, rsvp: !!e.rsvp,
     people: e.people ? JSON.parse(e.people) : null, can_edit: ctx.perms.editCats.has(e.category_id),
   };
 }
@@ -45,7 +48,12 @@ async function list(ctx) {
   const { results } = await ctx.env.DB.prepare(
     `${SELECT} WHERE e.deleted_at IS NULL AND e.start_at < ? AND e.end_at > ?${v.sql} ORDER BY e.all_day DESC, e.start_at LIMIT 2000`
   ).bind(localToIso(to), localToIso(from), ...v.args).all();
-  return results.map((e) => out(ctx, e));
+  // Days he's required somewhere get a dot: his sober monitor shifts are marked here.
+  const { results: sober } = await ctx.env.DB.prepare(
+    'SELECT s.event_id FROM event_sober s JOIN events e ON e.id = s.event_id WHERE s.user_id = ? AND e.start_at < ? AND e.end_at > ?'
+  ).bind(ctx.user.id, localToIso(to), localToIso(from)).all();
+  const soberIds = new Set(sober.map((s) => s.event_id));
+  return results.map((e) => ({ ...out(ctx, e), sober_me: soberIds.has(e.id) }));
 }
 
 // Hidden events are invisible (404) to brothers, never just "forbidden".
@@ -57,7 +65,9 @@ async function loadVisible(ctx, id) {
 }
 
 async function getOne(ctx) {
-  const ev = out(ctx, await loadVisible(ctx, ctx.params.id));
+  const row = await loadVisible(ctx, ctx.params.id);
+  const cat = await ctx.env.DB.prepare('SELECT name FROM categories WHERE id = ?').bind(row.category_id).first();
+  const ev = { ...out(ctx, row), ...(await eventExtras(ctx, { ...row, category: cat && cat.name })) };
   if (ev.people) {
     const { results } = await ctx.env.DB.prepare(
       'SELECT u.id, u.name, u.email FROM users u JOIN json_each(?) j ON j.value = u.id ORDER BY u.name COLLATE NOCASE'
@@ -128,6 +138,11 @@ async function parseInput(ctx, b) {
       fine_amount: mandatory ? int(b.fine_amount, 'Fine', { min: 0, max: 10000, optional: true }) : null,
       visibility,
       people,
+      reminder_min: b.reminder_min == null || b.reminder_min === '' ? null : REMINDERS.includes(Number(b.reminder_min)) ? Number(b.reminder_min) : badField('Reminder'),
+      banner_at: !b.banner_at ? null : /^([01]\d|2[0-3]):[0-5]\d$/.test(b.banner_at) ? b.banner_at : badField('Banner time'),
+      rsvp: bool(b.rsvp),
+      sober_needed: b.sober_needed == null || b.sober_needed === '' ? null : int(b.sober_needed, 'Sober monitors', { min: 0, max: 20 }),
+      type_id: b.type_id ? int(b.type_id, 'Type') : null,
     },
     startLocal,
     endLocal,
@@ -135,11 +150,14 @@ async function parseInput(ctx, b) {
   };
 }
 
+const badField = (name) => { throw new HttpError(400, `${name} is invalid`); };
+
 const whenText = (e) => (e.all_day ? fmtDate(dateKey(e.start_at)) : `${fmtDate(dateKey(e.start_at))} ${fmtTime(e.start_at)}`);
 
 const FIELD_LABELS = {
   title: 'title', category_id: 'category', start_at: 'time', end_at: 'time', all_day: 'time', is_deadline: 'type',
   location: 'location', description: 'notes', mandatory: 'mandatory', fine_amount: 'fine', visibility: 'visibility', people: "who it's for",
+  reminder_min: 'reminder', banner_at: 'banner', rsvp: 'Can you make it', sober_needed: 'sober monitors',
 };
 
 export function describeEdit(actorName, before, after, extra = 0) {
@@ -160,6 +178,7 @@ async function create(ctx) {
   const db = ctx.env.DB;
   const { fields, startLocal, endLocal, cat } = await parseInput(ctx, ctx.body);
   requireCat(ctx, fields.category_id);
+  const checklist = cleanChecklist(ctx.body.checklist);
   const t = now();
   const base = { ...fields, created_by: ctx.user.id, created_at: t, updated_by: ctx.user.id, updated_at: t };
 
@@ -191,6 +210,9 @@ async function create(ctx) {
   const res = await db.batch(stmts);
   const rows = res.map((r) => r.results[0]);
   const first = rows[0];
+  // A checklist from the event type or the master list goes on every occurrence, due relative to each one.
+  const items = rows.flatMap((r) => checklistStmts(ctx, r.id, r.start_at, checklist));
+  for (let i = 0; i < items.length; i += 100) await db.batch(items.slice(i, i + 100));
   const many = rows.length > 1 ? ` (repeats ${rows.length} times)` : '';
   await auditStmt(ctx, {
     action: 'event.create', entity_type: 'event', entity_id: first.id, category_id: first.category_id,
@@ -222,14 +244,17 @@ async function update(ctx) {
   const dayShift = daysBetween(oldDate, startLocal.slice(0, 10));
   const durDays = daysBetween(startLocal.slice(0, 10), endLocal.slice(0, 10));
   const t = now();
-  const setCols = [...Object.keys(fields), 'updated_by', 'updated_at'];
+  const setCols = [...Object.keys(fields), 'updated_by', 'updated_at', 'reminder_sent_at', 'banner_sent_at'];
   const stmts = targets.map((tgt) => {
-    const row = { ...fields, updated_by: ctx.user.id, updated_at: t };
+    const row = { ...fields, updated_by: ctx.user.id, updated_at: t, reminder_sent_at: tgt.reminder_sent_at, banner_sent_at: tgt.banner_sent_at };
     if (tgt.id !== ev.id) {
       const d = addDays(dateKey(tgt.start_at), dayShift);
       row.start_at = localToIso(`${d}T${startLocal.slice(11)}`);
       row.end_at = localToIso(`${addDays(d, durDays)}T${endLocal.slice(11)}`);
     }
+    // A new time or a new reminder or banner time sends again.
+    if (row.start_at !== tgt.start_at || row.reminder_min !== tgt.reminder_min) row.reminder_sent_at = null;
+    if (row.start_at !== tgt.start_at || row.banner_at !== tgt.banner_at) row.banner_sent_at = null;
     return db.prepare(`UPDATE events SET ${setCols.map((c) => `${c} = ?`).join(', ')} WHERE id = ? RETURNING *`)
       .bind(...setCols.map((c) => row[c]), tgt.id);
   });

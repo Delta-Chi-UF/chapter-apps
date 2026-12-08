@@ -11,6 +11,8 @@ const TABLES = {
   pledge_classes: { key: ['id'] },
   posts: { key: ['id'], soft: true, ignore: ['edited_at'] },
   bulletin_posters: { key: ['user_id'] },
+  event_types: { key: ['id'] },
+  event_sober: { key: ['event_id', 'user_id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },

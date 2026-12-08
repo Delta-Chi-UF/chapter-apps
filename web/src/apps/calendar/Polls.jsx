@@ -5,7 +5,8 @@ import { Icon, Sheet, Page, Screen, Toggle, Spinner, useLoad, timeOptions, Actio
 import { EventForm } from './Events.jsx';
 import { addDays, daysBetween, dayOfWeek, dowName, fmtDate, fmtMinutes, todayKey, dateKey, timeOf } from '../../../../shared/time.js';
 
-export default function Polls({ active }) {
+// A Page inside My events (asPage), since Calendar's second tab became My events.
+export default function Polls({ active, asPage, onClose }) {
   const { me, focus, clearFocus, refreshMe, cats, canEdit, bump } = useApp();
   const polls = useLoad(() => api('/api/polls'), []);
   const avail = useLoad(() => api('/api/availability'), []);
@@ -47,9 +48,10 @@ export default function Polls({ active }) {
     : <AvailCard key={`a${i.a.id}`} req={i.a} ended={isEnded} onOpen={() => setOpenAvail(i.a.id)} onPaint={() => setPaint(i.a)} />);
 
   const poll = openPoll && (polls.data || []).find((p) => p.id === openPoll);
+  const Wrap = asPage ? Page : Screen;
   return (
     <>
-      <Screen title="Polls" right={<>
+      <Wrap title="Polls" {...(asPage ? { back: 'My events', onBack: onClose } : {})} right={<>
         <BellButton />
         {createOptions.length > 0 && <button className="icon-btn" onClick={() => setMenu(true)} aria-label="New poll"><Icon name="plus" /></button>}
       </>}>
@@ -61,7 +63,7 @@ export default function Polls({ active }) {
             {ended.map((i) => card(i, true))}
           </>
         )}
-      </Screen>
+      </Wrap>
       {menu && <ActionSheet title="New poll" options={createOptions} onClose={() => setMenu(false)} />}
       {(creating === 'time' || creating === 'question') && (
         <CreatePoll kind={creating} onClose={() => setCreating(null)} onCreated={() => { setCreating(null); changed(); }} />

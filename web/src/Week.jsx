@@ -74,7 +74,7 @@ export function YourWeek({ onBack, back = 'Home' }) {
             <>
               <div className="list-title">Waiting on you</div>
               <div className="list">
-                <button className="row" onClick={() => open(() => go('polls'))}>
+                <button className="row" onClick={() => open(() => go('mine', { polls: true }))}>
                   <div className="grow">{w.waiting} {w.waiting === 1 ? 'poll or availability request' : 'polls and availability requests'}</div>
                   <Icon name="right" className="chev" />
                 </button>

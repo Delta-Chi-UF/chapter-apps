@@ -36,7 +36,7 @@ web/src/
   ui.jsx              iOS-style UI kit (Screen, Page, Sheet, ActionSheet, Row, Toggle, Segmented, Avatar, Spinner, HoldButton, Icon, useLoad)
   lib.js              api() client, push helpers, haptics, formatting
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
-  apps/calendar/      Calendar.jsx, Events.jsx, Polls.jsx
+  apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
@@ -52,7 +52,7 @@ worker/
   notify.js           notifications, inbox, push subscribe, sendSystemNotification, cron sends, nightly backup (BACKUP_TABLES)
   audit.js            edit history + undo/redo (TABLES registry)
   webpush.js          Web Push encryption + VAPID signing
-  apps/calendar/      events.js, polls.js, feed.js (Google/iPhone calendar subscription .ics)
+  apps/calendar/      events.js, extras.js (event types, checklist, sober monitors, Can you make it, photos, My events, eventsCron, banners), polls.js, feed.js (Google/iPhone calendar subscription .ics, My events only, alerts, one-event .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
   apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests), cleaning.js (cleaning lists and postings)
@@ -63,7 +63,7 @@ shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0023 (0020–0023 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0024 (0020–0024 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -73,9 +73,19 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Gates:** no session → `Auth`; no name → `ProfileSetup`; notifications not allowed → `NotifyGate` (skipped on localhost). The main app is locked until notifications are on.
 - **Tab bar:** `[Home/Apps] + <open app's tabs> + Profile + Admin(A/B/C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)` (opening an app's tab opens that app). Each app's tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (`/calendar`) via `history.replaceState`, so `/calendar` links and Home Screen installs from that page land in the app.
-- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID` and `?availability=ID` (open Polls inside My events), `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
 - **AppCtx (`useApp()`):** `me` (the `/api/me` payload), `refreshMe`, `toast(msg, 'error'?)`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus` (hand-off for deep links), `dataVersion`/`bump()` (refetch signal). It also still carries calendar-only values (`cats`, `canEdit`, `openEvent`, `openEventId`). New apps should keep their own state in their own components instead of adding to AppCtx.
 - **BellButton** (exported from App.jsx) goes in the top-right of every tab's title bar.
+
+## Calendar events, phase 4 (web/src/apps/calendar/Extras.jsx + MyEvents.jsx, worker/apps/calendar/extras.js, migration 0024)
+
+- **Tabs:** Calendar and **My events** (`mine`; replaced the Polls tab). My events = mandatory events meant for him, events he was picked for, his sober monitor shifts, events he said Yes to (`mineSql()`), plus his cleaning and a Polls row that opens the old Polls screen as a page. Your week and the "My events only" calendar sync use the same `mineSql()`. A red underline on a month day = he's required there (`requiredFor()` in Calendar.jsx).
+- **Event fields:** `reminder_min` (push before; `REMINDERS` list), `banner_at` (NY time on the day; `/api/me` returns `banners` and the app shows a card on Home and a bar on every other screen from that time until it starts, dismissable per phone), `rsvp` (Can you make it; the owner sees yes, no and who hasn't answered), `sober_needed`, `notes` (exec only, stripped by `out()`), `type_id`. Editing the time or the reminder/banner time clears `reminder_sent_at`/`banner_sent_at` so they send again.
+- **eventsCron** (every minute, main app only): reminders and banner pushes go to the event's audience (`audienceIds()`: picked people, exec for exec-only, else active members; minus No answers), never more than 10 minutes late, claimed first so they never go twice. Sober monitors get a push when picked and 2 hours before. Checklist items due today or earlier push the event's creator once, between 9 and 10 AM. Test locally with `wrangler dev --test-scheduled` and `/cdn-cgi/handler/scheduled?cron=*+*+*+*+*` (the smoke test does).
+- **Who can:** event types: anyone who edits that category (A/B/C/F have all). Checklist & notes: seen by exec and the owner; edited by the creator and the category's editors (`canEditExtras()`). Master checklist (`event_checklist_master` setting; days before, business days skip weekends): A, B, F. Sober monitors: A, B, F, on categories named Brotherhood, Social or Recruitment/Rush only; exec and the monitors see them. Photos: any brother adds (JPEG data URLs, 1600px + 360px thumb, 60 an hour, 300 per event); exec or the uploader deletes.
+- **Add to my calendar** opens `/api/calendar-feed/<token>/event/<id>` (uses his feed token because calendar apps have no cookie) or a Google Calendar template link. Calendar sync options `calendar_feeds.mine_only`, `alert_min` (VALARM).
+- Important posts can ask "Can you make it?" too (`posts.rsvp`, answer kept in `post_seen.answer`; A and B see who hasn't answered at `/api/posts/:id/waiting`).
+- Nightly backup now pages through each table; photo tables split into `table.partN.json` files of about 20 MB.
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js, shared/rush.js, migration 0014)
 

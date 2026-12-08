@@ -6,7 +6,7 @@
   "scripts": {
     "dev:web": "vite",
     "build": "vite build",
-    "dev": "vite build && wrangler dev --env staging",
+    "dev": "vite build && wrangler dev --env staging --test-scheduled",
     "icons": "node scripts/icons.mjs",
     "vapid": "node scripts/vapid.mjs",
     "migrate:local": "wrangler d1 migrations apply DB --local --env staging",

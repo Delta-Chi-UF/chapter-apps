@@ -7,6 +7,7 @@ import { APPS, appById, appByPath, appForTab } from './apps.jsx';
 import Profile from './Profile.jsx';
 import Admin from './Admin.jsx';
 import { AlarmBar } from './Alarm.jsx';
+import { useBanners, EventBar } from './apps/calendar/Extras.jsx';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -80,6 +81,7 @@ function Main({ me, refreshMe }) {
   const [openEventId, setOpenEventId] = useState(null);
   const [focus, setFocus] = useState(null);
   const [alarmOpen, setAlarmOpen] = useState(false);
+  const [banners, dismissBanner] = useBanners(me);
   const [dataVersion, setDataVersion] = useState(0);
   const timer = useRef();
 
@@ -115,8 +117,8 @@ function Main({ me, refreshMe }) {
     const l = readLink(href);
     const a = appByPath(u.pathname);
     if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
-    else if (l.poll) go('polls', { poll: Number(l.poll) });
-    else if (l.availability) go('polls', { availability: Number(l.availability) });
+    else if (l.poll) go('mine', { poll: Number(l.poll) });
+    else if (l.availability) go('mine', { availability: Number(l.availability) });
     else if (l.resource) go('resources', { resource: Number(l.resource) });
     else if (l.post) go('important', { post: Number(l.post) });
     else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
@@ -174,7 +176,8 @@ function Main({ me, refreshMe }) {
     <AppCtx.Provider value={ctx}>
       <div className="app">
         {me.alarm ? <AlarmBar alarm={me.alarm} refreshMe={refreshMe} toast={showToast} open={alarmOpen} setOpen={setAlarmOpen} />
-          : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
+          : banners.length > 0 && tab !== 'home' ? <EventBar banner={banners[0]} onDismiss={dismissBanner} onOpen={(id) => { openApp('calendar'); setOpenEventId(id); }} />
+            : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
         <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
           <TabScreen key={`${a.id}:${t.id}`} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>

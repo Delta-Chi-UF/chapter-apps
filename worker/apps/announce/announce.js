@@ -56,7 +56,7 @@ async function shape(ctx, rows) {
   const [users, roles, seen, polls, total] = await Promise.all([
     authors.length ? db.prepare(`SELECT id, name, photo_version, (photo IS NOT NULL) AS has_photo FROM users WHERE id IN (${qs(authors)})`).bind(...authors).all() : { results: [] },
     authors.length ? db.prepare(`SELECT ur.user_id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id IN (${qs(authors)}) ORDER BY r.sort`).bind(...authors).all() : { results: [] },
-    db.prepare(`SELECT post_id, user_id, acked_at FROM post_seen WHERE post_id IN (${qs(ids)})`).bind(...ids).all(),
+    db.prepare(`SELECT post_id, user_id, acked_at, answer FROM post_seen WHERE post_id IN (${qs(ids)})`).bind(...ids).all(),
     pollIds.length ? pollViews(ctx, `p.id IN (${qs(pollIds)}) AND p.deleted_at IS NULL`, pollIds) : [],
     ab ? db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND member = 'active'").first() : null,
   ]);
@@ -73,13 +73,16 @@ async function shape(ctx, rows) {
       id: p.id, board: p.board, title: p.title, body: p.body, link: p.link,
       photo_url: p.has_photo ? `/api/posts/${p.id}/photo?v=${p.photo_version}` : null,
       poll: p.poll_id ? polls.find((x) => x.id === p.poll_id) || null : null,
-      ack: !!p.ack, newsletter: !!p.newsletter, today_newsletter: !!p.newsletter && dateKey(p.created_at) === today,
+      ack: !!p.ack, rsvp: !!p.rsvp, my_answer: mine ? mine.answer || null : null, newsletter: !!p.newsletter, today_newsletter: !!p.newsletter && dateKey(p.created_at) === today,
       pinned: !!p.pinned_at, created_at: p.created_at, edited_at: p.edited_at,
       author: u ? { id: u.id, name: u.name, photo_url: photoUrl(u), role: role ? role.name : null } : null,
       my_ack: !!(mine && mine.acked_at), seen: own || (p.board === 'bulletin' ? p.created_at <= bulletinBase : !!mine),
       can_edit: own || ab, can_pin: ab,
       // Only A and B see how many brothers saw an Important post and tapped Got it.
-      stats: ab && p.board === 'important' ? { seen: ps.length, acked: ps.filter((s) => s.acked_at).length, total: total.n } : undefined,
+      stats: ab && p.board === 'important' ? {
+        seen: ps.length, acked: ps.filter((s) => s.acked_at).length, total: total.n,
+        yes: ps.filter((s) => s.answer === 'yes').length, no: ps.filter((s) => s.answer === 'no').length,
+      } : undefined,
     };
   });
 }
@@ -130,6 +133,7 @@ async function readPost(ctx, existing) {
   return {
     board: brd, title, body, link, photo,
     ack: brd === 'important' ? bool(b.ack) : 0,
+    rsvp: brd === 'important' ? bool(b.rsvp) : 0,
     newsletter: brd === 'important' ? bool(b.newsletter) : 0,
   };
 }
@@ -146,9 +150,9 @@ async function create(ctx) {
   const pollId = ctx.body.poll ? await insertPoll(ctx, ctx.body.poll) : null;
   const t = now();
   const p = await db.prepare(
-    `INSERT INTO posts (board, title, body, link, poll_id, has_photo, photo_version, ack, newsletter, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
-  ).bind(f.board, f.title, f.body, f.link, pollId, f.photo ? 1 : 0, f.photo ? 1 : 0, f.ack, f.newsletter, ctx.user.id, t).first();
+    `INSERT INTO posts (board, title, body, link, poll_id, has_photo, photo_version, ack, rsvp, newsletter, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+  ).bind(f.board, f.title, f.body, f.link, pollId, f.photo ? 1 : 0, f.photo ? 1 : 0, f.ack, f.rsvp, f.newsletter, ctx.user.id, t).first();
   await db.batch([
     ...(f.photo ? [db.prepare('INSERT INTO post_photos (post_id, data) VALUES (?, ?)').bind(p.id, f.photo)] : []),
     auditStmt(ctx, {
@@ -181,12 +185,12 @@ async function update(ctx) {
   const f = await readPost(ctx, p);
   const photoChange = f.photo !== undefined;
   const after = {
-    ...p, title: f.title, body: f.body, link: f.link, ack: f.ack, newsletter: f.newsletter, edited_at: now(),
+    ...p, title: f.title, body: f.body, link: f.link, ack: f.ack, rsvp: f.rsvp, newsletter: f.newsletter, edited_at: now(),
     has_photo: photoChange ? (f.photo ? 1 : 0) : p.has_photo, photo_version: p.photo_version + (photoChange ? 1 : 0),
   };
   await db.batch([
-    db.prepare('UPDATE posts SET title = ?, body = ?, link = ?, ack = ?, newsletter = ?, edited_at = ?, has_photo = ?, photo_version = ? WHERE id = ?')
-      .bind(after.title, after.body, after.link, after.ack, after.newsletter, after.edited_at, after.has_photo, after.photo_version, p.id),
+    db.prepare('UPDATE posts SET title = ?, body = ?, link = ?, ack = ?, rsvp = ?, newsletter = ?, edited_at = ?, has_photo = ?, photo_version = ? WHERE id = ?')
+      .bind(after.title, after.body, after.link, after.ack, after.rsvp, after.newsletter, after.edited_at, after.has_photo, after.photo_version, p.id),
     ...(photoChange ? [db.prepare('DELETE FROM post_photos WHERE post_id = ?').bind(p.id)] : []),
     ...(f.photo ? [db.prepare('INSERT INTO post_photos (post_id, data) VALUES (?, ?)').bind(p.id, f.photo)] : []),
     auditStmt(ctx, {
@@ -243,6 +247,32 @@ async function ack(ctx) {
      ON CONFLICT(post_id, user_id) DO UPDATE SET acked_at = COALESCE(acked_at, excluded.acked_at)`
   ).bind(p.id, ctx.user.id, t, t).run();
   return { ok: true };
+}
+
+// "Can you make it?" on an Important post.
+async function answer(ctx) {
+  const p = await loadPost(ctx);
+  if (!p.rsvp) throw new HttpError(400, "This post isn't asking");
+  const a = ctx.body.answer === 'yes' || ctx.body.answer === 'no' ? ctx.body.answer : null;
+  if (!a) throw new HttpError(400, 'Answer yes or no');
+  const t = now();
+  await ctx.env.DB.prepare(
+    `INSERT INTO post_seen (post_id, user_id, seen_at, answer) VALUES (?, ?, ?, ?)
+     ON CONFLICT(post_id, user_id) DO UPDATE SET answer = excluded.answer`
+  ).bind(p.id, ctx.user.id, t, a).run();
+  return { ok: true, answer: a };
+}
+
+// A and B: who said yes, who said no, and who hasn't answered.
+async function waiting(ctx) {
+  if (!isAB(ctx)) throw new HttpError(403, 'Only A and B see this');
+  const p = await loadPost(ctx);
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT u.id, u.name, s.answer FROM users u LEFT JOIN post_seen s ON s.post_id = ? AND s.user_id = u.id
+     WHERE u.status = 'active' AND u.member = 'active' ORDER BY u.name COLLATE NOCASE`
+  ).bind(p.id).all();
+  const pick = (f) => results.filter(f).map((u) => u.name || 'Someone');
+  return { yes: pick((u) => u.answer === 'yes'), no: pick((u) => u.answer === 'no'), waiting: pick((u) => !u.answer) };
 }
 
 // Opening a board: Important marks its recent posts seen; Bulletin stamps when he last opened it (clears the reminder).
@@ -348,6 +378,8 @@ export const announceRoutes = [
   ['DELETE', '/api/posts/:id', remove],
   ['POST', '/api/posts/:id/pin', pin],
   ['POST', '/api/posts/:id/ack', ack],
+  ['POST', '/api/posts/:id/answer', answer],
+  ['GET', '/api/posts/:id/waiting', waiting],
   ['GET', '/api/posts/:id/photo', photo],
   ['GET', '/api/bulletin/posters', posters],
   ['PUT', '/api/bulletin/posters', setPoster],

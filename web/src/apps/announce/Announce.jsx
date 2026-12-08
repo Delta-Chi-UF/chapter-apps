@@ -150,6 +150,12 @@ function Post({ p, i, lead, flash, onMenu, onChanged }) {
     haptic();
     try { await api(`/api/posts/${p.id}/ack`, { method: 'POST' }); onChanged(); } catch (e) { toast(e.message, 'error'); }
   };
+  const answer = async (a) => {
+    haptic();
+    try { await api(`/api/posts/${p.id}/answer`, { method: 'POST', body: { answer: a } }); onChanged(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const [who, setWho] = useState(null);
+  const showWho = async () => { try { setWho(await api(`/api/posts/${p.id}/waiting`)); } catch (e) { toast(e.message, 'error'); } };
   const internal = p.link && p.link.startsWith('/');
   return (
     <article id={`post-${p.id}`} className={cls('post', lead && 'lead', p.pinned && 'pinned', flash && 'flash')} style={{ '--i': Math.min(i, 8) }}>
@@ -174,11 +180,29 @@ function Post({ p, i, lead, flash, onMenu, onChanged }) {
         </a>
       )}
       {p.poll && <PollBlock poll={p.poll} onVoted={onChanged} />}
+      {p.rsvp && (
+        <div className="post-foot post-rsvp">
+          <span>Can you make it?</span>
+          <button className={cls('btn sm', p.my_answer !== 'yes' && 'secondary')} onClick={() => answer('yes')}>{p.my_answer === 'yes' && <Icon name="check" />}Yes</button>
+          <button className={cls('btn sm', p.my_answer !== 'no' && 'secondary')} onClick={() => answer('no')}>{p.my_answer === 'no' && <Icon name="check" />}No</button>
+        </div>
+      )}
       {(p.ack || p.stats) && (
         <div className="post-foot">
           {p.ack && (p.my_ack ? <span className="post-acked"><Icon name="check" />Got it</span> : <button className="btn sm" onClick={ack}>Got it</button>)}
           {p.stats && <span className="post-stats">Seen by {p.stats.seen} of {p.stats.total}{p.ack ? ` · ${p.stats.acked} got it` : ''}</span>}
+          {p.stats && p.rsvp && <button className="link-btn post-stats" onClick={showWho}>{p.stats.yes} yes · {p.stats.no} no</button>}
         </div>
+      )}
+      {who && (
+        <Sheet title="Can you make it?" left="Done" onClose={() => setWho(null)}>
+          {[['Yes', who.yes], ['No', who.no], ["Haven't answered", who.waiting]].map(([t, names]) => (
+            <React.Fragment key={t}>
+              <div className="list-title">{t} ({names.length})</div>
+              <div className="list"><div className="row"><div className="grow">{names.length ? names.join(', ') : 'No one'}</div></div></div>
+            </React.Fragment>
+          ))}
+        </Sheet>
       )}
     </article>
   );
@@ -239,7 +263,7 @@ function PostForm({ board, post, me, onClose, onSaved }) {
   const { toast } = useApp();
   const [f, setF] = useState({
     title: post ? post.title : '', body: post ? post.body : '', link: post ? post.link || '' : '',
-    ack: post ? post.ack : false, newsletter: post ? post.newsletter : false,
+    ack: post ? post.ack : false, rsvp: post ? post.rsvp : false, newsletter: post ? post.newsletter : false,
   });
   const [photo, setPhoto] = useState(undefined); // undefined = keep, null = remove, string = new
   const [poll, setPoll] = useState(null);
@@ -256,7 +280,7 @@ function PostForm({ board, post, me, onClose, onSaved }) {
   const save = async () => {
     setBusy(true);
     try {
-      const body = { board, title: f.title, body: f.body, link: f.link.trim() || null, ack: f.ack, newsletter: f.newsletter };
+      const body = { board, title: f.title, body: f.body, link: f.link.trim() || null, ack: f.ack, rsvp: f.rsvp, newsletter: f.newsletter };
       if (photo !== undefined) body.photo = photo;
       if (poll) body.poll = { question: poll.question, options: poll.options.filter((o) => o.trim()), multi_select: poll.multi, anonymous: poll.anon };
       if (post) await api(`/api/posts/${post.id}`, { method: 'PUT', body });
@@ -298,6 +322,7 @@ function PostForm({ board, post, me, onClose, onSaved }) {
         <>
           <div className="list">
             <div className="row"><div className="grow">Got it button<div className="sub">Brothers confirm they read it</div></div><Toggle checked={f.ack} label="Got it button" onChange={(v) => set({ ack: v })} /></div>
+            <div className="row"><div className="grow">Can you make it?<div className="sub">Yes / No; you see who hasn't answered</div></div><Toggle checked={f.rsvp} label="Can you make it" onChange={(v) => set({ rsvp: v })} /></div>
             <div className="row"><div className="grow">Monday newsletter<div className="sub">Stays on top of Important all day</div></div><Toggle checked={f.newsletter} label="Monday newsletter" onChange={(v) => set({ newsletter: v })} /></div>
           </div>
           {!post && <p className="list-foot">Posting sends a notification to every active brother.</p>}

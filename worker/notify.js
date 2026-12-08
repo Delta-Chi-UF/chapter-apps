@@ -209,14 +209,32 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'rush_assignments', 'rush_signup_log', 'housing_roles', 'housing_repairs',
   'pool_players', 'pool_matches', 'pool_meta',
   'housing_classes', 'housing_rooms', 'housing_assignments', 'housing_postings', 'pledge_classes', 'link_requests',
-  'posts', 'post_photos', 'post_seen', 'bulletin_posters', 'alarms'];
+  'posts', 'post_photos', 'post_seen', 'bulletin_posters', 'alarms',
+  'event_types', 'event_checklist', 'event_sober', 'event_rsvps', 'event_photos'];
+// Photo tables are read a few rows at a time so a night's backup never holds them all in memory.
+const PHOTO_TABLES = new Set(['rush_photos', 'deltadie_photos', 'post_photos', 'event_photos']);
 
 async function backup(env) {
   if (!env.BACKUPS) return;
   const day = new Date().toISOString().slice(0, 10);
+  // Each table is one JSON file; a big one (photos) splits into table.part2.json, part3… of about 20 MB (KV holds 25 MB a value).
   for (const t of BACKUP_TABLES) {
-    const { results } = await env.DB.prepare(`SELECT * FROM ${t}`).all();
-    await env.BACKUPS.put(`backup/${day}/${t}.json`, JSON.stringify(results), { expirationTtl: 31 * 86400 });
+    const page = PHOTO_TABLES.has(t) ? 20 : 2000;
+    let part = 1, buf = [], size = 0;
+    const flush = async () => {
+      await env.BACKUPS.put(`backup/${day}/${t}${part === 1 ? '' : `.part${part}`}.json`, `[${buf.join(',')}]`, { expirationTtl: 31 * 86400 });
+      part++; buf = []; size = 0;
+    };
+    for (let off = 0; ; off += page) {
+      const { results } = await env.DB.prepare(`SELECT * FROM ${t} ORDER BY rowid LIMIT ? OFFSET ?`).bind(page, off).all();
+      for (const r of results) {
+        const j = JSON.stringify(r);
+        if (buf.length && size + j.length > 20e6) await flush();
+        buf.push(j); size += j.length;
+      }
+      if (results.length < page) break;
+    }
+    await flush();
   }
   await env.BACKUPS.put('backup/latest', day);
 }

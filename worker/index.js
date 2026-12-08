@@ -5,6 +5,7 @@ import { auditRoutes } from './audit.js';
 import { adminRoutes } from './admin.js';
 import { pollRoutes } from './apps/calendar/polls.js';
 import { feedRoutes } from './apps/calendar/feed.js';
+import { extraRoutes, eventsCron } from './apps/calendar/extras.js';
 import { resourceRoutes } from './apps/resources/resources.js';
 import { dodgebeerRoutes } from './apps/dodgebeer/dodgebeer.js';
 import { deltadieRoutes } from './apps/deltadie/deltadie.js';
@@ -19,13 +20,13 @@ import { announceRoutes, bulletinCron } from './apps/announce/announce.js';
 import { homeRoutes } from './home.js';
 import { alarmRoutes } from './alarm.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
 });
 
-const CALENDAR_RE = /^\/api\/(events|polls|availability|school-days|me\/calendar-link|posts|bulletin)(\/|$)/;
+const CALENDAR_RE = /^\/api\/(events|event-types|polls|availability|school-days|me\/calendar-link|me\/events|posts|bulletin)(\/|$)/;
 
 async function handleApi(req, env, execCtx) {
   const url = new URL(req.url);
@@ -97,6 +98,8 @@ export default {
   scheduled(event, env, execCtx) {
     execCtx.waitUntil(scheduled(event, env));
     execCtx.waitUntil(rushCron(env).catch((e) => console.error('rush cron', e)));
+    // Event reminders, event-day banner pushes, sober monitor reminders, checklist due dates.
+    execCtx.waitUntil(eventsCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('events cron', e)));
     // Bulletin reminder: every 15 minutes is plenty for a 2-day timer.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bulletinCron(env).catch((e) => console.error('bulletin cron', e)));
   },

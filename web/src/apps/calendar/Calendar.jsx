@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, catStyle, cls, store } from '../../lib.js';
-import { Icon, Segmented, useLoad } from '../../ui.jsx';
+import { Icon, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
 import { EventDetail, EventForm } from './Events.jsx';
 import {
   todayKey, dateKey, addDays, addMonths, startOfWeek, dayOfWeek, monthName, dowName, fmtDate, fmtTime, isoToLocal, timeOf,
@@ -40,6 +40,7 @@ export default function Calendar() {
   const [form, setForm] = useState(null);
   const [listDays, setListDays] = useState(120);
   const [slide, setSlide] = useState(0);
+  const [searching, setSearching] = useState(false);
   const scrollRef = useRef();
 
   const setView = (v) => { setViewState(v); store('dc_view', v); };
@@ -103,6 +104,7 @@ export default function Calendar() {
         {view !== 'list' && sel !== today && <button className="pill-btn" onClick={() => setSel(today)}>Today</button>}
         {view !== 'list' && <button className="icon-btn nav-arrow" onClick={() => step(-1)} aria-label="Previous"><Icon name="left" /></button>}
         {view !== 'list' && <button className="icon-btn nav-arrow" onClick={() => step(1)} aria-label="Next"><Icon name="right" /></button>}
+        <button className="icon-btn" onClick={() => setSearching(true)} aria-label="Search events"><Icon name="search" /></button>
         <BellButton />
         {canEdit.size > 0 && <button className="icon-btn" onClick={() => setForm({ date: sel })} aria-label="New event"><Icon name="plus" /></button>}
       </div>
@@ -126,7 +128,7 @@ export default function Calendar() {
         <div className="scroll-inner">
         {view === 'month' && (
           <>
-            <div key={sel.slice(0, 7)} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} /></div>
+            <div key={sel.slice(0, 7)} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} meId={me.user.id} /></div>
             <DayAgenda day={sel} events={byDay.get(sel) || []} school={schoolMap.get(sel)} onOpen={openEvent} />
           </>
         )}
@@ -142,14 +144,18 @@ export default function Calendar() {
       </div>
       {openEventId && (
         <EventDetail id={openEventId} onClose={() => openEvent(null)}
-          onEdit={(ev) => { openEvent(null); setForm({ event: ev }); }} onChanged={bump} />
+          onEdit={(ev) => { openEvent(null); setForm({ event: ev }); }} onDuplicate={(ev) => { openEvent(null); setForm({ duplicate: ev }); }} onChanged={bump} />
       )}
+      {searching && <EventSearch onClose={() => setSearching(false)} onOpen={(id) => { setSearching(false); openEvent(id); }} />}
       {form && <EventForm initial={form} cats={cats} onClose={() => setForm(null)} onSaved={(ev) => { setForm(null); bump(); if (ev) setSel(dateKey(ev.start_at)); }} />}
     </>
   );
 }
 
-function MonthGrid({ sel, today, byDay, schoolMap, onPick }) {
+// He's required there: a mandatory event meant for him, or his sober monitor shift.
+export const requiredFor = (e, meId) => e.sober_me || (e.mandatory && (!e.people || e.people.includes(meId)));
+
+function MonthGrid({ sel, today, byDay, schoolMap, onPick, meId }) {
   const first = sel.slice(0, 8) + '01';
   const start = startOfWeek(first);
   const month = sel.slice(0, 7);
@@ -166,9 +172,10 @@ function MonthGrid({ sel, today, byDay, schoolMap, onPick }) {
           const dots = [...seen.values()];
           const sch = schoolMap.get(d);
           const dow = dayOfWeek(d);
+          const req = evs.some((e) => requiredFor(e, meId));
           return (
-            <button key={d} className={cls('cell', d.slice(0, 7) !== month && 'out', d === today && 'today', d === sel && 'sel', (dow === 0 || dow === 6) && 'weekend', sch && `school-${sch.kind}`)}
-              onClick={() => onPick(d)} aria-label={`${fmtDate(d, { long: true })}, ${evs.length} events`}>
+            <button key={d} className={cls('cell', req && 'req', d.slice(0, 7) !== month && 'out', d === today && 'today', d === sel && 'sel', (dow === 0 || dow === 6) && 'weekend', sch && `school-${sch.kind}`)}
+              onClick={() => onPick(d)} aria-label={`${fmtDate(d, { long: true })}, ${evs.length} events${req ? ', you are required' : ''}`}>
               <span className="num">{Number(d.slice(8))}</span>
               <span className="dots">
                 {dots.slice(0, 4).map((e) => <i key={e.category_id} className={e.mandatory ? '' : 'hollow'} style={catStyle(e.category_id)} />)}
@@ -316,6 +323,36 @@ function TimeGrid({ days, byDay, today, schoolMap, onOpen, detailed }) {
         );
       })}
     </div>
+  );
+}
+
+// Calendar search: events only, past and future, the same visibility as the calendar.
+function EventSearch({ onClose, onOpen }) {
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    if (q.trim().length < 2) { setRes(null); return undefined; }
+    setRes(undefined);
+    const t = setTimeout(() => api(`/api/events/search?q=${encodeURIComponent(q.trim())}`).then(setRes).catch(() => setRes([])), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const today = todayKey();
+  const up = (res || []).filter((e) => e.end_at >= new Date().toISOString());
+  const past = (res || []).filter((e) => e.end_at < new Date().toISOString());
+  const item = (e) => (
+    <div key={e.id}>
+      <div className="search-when">{dateKey(e.start_at) === today ? 'Today' : fmtDate(dateKey(e.start_at), { year: dateKey(e.start_at).slice(0, 4) !== today.slice(0, 4) })}</div>
+      <EventItem ev={e} day={dateKey(e.start_at)} onOpen={onOpen} />
+    </div>
+  );
+  return (
+    <Sheet full title="Search Events" left="Done" onClose={onClose}>
+      <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Event or place" autoFocus autoComplete="off" autoCorrect="off" enterKeyHint="search" />
+      {res === undefined && <Spinner />}
+      {res && !res.length && <div className="empty">No events match.</div>}
+      {up.length > 0 && <><div className="list-title">Coming up</div><div className="agenda">{up.map(item)}</div></>}
+      {past.length > 0 && <><div className="list-title">Past</div><div className="agenda">{past.map(item)}</div></>}
+    </Sheet>
   );
 }
 

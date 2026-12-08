@@ -1,5 +1,5 @@
 import { now, firstName } from './lib.js';
-import { visFilter } from './apps/calendar/events.js';
+import { myEvents, cleaningFor } from './apps/calendar/extras.js';
 import { openPollCount } from './apps/calendar/polls.js';
 import { announceBadges } from './apps/announce/announce.js';
 import { todayKey, startOfWeek, addDays, localToIso } from '../shared/time.js';
@@ -8,34 +8,18 @@ import { todayKey, startOfWeek, addDays, localToIso } from '../shared/time.js';
 // The week of events comes from /api/events (cached on the phone so Home works without signal).
 
 // Your week: what this brother has to do this week (Monday to Sunday). Later phases add cleaning sign-ups,
-// expected events, fines and sober monitor shifts here.
+// expected events and fines here. Events = mandatory ones meant for him, ones he was picked for, sober monitor shifts and Yes answers.
 export async function weekData(ctx) {
   const db = ctx.env.DB, u = ctx.user;
   const from = startOfWeek(todayKey());
   const to = addDays(from, 7);
-  const v = visFilter(ctx.perms.isExec, u.id);
-  const [events, posting, waiting, repairs] = await Promise.all([
-    db.prepare(
-      `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.location, e.category_id, e.mandatory, e.fine_amount,
-              EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?) AS for_me
-       FROM events e WHERE e.deleted_at IS NULL AND e.start_at < ? AND e.end_at > ?
-         AND (e.mandatory = 1 OR EXISTS (SELECT 1 FROM json_each(e.people) j WHERE j.value = ?))${v.sql}
-       ORDER BY e.start_at LIMIT 50`
-    ).bind(u.id, localToIso(to), now(), u.id, ...v.args).all(),
-    db.prepare('SELECT classes_json, expires_at FROM housing_postings WHERE expires_at > ? ORDER BY id DESC LIMIT 1').bind(now()).first(),
+  const [events, cleaning, waiting, repairs] = await Promise.all([
+    myEvents(db, ctx.perms, u.id, now(), localToIso(`${to}T00:00`), 50),
+    cleaningFor(ctx),
     openPollCount(db, u.id),
     db.prepare("SELECT id, body FROM housing_repairs WHERE status = 'open' AND assigned_to = ? ORDER BY created_at").bind(u.id).all(),
   ]);
-  let cleaning = null;
-  if (posting && u.pledge_class) {
-    const mine = JSON.parse(posting.classes_json).find((c) => c.name.trim().toLowerCase() === u.pledge_class.trim().toLowerCase());
-    if (mine && mine.rooms.length) cleaning = { class: mine.name, rooms: mine.rooms, expires_at: posting.expires_at };
-  }
-  return {
-    from, to,
-    events: events.results.map((e) => ({ ...e, all_day: !!e.all_day, mandatory: !!e.mandatory, for_me: !!e.for_me })),
-    cleaning, waiting, repairs: repairs.results,
-  };
+  return { from, to, events, cleaning, waiting, repairs: repairs.results };
 }
 
 async function week(ctx) {

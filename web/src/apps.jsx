@@ -1,6 +1,6 @@
 import React from 'react';
 import Calendar from './apps/calendar/Calendar.jsx';
-import Polls from './apps/calendar/Polls.jsx';
+import MyEvents from './apps/calendar/MyEvents.jsx';
 import Resources from './apps/resources/Resources.jsx';
 import Rankings from './apps/dodgebeer/Rankings.jsx';
 import Games from './apps/dodgebeer/Games.jsx';
@@ -22,14 +22,15 @@ export const APPS = [
   {
     id: 'calendar',
     name: 'Calendar',
-    blurb: 'Events, polls and availability',
+    blurb: 'Events, My events and polls',
     icon: '/icons/app-calendar.png',
     path: '/calendar',
     // Inactive and alumni brothers have no calendar.
     show: (me) => me.user.member === 'active',
     tabs: [
       { id: 'calendar', label: 'Calendar', icon: 'cal', render: () => <Calendar /> },
-      { id: 'polls', label: 'Polls', icon: 'poll', render: (active) => <Polls active={active} />, badge: (me) => me.badges.polls },
+      // What he's expected at, his cleaning and sober shifts, and Polls (waiting on you).
+      { id: 'mine', label: 'My events', icon: 'person', render: (active) => <MyEvents active={active} />, badge: (me) => me.badges.polls },
     ],
     badge: (me) => me.badges.polls,
   },

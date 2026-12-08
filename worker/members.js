@@ -200,6 +200,8 @@ const USER_REFS = [
   ['pool_players', 'created_by'], ['pool_matches', 'logged_by'], ['pool_matches', 'updated_by'], ['pledge_classes', 'created_by'],
   ['posts', 'created_by'], ['post_seen', 'user_id', 1], ['bulletin_posters', 'user_id', 1], ['bulletin_posters', 'added_by'],
   ['alarms', 'started_by'], ['alarms', 'message_by'], ['alarms', 'cleared_by'],
+  ['event_types', 'created_by'], ['event_types', 'updated_by'], ['event_checklist', 'done_by'], ['event_checklist', 'created_by'],
+  ['event_sober', 'user_id', 1], ['event_sober', 'added_by'], ['event_rsvps', 'user_id', 1], ['event_photos', 'created_by'],
 ];
 
 // Moves everything from the new account (fromId) onto the old one (intoId), which keeps its history.

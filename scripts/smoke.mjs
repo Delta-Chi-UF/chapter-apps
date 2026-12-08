@@ -743,6 +743,119 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   await admin.post(`/api/admin/users/${(await social.get('/api/me')).data.user.id}/roles`, { role_id: roleId('F'), on: false });
 }
 
+// ---- phase 4: events (types, reminders, banners, checklist, sober monitors, Can you make it, photos, My events, sync) ----
+{
+  const { isoToLocal, todayKey: nyToday } = await import('../shared/time.js');
+  sql('DELETE FROM rate_limits;');
+  const broId4 = (await bro2.get('/api/me')).data.user.id;
+  check('brothers cannot save event types', (await bro2.post('/api/event-types', { category_id: 3, name: 'X', fields: {} })).status === 403);
+  const ty = await admin.post('/api/event-types', { category_id: 3, name: `Chapter ${run}`, fields: { title: 'Chapter', mandatory: true, fine_amount: 15, start_time: '19:00', duration_min: 90, location: 'House', reminder_min: 60, banner_at: '12:00', checklist: [{ text: 'Agenda', days: 1 }] } });
+  check('A saves an event type', ty.status === 200 && ty.data.fields.fine_amount === 15 && ty.data.fields.checklist.length === 1, JSON.stringify(ty.data));
+  check("the social editor doesn't get other categories' types", ty.status === 200 && !(await social.get('/api/event-types')).data.some((t) => t.id === ty.data.id));
+  check('the social editor cannot change it', (await social.put(`/api/event-types/${ty.data.id}`, { name: 'x', fields: {} })).status === 403);
+  check('A updates a type', (await admin.put(`/api/event-types/${ty.data.id}`, { name: `Chapter ${run}`, fields: { ...ty.data.fields, fine_amount: 20 } })).data.fields.fine_amount === 20);
+  check('a bad reminder is refused', (await admin.post('/api/events', { title: 'x', category_id: 3, start: `${day(6)}T19:00`, end: `${day(6)}T20:00`, reminder_min: 7 })).status === 400);
+
+  const ev = await admin.post('/api/events', { title: `Big social ${run}`, category_id: 1, start: `${day(8)}T21:00`, end: `${day(8)}T23:30`, location: 'Ballroom',
+    reminder_min: 120, banner_at: '17:00', rsvp: true, sober_needed: 2, type_id: ty.data.id,
+    checklist: [{ text: 'Permit', days: 5, business: true }, { text: 'Risk plan', days: 2 }] });
+  check('an event keeps reminder, banner, Can you make it and sober count', ev.status === 200 && ev.data.reminder_min === 120 && ev.data.banner_at === '17:00' && ev.data.rsvp === true && ev.data.sober_needed === 2, JSON.stringify(ev.data));
+  const full = (await admin.get(`/api/events/${ev.data.id}`)).data;
+  check('the checklist comes with due dates before the event', full.checklist.length === 2 && full.checklist.every((c) => c.due_date && c.due_date < day(8)), JSON.stringify(full.checklist));
+  const broView = (await bro2.get(`/api/events/${ev.data.id}`)).data;
+  check('brothers do not see the checklist, notes, answers or monitors', !('checklist' in broView) && !('notes' in broView) && !broView.rsvp_stats && broView.sober === null, JSON.stringify(broView));
+  check('brothers cannot edit the checklist', (await bro2.post(`/api/events/${ev.data.id}/checklist`, { text: 'x' })).status === 403);
+  const item = full.checklist[0];
+  check('the owner checks an item off', (await admin.put(`/api/events/${ev.data.id}/checklist/${item.id}`, { done: true })).status === 200
+    && (await admin.get(`/api/events/${ev.data.id}`)).data.checklist.find((c) => c.id === item.id).done === true);
+  check('A adds an item and notes', (await admin.post(`/api/events/${ev.data.id}/checklist`, { text: 'DJ', due_date: day(7) })).status === 200
+    && (await admin.put(`/api/events/${ev.data.id}/notes`, { notes: 'Budget 500' })).status === 200
+    && (await admin.get(`/api/events/${ev.data.id}`)).data.notes === 'Budget 500');
+  const master = (await admin.get('/api/events/checklist-master')).data;
+  check('the master checklist adds in one go', master.items.length > 0 && (await admin.post(`/api/events/${ev.data.id}/checklist`, { items: master.items })).status === 200
+    && (await admin.get(`/api/events/${ev.data.id}`)).data.checklist.length === 3 + master.items.length);
+  check('brothers cannot edit the master checklist', (await bro2.put('/api/events/checklist-master', { items: [] })).status === 403);
+  check('item removal works', (await admin.del(`/api/events/${ev.data.id}/checklist/${item.id}`)).status === 200);
+
+  check('a brother answers Can you make it', (await bro2.post(`/api/events/${ev.data.id}/rsvp`, { answer: 'yes' })).data.answer === 'yes'
+    && (await bro2.get(`/api/events/${ev.data.id}`)).data.my_rsvp === 'yes');
+  const st = (await admin.get(`/api/events/${ev.data.id}`)).data.rsvp_stats;
+  check('the owner sees counts and who has not answered', st && st.yes.length === 1 && st.waiting.length > 0, JSON.stringify(st));
+  check('a yes puts it in My events', (await bro2.get('/api/me/events?days=14')).data.events.some((e) => e.id === ev.data.id));
+  check('events with no question refuse answers', (await bro2.post(`/api/events/${red.data.id}/rsvp`, { answer: 'yes' })).status === 400);
+
+  check('brothers cannot pick sober monitors', (await bro2.put(`/api/events/${ev.data.id}/sober`, { user_ids: [broId4] })).status === 403);
+  check('sober monitors only on Brotherhood, Social and Recruitment', (await admin.put(`/api/events/${red.data.id}/sober`, { user_ids: [broId4] })).status === 400);
+  check('A picks a sober monitor', (await admin.put(`/api/events/${ev.data.id}/sober`, { user_ids: [broId4] })).status === 200);
+  const bs = (await bro2.get(`/api/events/${ev.data.id}`)).data;
+  check('the monitor sees his shift and gets a push', bs.sober_me && bs.sober.length === 1 && (await bro2.get('/api/inbox')).data.some((n) => n.title === "You're a sober monitor"));
+  check('his shift marks the day in the calendar', (await bro2.get(`/api/events?from=${day(7)}&to=${day(10)}`)).data.find((e) => e.id === ev.data.id).sober_me === true);
+  check('sober picks are in edit history', (await admin.get(`/api/events/${ev.data.id}/history`)).data.some((h) => /sober monitor/.test(h.summary)));
+
+  const jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+  check('photos must be JPEG', (await bro2.post(`/api/events/${ev.data.id}/photos`, { data: 'data:image/png;base64,AAAA', thumb: jpg })).status === 400);
+  const ph = await bro2.post(`/api/events/${ev.data.id}/photos`, { data: jpg, thumb: jpg });
+  check('any brother adds a photo', ph.status === 200 && ph.data.id > 0, JSON.stringify(ph.data));
+  check('the photo counts on the event', (await bro2.get(`/api/events/${ev.data.id}`)).data.photo_count === 1);
+  const raw = await fetch(`${BASE}/api/events/${ev.data.id}/photos/${ph.data.id}`, { headers: { cookie: bro2.cookie } });
+  check('the photo serves as an image', raw.status === 200 && raw.headers.get('content-type') === 'image/jpeg');
+  check('another brother cannot delete it', (await asker.del(`/api/events/${ev.data.id}/photos/${ph.data.id}`)).status === 403);
+  const ph2 = await asker.post(`/api/events/${ev.data.id}/photos`, { data: jpg, thumb: jpg });
+  check('exec deletes any photo', (await admin.del(`/api/events/${ev.data.id}/photos/${ph2.data.id}`)).status === 200);
+  check('the uploader deletes his own', (await bro2.del(`/api/events/${ev.data.id}/photos/${ph.data.id}`)).status === 200
+    && (await bro2.get(`/api/events/${ev.data.id}/photos`)).data.length === 0);
+
+  const link = (await bro2.get('/api/me/calendar-link')).data;
+  const opt = await bro2.put('/api/me/calendar-link', { mine_only: true, alert_min: 60 });
+  check('calendar sync saves My events only and an alert', opt.data.mine_only === true && opt.data.alert_min === 60);
+  const feed = (await rawGet(link.url)).text;
+  check('My events only keeps his events and drops the rest', feed.includes(`SUMMARY:Big social ${run}`) && !feed.includes('SUMMARY:Wine Wednesday'), feed.slice(0, 200));
+  check('the feed carries the alert', feed.includes('TRIGGER:-PT60M'));
+  await bro2.put('/api/me/calendar-link', { mine_only: false, alert_min: null });
+  const one = await rawGet(link.url.replace(/\.ics$/, `/event/${ev.data.id}`));
+  check('Add to my calendar gives one event', one.status === 200 && one.type.includes('text/calendar') && (one.text.match(/BEGIN:VEVENT/g) || []).length === 1);
+  check('Add to my calendar keeps hidden events hidden', (await rawGet(link.url.replace(/\.ics$/, `/event/${secret.data.id}`))).status === 404);
+
+  // Event-day banner: shows from its time until the event starts (only when there's room left today).
+  const nyNow = isoToLocal(new Date().toISOString());
+  if (nyNow.slice(11, 13) < '21') {
+    const start = isoToLocal(new Date(Date.now() + 2 * 3600000).toISOString()).slice(0, 16);
+    const bev = await admin.post('/api/events', { title: `Banner ${run}`, category_id: 3, start, end: start.slice(0, 11) + '23:59', banner_at: '00:00' });
+    const b = (await bro2.get('/api/me')).data.banners || [];
+    check('today\'s banner reaches brothers', bev.status === 200 && b.some((x) => x.id === bev.data.id && x.from <= new Date().toISOString()), JSON.stringify(b));
+  }
+
+  // Important post: Can you make it?
+  const ip = await admin.post('/api/posts', { board: 'important', title: `Retreat ${run}`, body: 'Saturday', rsvp: true });
+  check('a brother answers an Important post', (await bro2.post(`/api/posts/${ip.data.id}/answer`, { answer: 'no' })).data.answer === 'no');
+  const imp4 = (await admin.get('/api/posts?board=important')).data.posts.find((p) => p.id === ip.data.id);
+  check('A and B see yes and no counts', imp4 && imp4.rsvp && imp4.stats.no === 1, JSON.stringify(imp4 && imp4.stats));
+  check('A sees who has not answered', (await admin.get(`/api/posts/${ip.data.id}/waiting`)).data.no.length === 1);
+  check('brothers cannot see who answered', (await bro2.get(`/api/posts/${ip.data.id}/waiting`)).status === 403);
+
+  // Cron: reminders and sober shift reminders (needs `wrangler dev --test-scheduled`).
+  const soon = isoToLocal(new Date(Date.now() + 30 * 60000).toISOString()).slice(0, 16);
+  const later = isoToLocal(new Date(Date.now() + 90 * 60000).toISOString()).slice(0, 16);
+  const rem = await admin.post('/api/events', { title: `Reminder ${run}`, category_id: 3, start: soon, end: later, reminder_min: 30, mandatory: true });
+  const shift = await admin.post('/api/events', { title: `Shift ${run}`, category_id: 2, start: later, end: isoToLocal(new Date(Date.now() + 150 * 60000).toISOString()).slice(0, 16) });
+  await admin.put(`/api/events/${shift.data.id}/sober`, { user_ids: [broId4] });
+  const cron = await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*`);
+  if (cron.status === 200) {
+    let inbox = [];
+    for (let i = 0; i < 20; i++) {
+      inbox = (await bro2.get('/api/inbox')).data;
+      if (inbox.some((n) => n.title === `Reminder: Reminder ${run}`) && inbox.some((n) => n.title === 'Sober monitor shift soon')) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    check('the reminder goes out on time', rem.status === 200 && inbox.some((n) => n.title === `Reminder: Reminder ${run}`), JSON.stringify(inbox.slice(0, 3)));
+    check('the sober monitor gets his shift reminder', inbox.some((n) => n.title === 'Sober monitor shift soon' && n.body.startsWith(`Shift ${run}`)));
+    await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*`);
+    await new Promise((r) => setTimeout(r, 1500));
+    check('a reminder never goes twice', (await bro2.get('/api/inbox')).data.filter((n) => n.title === `Reminder: Reminder ${run}`).length === 1);
+  } else console.log('SKIP  cron checks (start the server with --test-scheduled)');
+  check('type delete works', (await admin.del(`/api/event-types/${ty.data.id}`)).status === 200);
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

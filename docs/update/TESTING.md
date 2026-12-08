@@ -143,3 +143,42 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 - **Event-day banners** come in phase 4 with event reminders; the spot is under the app icons, after the alarm.
 - Home search reuses the Resources search engine; events use a small server search (title or place, every word must match).
 - Home keeps the last 6 weeks it loaded and the last announcements on the phone for offline use.
+
+## Phase 4 — Events (staging, Dec 7)
+
+**Event form (A, B, C, F or a category owner)**
+1. Calendar › **+**: after the category, **Event type** shows Custom plus that category's saved types. Fill in a form, tap **Save as an event type** at the bottom, give it a name. Start a new event, pick the type: title, time and length, place, mandatory and fine, reminder, banner, Can you make it, sober monitors and checklist fill in. Everything stays editable.
+2. Same sheet: tap a type name and **Update** to replace it, or the trash icon to delete it.
+3. **Reminder** (e.g. 1 hour before): at that time everyone the event is for gets a push (not those who said No).
+4. **Banner on the day** from e.g. 12:00: from noon Home shows a red card and every other screen a red bar above the tab bar until the event starts; ✕ hides it on that phone. A push goes out at noon too.
+5. **Ask "Can you make it?"**: brothers see Yes / No on the event; you see "N yes · N no" and tap it for who hasn't answered.
+6. Brotherhood, Social or Recruitment event: **Sober monitors needed**.
+7. New event: **Start from the master checklist** adds GatorConnect permit (21 business days before), risk plan to SFL (7 days), sober monitors picked (3 days).
+
+**Event page**
+8. The camera count in the top corner and the **Photos** row: add photos (several at once), tap one to see it full size and press and hold to save. The uploader and exec see **Delete photo**.
+9. Tap the place: Maps opens (Apple Maps on iPhone, Google Maps on Android).
+10. **Add to my calendar**: iPhone Calendar (opens the event to add) or Google Calendar.
+11. **Duplicate** (editors): the form opens filled in on the date; nothing saves until Add.
+12. As A, B or F on a Brotherhood/Social/Recruitment event: **Pick sober monitors**. The monitor gets a push now and 2 hours before; he sees "You're a sober monitor" on the event; a regular brother sees nothing about monitors.
+13. **Checklist & notes** (exec only): check items off, add one with a due date, **Add the master checklist**, write notes (they save when you leave the box). A, B and F can edit **Master checklist**. The event's creator gets a push around 9 AM the day an item is due.
+
+**Calendar**
+14. The magnifying glass searches events (title or place, upcoming and past).
+15. A red underline under a day number = you're required there (a mandatory event meant for you or your sober shift).
+16. Second tab is now **My events**: your mandatory events, events you were picked for, sober shifts and Yes answers for 4 weeks (Show more), your cleaning, and **Polls** (with the waiting count). A poll notification opens Polls there.
+17. Profile › Your calendar: **My events only** and **Alert** (iPhone shows alerts only if Remove Alerts is off for the calendar).
+
+**Important posts**
+18. A or B: new Important post with **Can you make it?** on. Brothers answer Yes/No under the post; A and B tap "N yes · N no" for who hasn't answered.
+
+**Choices Claude made on its own**
+- **Polls moved inside My events** (a row at the top) instead of getting their own tab, since an app can only have 2 tabs. New polls can still be made there; polls on Announcements posts stay in their posts.
+- **Two-way sync, the "in" half** (busy times from Google/iPhone/Canvas) is part of the availability heatmap, so it comes in phase 6. Phase 4 did the "out" half: My events only, alerts, and Add to my calendar for one event.
+- **Fine amount** in types uses the event's existing fine field. Check-in and "who's expected" come with attendance in phase 5 and will be added to types then.
+- **Who owns an event** for the checklist = the brother who made it plus anyone who edits its category (A, B, C and F edit all). Exec see the checklist; brothers don't.
+- **Sober monitors** can be picked by the F, and also A and B. They apply to categories named Brotherhood, Social and Recruitment.
+- **Reminders and banners** go to everyone the event is for (picked people, exec for exec-only events, otherwise every active member), minus anyone who answered No. A push is never sent more than 10 minutes late (if staging was asleep, it skips). Moving an event sends them again at the new time.
+- Business days for the master checklist skip weekends only, not holidays.
+- **Photos**: JPEG only (phones convert), up to 300 per event, 60 per brother an hour. Anyone can save them (blocking screenshots isn't possible in a web app).
+- **Nightly backup** now reads tables in pages and splits photo tables into parts, so a large photo table can't break the backup.

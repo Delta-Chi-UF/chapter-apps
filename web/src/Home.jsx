@@ -4,6 +4,7 @@ import { api, ago, cls, haptic, store } from './lib.js';
 import { Icon, Screen, Sheet, Spinner, useLoad } from './ui.jsx';
 import { APPS } from './apps.jsx';
 import { WeekCard, YourWeek } from './Week.jsx';
+import { useBanners, BannerCard } from './apps/calendar/Extras.jsx';
 import { buildIndex, search } from './apps/resources/search.js';
 import { todayKey, addDays, startOfWeek, dateKey, dayOfWeek, fmtDate, fmtTime } from '../../shared/time.js';
 
@@ -13,6 +14,7 @@ import { todayKey, addDays, startOfWeek, dateKey, dayOfWeek, fmtDate, fmtTime } 
 
 export default function Home() {
   const { me, openApp, openEvent, dataVersion, go } = useApp();
+  const [banners, dismissBanner] = useBanners(me);
   const active = me.user.member === 'active';
   const [q, setQ] = useState('');
   const [openFolder, setOpenFolder] = useState(null);
@@ -67,6 +69,7 @@ export default function Home() {
           </div>
 
           {me.alarm && <AlarmCard alarm={me.alarm} />}
+          {banners.map((b) => <BannerCard key={b.id} banner={b} onDismiss={dismissBanner} onOpen={(id) => { openApp('calendar'); openEvent(id); }} />)}
 
           {active && home && <Important posts={home.important} onAll={() => go('important')} onOpen={(id) => go('important', { post: id })} />}
           {active && home && home.bulletin && home.bulletin.items.length > 0 && (
