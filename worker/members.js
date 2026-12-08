@@ -194,7 +194,7 @@ const USER_REFS = [
   ['dodgebeer_players', 'user_id'], ['dodgebeer_players', 'created_by'], ['dodgebeer_games', 'created_by'], ['dodgebeer_games', 'updated_by'], ['dodgebeer_feats', 'created_by'],
   ['deltadie_players', 'user_id'], ['rush_pnms', 'status_by'], ['rush_pnms', 'flag_by'], ['rush_ratings', 'user_id', 1], ['rush_comments', 'user_id', 1],
   ['rush_looks', 'user_id', 1], ['rush_roles', 'user_id', 1], ['rush_roles', 'updated_by'], ['rush_queue', 'added_by'], ['rush_interview_ratings', 'user_id', 1],
-  ['rush_assignments', 'user_id', 1], ['rush_assignments', 'assigned_by'], ['rush_presence', 'user_id', 1], ['housing_roles', 'user_id', 1], ['housing_roles', 'assigned_by'],
+  ['rush_assignments', 'user_id', 1], ['rush_assignments', 'assigned_by'], ['rush_presence', 'user_id', 1], ['rush_pre_ratings', 'user_id', 1], ['rush_actions', 'user_id'], ['rush_actions', 'undone_by'], ['rush_pnms', 'contact_id'], ['housing_roles', 'user_id', 1], ['housing_roles', 'assigned_by'],
   ['housing_repairs', 'created_by'], ['housing_repairs', 'approved_by'], ['housing_repairs', 'assigned_by'], ['housing_repairs', 'closed_by'],
   ['housing_classes', 'created_by'], ['housing_rooms', 'created_by'], ['housing_postings', 'posted_by'],
   ['pool_players', 'created_by'], ['pool_matches', 'logged_by'], ['pool_matches', 'updated_by'], ['pledge_classes', 'created_by'],

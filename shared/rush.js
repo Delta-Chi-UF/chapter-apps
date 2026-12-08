@@ -13,7 +13,12 @@ export const ROLES = [
 export const roleName = (r) => (ROLES.find(([k]) => k === r) || ROLES[0])[1];
 export const isAdminRole = (r) => r === 'top' || r === 'admin';
 
-export const DEFAULT_CONFIG = { min_ratings: 5, min_avg: 3.5, nudge_min: 30, grad_years: ['2031', '2030', '2029'] };
+// bell_min: minutes between bells (the first one rings bell_min after rush starts). room_over_min: a room turns red.
+// bid_wait_min: a PNM waiting that long for his bid shows in Action needed.
+export const DEFAULT_CONFIG = { min_ratings: 5, min_avg: 3.5, nudge_min: 30, grad_years: ['2031', '2030', '2029'], bell_min: 20, room_over_min: 6, bid_wait_min: 10 };
+
+// A runner's room is an interview room's map id, or this for the runner who covers the bid room and the waiting room.
+export const BID_RUNNER = 'bid';
 
 // ---------- who is this sign-up ----------
 
@@ -73,12 +78,13 @@ export function instantBid(values) {
   return v.slice(0, -1).every((x) => x === 5) && v[v.length - 1] >= 4;
 }
 
-// Brothers only ever learn "bid accepted" and "walked out".
-export const publicStatus = (s) => (s === 'holding' || s === 'accepted' ? 'accepted' : s === 'walked_out' ? 'walked_out' : 'active');
+// Brothers only ever learn where a PNM landed: accepted (waiting room counts), holding, walked out. Everything else is "rushing".
+export const publicStatus = (s) => (s === 'waiting' || s === 'accepted' ? 'accepted' : s === 'holding' ? 'holding' : s === 'walked_out' ? 'walked_out' : 'active');
 
+// waiting = took his bid, in the waiting room until the next bell. holding = has his bid, deciding until the end of the week.
 export const STATUS_LABEL = {
-  active: 'Rushing', walkout: 'Walk-out list', walked_out: 'Walked out', decision: 'Needs a decision', chapter: 'Chapter decision',
-  bid: 'Getting his bid', holding: 'Holding room', accepted: 'Bid accepted', declined: 'Declined',
+  active: 'On the floor', walkout: 'Walk-out list', walked_out: 'Walked out', decision: 'Needs a decision', chapter: 'Chapter decision',
+  bid: 'Getting his bid', waiting: 'Waiting room', holding: 'Holding', accepted: 'Accepted', declined: 'Declined',
 };
 
 // ---------- interests from notes ----------
@@ -180,7 +186,7 @@ function defaultLayout() {
   add('backhall', 'Back Hall', 90, 146, 59, 834, 'hall');
   const uses = {
     12: { use: 'tiebreak', title: 'Tiebreak' }, 20: { use: 'screening', title: 'Screening 1' }, 2: { use: 'screening', title: 'Screening 2' },
-    17: { use: 'screening', title: 'Screening 3' }, 6: { use: 'holding', title: 'Holding' },
+    17: { use: 'screening', title: 'Screening 3' }, 6: { use: 'waiting', title: 'Waiting room' },
   };
   for (let n = 13; n >= 1; n--) add(`r${n}`, String(n), 20, Math.round(186 + (13 - n) * 59.4), 70, 59, 'room', uses[n] || {});
   for (let n = 14; n <= 20; n++) add(`r${n}`, String(n), 149, Math.round(186 + (n - 14) * 59.4), 70, 59, 'room', uses[n] || {});
@@ -190,7 +196,7 @@ function defaultLayout() {
   add('girlsbath', 'Girls bath', 236, 761, 89, 45);
   add('entry', 'Entry', 325, 761, 76, 154, 'hall');
   add('foyer', 'Foyer', 401, 732, 211, 50, 'hall');
-  add('chapter', 'Chapter Room', 401, 782, 211, 189, 'common', { use: 'bell', title: 'Bell' });
+  add('chapter', 'Chapter Room', 401, 782, 211, 189, 'common', { use: 'bid', title: 'Bid room' });
   add('alum', 'Alum', 612, 732, 84, 71);
   add('kitchen', 'Kitchen', 612, 814, 84, 60);
   return s;
@@ -198,11 +204,28 @@ function defaultLayout() {
 export const DEFAULT_LAYOUT = defaultLayout();
 export const MAP_W = 760, MAP_H = 1000;
 
+export const ROOM_USES = ['screening', 'tiebreak', 'waiting', 'bid'];
+// Maps saved before Dec 2026 called the waiting room "holding" and the bid room "bell".
+export const normUse = (u) => (u === 'holding' ? 'waiting' : u === 'bell' ? 'bid' : ROOM_USES.includes(u) ? u : '');
 export const interviewRooms = (layout) => layout.filter((r) => r.use === 'screening' || r.use === 'tiebreak');
 export const roomTitle = (r) => (r ? (r.title ? `${r.title} (${r.label})` : r.label) : 'Room');
 
-// Next bell: every 20 minutes on the :00, :20 and :40.
-export function nextBell(nowMs = Date.now()) {
-  const step = 20 * 60000;
-  return Math.ceil((nowMs + 1000) / step) * step;
+// What the setup check and the 30-minute warning look at. roles: [{role, room, lead, name}].
+export function setupChecks(layout, roles, config = DEFAULT_CONFIG) {
+  const rooms = interviewRooms(layout);
+  const has = (role, room) => roles.filter((r) => r.role === role && (room === undefined || r.room === room));
+  const emptyRooms = rooms.filter((r) => has('interviewer', r.id).length < (r.use === 'tiebreak' ? 1 : 2)).map((r) => r.title || r.label);
+  const noRunner = rooms.filter((r) => !has('runner', r.id).length).map((r) => r.title || r.label);
+  const bidRunner = has('runner', BID_RUNNER).length > 0;
+  const n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`;
+  return [
+    { key: 'rooms', label: 'Rooms', ok: rooms.some((r) => r.use === 'screening') && !emptyRooms.length,
+      detail: emptyRooms.length ? `Not enough interviewers: ${emptyRooms.join(', ')}` : `${rooms.length} set` },
+    { key: 'interviewers', label: 'Interviewers', ok: has('interviewer').length > 0, detail: `${has('interviewer').length} assigned` },
+    { key: 'runners', label: 'Runners', ok: !noRunner.length && bidRunner,
+      detail: noRunner.length ? `None for ${noRunner.join(', ')}` : bidRunner ? `${has('runner').length} · rooms + bid` : 'Nobody for the bid and waiting rooms' },
+    { key: 'bidder', label: 'Bid giver', ok: has('bidder').length > 0, detail: has('bidder').map((r) => r.name).join(', ') || 'Nobody yet' },
+    { key: 'bells', label: 'Bells', ok: true, detail: `every ${config.bell_min} min` },
+    { key: 'walkout', label: 'Walk-out committee', ok: has('walkout').length > 0, detail: n(has('walkout').length, 'brother') },
+  ];
 }

@@ -1,125 +1,69 @@
 // Rush app. PNMs sign up at the welcome desk (public form), brothers rate them and leave notes,
-// admins queue them for interview rooms on the house map, runners fetch them, interviewers rate them,
-// and the result becomes an instant bid or a decision for the top admins.
+// top admins queue them for interview rooms, runners bring them in, interviewers rate them,
+// and the result becomes an instant bid or a decision for the top admins. A bid ends in the waiting room
+// (Accepted at the next bell) or Holding (has his bid, deciding until the end of the week).
 // What each person sees depends on his rush role (rush_roles); brothers never get averages, counts or other people's notes.
+// The start flow, bells, activity log and undo live in night.js; settings, roles and the clock in core.js.
 import { HttpError, now, str, int, bool, auditStmt, firstName, isLimited, bump } from '../../lib.js';
-import { sendSystemNotification } from '../../notify.js';
 import {
-  DEFAULT_CONFIG, DEFAULT_LAYOUT, ROLES, isAdminRole, roleName, normPhone, normIg, dedupeKey, findExisting,
-  instantBid, publicStatus, extractInterests, interviewRooms, roomTitle,
+  DEFAULT_CONFIG, ROLES, ROOM_USES, BID_RUNNER, isAdminRole, roleName, normPhone, normIg, normUse, dedupeKey, findExisting,
+  instantBid, publicStatus, extractInterests, interviewRooms, roomTitle, setupChecks,
 } from '../../../shared/rush.js';
+import {
+  OPEN_STATES, full, parse, setSetting, loadSettings, mine, realTop, need, idsWith, push, logAction, getPnm, startStmts, tick,
+} from './core.js';
 
-const OPEN_STATES = "('queued','fetching','active','rating')";
-const full = (p) => `${p.first_name} ${p.last_name}`;
-const parse = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
-const setSetting = (db, k, v) => db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(k, v);
-
-async function loadSettings(db) {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'rush_%'").all();
-  const m = Object.fromEntries(results.map((r) => [r.key, r.value]));
-  const practice = m.rush_practice ? parse(m.rush_practice, null) : null;
-  return {
-    layout: (m.rush_layout && parse(m.rush_layout, null)) || DEFAULT_LAYOUT,
-    config: { ...DEFAULT_CONFIG, ...(m.rush_config ? parse(m.rush_config, {}) : {}) },
-    open: m.rush_open === '1', openAt: m.rush_open_at || null, prepared: m.rush_prepared === '1',
-    // Practice hides Rush from the chapter the same way "not launched" does.
-    launched: m.rush_launched === '1' && !practice, mapDone: m.rush_map_done === '1', practice, raw: m,
-  };
-}
-
-// A brother's rush role. Until a top admin exists, A, B and C act as top admins so someone can set it up.
-export async function rushRole(db, user, perms) {
-  const [r, l] = await db.batch([
-    db.prepare('SELECT role, room, lead FROM rush_roles WHERE user_id = ?').bind(user.id),
-    db.prepare("SELECT key, value FROM settings WHERE key IN ('rush_launched', 'rush_practice')"),
-  ]);
-  const m = Object.fromEntries(l.results.map((x) => [x.key, x.value]));
-  const practice = m.rush_practice ? parse(m.rush_practice, null) : null;
-  // Until a top admin launches Rush (and during a practice run), only top admins can see or use it.
-  const launched = m.rush_launched === '1' && !practice;
-  const row = r.results[0];
-  let base = { role: 'brother', room: null, lead: false };
-  if (row) base = { role: row.role, room: row.room, lead: !!row.lead };
-  else if (perms.admin && !(await db.prepare("SELECT 1 FROM rush_roles WHERE role = 'top'").first())) base.role = 'top';
-  if (practice && base.role === 'top') {
-    // In practice, the top admin who started it can act as any role. `real` keeps his way back.
-    const as = practice.by === user.id && practice.as;
-    return { ...(as || base), launched, practice: true, real: 'top' };
-  }
-  return { ...base, launched };
-}
-async function mine(ctx) {
-  if (!ctx.rush) ctx.rush = await rushRole(ctx.env.DB, ctx.user, ctx.perms);
-  if (!ctx.rush.launched && ctx.rush.role !== 'top' && ctx.rush.real !== 'top') throw new HttpError(403, "Rush isn't open to the chapter yet");
-  return ctx.rush;
-}
-async function realTop(ctx) {
-  const me = await mine(ctx);
-  if ((me.real || me.role) !== 'top') throw new HttpError(403, "Your rush role can't do that");
-  return me;
-}
-async function need(ctx, ...roles) {
-  const me = await mine(ctx);
-  if (me.role !== 'top' && !roles.includes(me.role)) throw new HttpError(403, "Your rush role can't do that");
-  return me;
-}
-
-async function idsWith(db, where, ...binds) {
-  const { results } = await db.prepare(`SELECT r.user_id FROM rush_roles r JOIN users u ON u.id = r.user_id WHERE u.status = 'active' AND ${where}`).bind(...binds).all();
-  return results.map((r) => r.user_id);
-}
-function push(ctx, userIds, title, body, link = '/rush?tab=rush-job') {
-  const ids = [...new Set(userIds)].filter((id) => id && id !== (ctx.user && ctx.user.id));
-  // A practice run never notifies anyone.
-  if (!ids.length || (ctx.rush && ctx.rush.practice)) return;
-  ctx.waitUntil(sendSystemNotification(ctx.env, { title, body, link, userIds: ids, label: 'Rush' }).catch((e) => console.error('rush push', e)));
-}
-
-async function getPnm(db, id) {
-  const p = await db.prepare('SELECT id, first_name, last_name, status, hometown, interests FROM rush_pnms WHERE id = ? AND deleted_at IS NULL').bind(id).first();
-  if (!p) throw new HttpError(404, 'That PNM was removed');
-  return p;
-}
+export { rushRole } from './core.js';
 
 // ---------- reading ----------
 
 async function state(ctx) {
   const db = ctx.env.DB, uid = ctx.user.id;
   const me = await mine(ctx), adm = isAdminRole(me.role);
-  const S = await loadSettings(db);
+  // Sees ratings, with who gave each (detail): admins and the walk-out committee.
+  const seesRatings = adm || me.role === 'walkout';
+  const S = await tick(ctx.env, await loadSettings(db), ctx.waitUntil);
   const t = now();
   const stmts = [
     db.prepare(`SELECT id, first_name, last_name, phone, instagram, hometown, high_school, major, grad_year, photo_version, status,
-                       status_at, in_house, interests, interests_hidden, created_at, flag, flag_by FROM rush_pnms WHERE deleted_at IS NULL ORDER BY id`),
-    db.prepare('SELECT pnm_id, value FROM rush_ratings WHERE user_id = ?').bind(uid),
+                       status_at, status_by, in_house, interests, interests_hidden, created_at, flag, flag_by, starred, contact_id, bid_in_at
+                FROM rush_pnms WHERE deleted_at IS NULL ORDER BY id`),
+    db.prepare(`SELECT pnm_id, value FROM ${S.night ? 'rush_ratings' : 'rush_pre_ratings'} WHERE user_id = ?`).bind(uid),
     db.prepare('SELECT pnm_id, body FROM rush_comments WHERE user_id = ?').bind(uid),
     db.prepare('SELECT pnm_id FROM rush_assignments WHERE user_id = ? AND active = 1 ORDER BY assigned_at').bind(uid),
     db.prepare(`SELECT id, pnm_id, room, state, added_at, go_at, started_at, done_at FROM rush_queue WHERE state IN ${OPEN_STATES} ORDER BY id`),
     db.prepare("SELECT r.queue_id, r.user_id FROM rush_interview_ratings r JOIN rush_queue q ON q.id = r.queue_id WHERE q.state = 'rating'"),
     db.prepare(`SELECT r.user_id, r.role, r.room, r.lead, u.name FROM rush_roles r JOIN users u ON u.id = r.user_id WHERE u.status = 'active'`),
+    db.prepare("SELECT id, name FROM users WHERE id IN (SELECT contact_id FROM rush_pnms WHERE contact_id IS NOT NULL AND deleted_at IS NULL)"),
     // Marks the brother as "here tonight" (at most one write a minute).
     db.prepare('INSERT INTO rush_presence (user_id, last_seen) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET last_seen = ?2 WHERE last_seen < ?3')
       .bind(uid, t, new Date(Date.now() - 60000).toISOString()),
   ];
-  if (adm) stmts.push(
+  if (seesRatings) stmts.push(
     db.prepare('SELECT pnm_id, count(*) AS n, avg(value) AS a, min(value) AS lo, max(value) AS hi FROM rush_ratings GROUP BY pnm_id'),
+    db.prepare('SELECT pnm_id, count(*) AS n, avg(value) AS a FROM rush_pre_ratings GROUP BY pnm_id'),
+  );
+  if (adm) stmts.push(
     db.prepare('SELECT pnm_id, count(*) AS n, avg(value) AS a FROM rush_looks GROUP BY pnm_id'),
     db.prepare('SELECT pnm_id, value FROM rush_looks WHERE user_id = ?').bind(uid),
     db.prepare("SELECT pnm_id, count(*) AS n FROM rush_comments WHERE body != '' GROUP BY pnm_id"),
     db.prepare("SELECT pnm_id, room, outcome FROM rush_queue WHERE state = 'closed' ORDER BY id"),
     db.prepare('SELECT a.pnm_id, a.user_id, u.name FROM rush_assignments a JOIN users u ON u.id = a.user_id WHERE a.active = 1'),
+    db.prepare('SELECT id, at, user_id, pnm_id, kind, summary, undo IS NOT NULL AS can_undo FROM rush_actions WHERE undone_at IS NULL ORDER BY id DESC LIMIT 1'),
   );
   const res = (await db.batch(stmts)).map((r) => r.results);
-  const [pnms, myRatings, myNotes, myAssigned, queue, ivRated, roles] = res;
+  const [pnms, myRatings, myNotes, myAssigned, queue, ivRated, roles, contacts] = res;
   const rated = new Map(myRatings.map((r) => [r.pnm_id, r.value]));
   const notes = new Map(myNotes.map((r) => [r.pnm_id, r.body]));
   const byId = (rows) => new Map((rows || []).map((r) => [r.pnm_id, r]));
-  const agg = byId(res[8]), looks = byId(res[9]), myLooks = byId(res[10]), noteCount = byId(res[11]), lastIv = byId(res[12]);
+  const agg = byId(res[9]), pre = byId(res[10]);
+  const looks = byId(res[11]), myLooks = byId(res[12]), noteCount = byId(res[13]), lastIv = byId(res[14]);
   const loc = new Map(queue.map((q) => [q.pnm_id, q]));
-  const nameOf = new Map(roles.map((r) => [r.user_id, r.name]));
+  const nameOf = new Map([...roles.map((r) => [r.user_id, r.name]), ...contacts.map((c) => [c.id, c.name])]);
 
   const out = {
-    me, open: S.open, prepared: S.prepared, launched: S.launched, map_done: S.mapDone, now: t,
+    me, open: S.open, open_at: S.openAt, night: S.night, start_at: S.open ? null : S.startAt || null,
+    bell: S.open ? S.bell : null, launched: S.launched, map_done: S.mapDone, now: t, config: { bell_min: S.config.bell_min, room_over_min: S.config.room_over_min, bid_wait_min: S.config.bid_wait_min },
     pnms: pnms.map((p) => {
       const hidden = new Set(parse(p.interests_hidden, []));
       const base = {
@@ -127,11 +71,16 @@ async function state(ctx) {
         grad: p.grad_year, pv: p.photo_version, house: !!p.in_house, at: p.created_at,
         tags: parse(p.interests, []).filter((x) => !hidden.has(x)),
         st: publicStatus(p.status), mine: rated.get(p.id) || 0, note: notes.get(p.id) || '',
+        contact: p.contact_id ? nameOf.get(p.contact_id) || null : null,
       };
-      if (!adm) return base;
-      const a = agg.get(p.id), l = looks.get(p.id), q = loc.get(p.id), iv = lastIv.get(p.id);
+      if (!seesRatings) return base;
+      const a = agg.get(p.id), pr = pre.get(p.id);
+      const rate = { n: a ? a.n : 0, avg: a ? a.a : null, lo: a ? a.lo : null, hi: a ? a.hi : null, pre_n: pr ? pr.n : 0, pre_avg: pr ? pr.a : null };
+      if (!adm) return { ...base, ...rate, flag: p.flag === 'walkout' ? 'walkout' : null };
+      const l = looks.get(p.id), q = loc.get(p.id), iv = lastIv.get(p.id);
       return {
-        ...base, st: p.status, st_at: p.status_at, phone: p.phone, n: a ? a.n : 0, avg: a ? a.a : null, lo: a ? a.lo : null, hi: a ? a.hi : null,
+        ...base, ...rate, st: p.status, st_at: p.status_at, st_by: p.status_by ? firstName(nameOf.get(p.status_by) || '') || null : null,
+        phone: p.phone, starred: !!p.starred, contact_id: p.contact_id, bid_in_at: p.bid_in_at,
         looks: l ? l.a : null, looks_n: l ? l.n : 0, my_looks: myLooks.has(p.id) ? myLooks.get(p.id).value : 0,
         notes: noteCount.has(p.id) ? noteCount.get(p.id).n : 0, q: q ? { id: q.id, room: q.room, state: q.state } : null,
         iv: iv ? { room: iv.room, outcome: iv.outcome } : null,
@@ -142,11 +91,21 @@ async function state(ctx) {
     assigned: myAssigned.map((a) => a.pnm_id),
   };
   if (me.practice) {
-    out.practice = { rooms: interviewRooms(S.layout).map((r) => ({ id: r.id, name: roomTitle(r) })), mine: S.practice.by === uid };
+    out.practice = { rooms: [...interviewRooms(S.layout).map((r) => ({ id: r.id, name: roomTitle(r) })), { id: BID_RUNNER, name: 'Bid + waiting' }], mine: S.practice.by === uid };
   }
-  const ids = (st) => pnms.filter((p) => p.status === st).map((p) => p.id);
+  const ids = (...st) => pnms.filter((p) => st.includes(p.status)).map((p) => p.id);
   if (adm || me.role === 'walkout') out.walkouts = ids('walkout');
-  if (adm || me.role === 'bidder') { out.bids = ids('bid'); out.holding = ids('holding'); }
+  const bidJob = adm || me.role === 'bidder' || (me.role === 'runner' && me.room === BID_RUNNER);
+  if (bidJob) {
+    out.bids = pnms.filter((p) => p.status === 'bid').map((p) => ({ id: p.id, at: p.status_at, in_at: p.bid_in_at }));
+    out.waiting = ids('waiting');
+    out.bid_team = roles.filter((r) => r.role === 'bidder' || (r.role === 'runner' && r.room === BID_RUNNER)).map((r) => ({ id: r.user_id, name: r.name, role: r.role }));
+    // The bid giver's own last outcome, for "Undo last".
+    if (!adm) {
+      out.last = await db.prepare("SELECT id, summary FROM rush_actions WHERE user_id = ? AND kind = 'status' AND undone_at IS NULL AND undo IS NOT NULL AND at > ? ORDER BY id DESC LIMIT 1")
+        .bind(uid, new Date(Date.now() - 10 * 60000).toISOString()).first();
+    }
+  }
 
   const ratedBy = (qid) => ivRated.filter((r) => r.queue_id === qid).map((r) => r.user_id);
   const team = (room) => roles.filter((r) => r.room === room && (r.role === 'interviewer' || r.role === 'runner'))
@@ -155,8 +114,11 @@ async function state(ctx) {
     out.layout = S.layout; out.config = S.config;
     out.queue = queue.map((q) => ({ ...q, rated: ratedBy(q.id).length }));
     out.roles = roles.map((r) => ({ id: r.user_id, name: r.name, role: r.role, room: r.room, lead: !!r.lead }));
-    out.assignments = res[13].map((a) => ({ pnm: a.pnm_id, user: a.user_id, name: a.name }));
-  } else if ((me.role === 'interviewer' || me.role === 'runner') && me.room) {
+    out.assignments = res[15].map((a) => ({ pnm: a.pnm_id, user: a.user_id, name: a.name }));
+    const last = res[16][0];
+    out.last = last ? { ...last, by: firstName(nameOf.get(last.user_id) || ''), can_undo: !!last.can_undo } : null;
+    if (me.role === 'top' || me.real === 'top') out.checks = setupChecks(S.layout, roles, S.config);
+  } else if ((me.role === 'interviewer' || me.role === 'runner') && me.room && me.room !== BID_RUNNER) {
     const room = S.layout.find((r) => r.id === me.room);
     out.room = room ? { id: room.id, label: room.label, title: room.title, use: room.use } : null;
     out.team = team(me.room);
@@ -177,19 +139,26 @@ async function image(ctx, sql) {
 const thumb = (ctx) => image(ctx, 'SELECT thumb AS d FROM rush_pnms WHERE id = ?');
 const photo = (ctx) => image(ctx, 'SELECT coalesce((SELECT data FROM rush_photos WHERE pnm_id = p.id), p.thumb) AS d FROM rush_pnms p WHERE p.id = ?');
 
-// Everything about one PNM, for admins: every rating and note by name.
+// Every rating by name. Admins also get notes, looks and interviews; the walk-out committee gets ratings only.
 async function detail(ctx) {
-  await need(ctx, 'admin');
+  const me = await need(ctx, 'admin', 'walkout');
   const db = ctx.env.DB, id = int(ctx.params.id, 'id');
-  const [ratings, comments, looks, interviews] = (await db.batch([
+  const q = [
     db.prepare('SELECT r.user_id, u.name, r.value, r.updated_at FROM rush_ratings r JOIN users u ON u.id = r.user_id WHERE r.pnm_id = ? ORDER BY r.updated_at DESC').bind(id),
+    db.prepare('SELECT r.user_id, u.name, r.value, r.updated_at FROM rush_pre_ratings r JOIN users u ON u.id = r.user_id WHERE r.pnm_id = ? ORDER BY r.updated_at DESC').bind(id),
+  ];
+  if (me.role === 'walkout') {
+    const [ratings, pre] = (await db.batch(q)).map((r) => r.results);
+    return { ratings, pre, comments: [], looks: [], interviews: [] };
+  }
+  const [ratings, pre, comments, looks, interviews] = (await db.batch([...q,
     db.prepare("SELECT c.user_id, u.name, c.body FROM rush_comments c JOIN users u ON u.id = c.user_id WHERE c.pnm_id = ? AND c.body != '' ORDER BY c.updated_at DESC").bind(id),
     db.prepare('SELECT l.user_id, u.name, l.value FROM rush_looks l JOIN users u ON u.id = l.user_id WHERE l.pnm_id = ?').bind(id),
     db.prepare(`SELECT q.id, q.room, q.state, q.outcome, q.started_at, q.done_at,
                   (SELECT group_concat(u.name || ': ' || r.value, ' · ') FROM rush_interview_ratings r JOIN users u ON u.id = r.user_id WHERE r.queue_id = q.id) AS votes
                 FROM rush_queue q WHERE q.pnm_id = ? AND q.state != 'removed' ORDER BY q.id`).bind(id),
   ])).map((r) => r.results);
-  return { ratings, comments, looks, interviews };
+  return { ratings, pre, comments, looks, interviews };
 }
 
 // How many PNMs each brother has rated tonight; zeros are the ones to call out.
@@ -209,11 +178,19 @@ async function brothers(ctx) {
 
 // ---------- brothers: rating and notes ----------
 
+// Before the first rush night only admins rate, and those ratings are kept apart (the profile's pre-rush view).
 async function rate(ctx) {
-  await mine(ctx);
+  const me = await mine(ctx);
   const db = ctx.env.DB, id = int(ctx.params.id, 'id'), value = int(ctx.body.value, 'Rating', { min: 1, max: 5 });
   await getPnm(db, id);
+  const S = await loadSettings(db);
   const t = now();
+  if (!S.night) {
+    if (!isAdminRole(me.role)) throw new HttpError(403, 'Rating opens when rush starts');
+    await db.prepare('INSERT INTO rush_pre_ratings (pnm_id, user_id, value, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(pnm_id, user_id) DO UPDATE SET value = ?3, updated_at = ?4')
+      .bind(id, ctx.user.id, value, t).run();
+    return { ok: true, value, pre: true };
+  }
   await db.batch([
     db.prepare('INSERT INTO rush_ratings (pnm_id, user_id, value, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(pnm_id, user_id) DO UPDATE SET value = ?3, updated_at = ?4')
       .bind(id, ctx.user.id, value, t),
@@ -258,58 +235,81 @@ async function hideInterest(ctx) {
 }
 
 const STATUS_WORDS = {
-  active: 'moved back to rushing', walkout: 'put on the walk-out list', walked_out: 'walked out', chapter: 'sent to a chapter decision',
-  bid: 'given a bid', holding: 'taken to the holding room', declined: 'marked as declined', decision: 'sent to the top admins',
+  active: 'sent back to the floor', walkout: 'put on the walk-out list', walked_out: 'walked out', chapter: 'sent to chapter',
+  bid: 'given a bid', waiting: 'accepted (waiting room)', holding: 'put on Holding', accepted: 'accepted', declined: 'marked as declined',
+  decision: 'sent to the top admins',
 };
 
-// One place for every status change, so the rules and the pushes can't drift apart.
-async function applyStatus(ctx, p, status, extra = []) {
-  const db = ctx.env.DB;
+// One place for every status change, so the rules, the activity log and the pushes can't drift apart.
+export async function applyStatus(ctx, p, status, extra = [], words = null) {
+  const db = ctx.env.DB, t = now();
+  const told = [];
+  const tell = async (where, title, body, link) => told.push(...push(ctx, await idsWith(db, where), title, body, link));
+  if (status === 'walkout') await tell("r.role = 'walkout'", 'Walk out', `${full(p)} needs to be walked out.`, '/rush?tab=rush');
+  if (status === 'bid') {
+    await tell(`r.role = 'runner' AND r.room = '${BID_RUNNER}'`, 'Bring him to the bid room', `${full(p)} earned a bid. Find him and walk him to the bid room.`);
+    await tell("r.role = 'bidder'", 'Bid coming', `${full(p)} earned a bid. The runner is bringing him.`);
+  }
+  if (status === 'decision') await tell("r.role = 'top'", 'Decision needed', `${full(p)} finished his interview without an instant bid.`);
+  const summary = `${ctx.user ? firstName(ctx.user.name) : 'Rush'}: ${full(p)} ${words || `was ${STATUS_WORDS[status]}`}`;
+  const undo = { ids: [p.id], cols: { status: p.status, status_at: p.status_at, status_by: p.status_by, flag: p.flag, flag_by: p.flag_by, bid_in_at: p.bid_in_at }, expect: { status } };
   await db.batch([
-    db.prepare('UPDATE rush_pnms SET status = ?, status_at = ?, status_by = ?, updated_at = ?, flag = NULL, flag_by = NULL WHERE id = ?').bind(status, now(), ctx.user.id, now(), p.id),
-    ...(status === 'active' ? [] : [db.prepare("UPDATE rush_queue SET state = 'removed', closed_at = ? WHERE pnm_id = ? AND state IN ('queued','fetching')").bind(now(), p.id)]),
+    db.prepare('UPDATE rush_pnms SET status = ?, status_at = ?, status_by = ?, updated_at = ?, flag = NULL, flag_by = NULL, bid_in_at = NULL WHERE id = ?')
+      .bind(status, t, ctx.user ? ctx.user.id : null, t, p.id),
+    ...(status === 'active' ? [] : [db.prepare("UPDATE rush_queue SET state = 'removed', closed_at = ? WHERE pnm_id = ? AND state IN ('queued','fetching')").bind(t, p.id)]),
     ...extra,
-    auditStmt(ctx, { action: 'rush.status', entity_type: 'rush_pnm', entity_id: p.id, summary: `${firstName(ctx.user.name)}: ${full(p)} was ${STATUS_WORDS[status]}` }),
+    logAction(ctx, { pnm: p.id, kind: 'status', to: status, summary, undo, told }),
+    auditStmt(ctx, { action: 'rush.status', entity_type: 'rush_pnm', entity_id: p.id, summary }),
   ]);
-  if (status === 'walkout') push(ctx, await idsWith(db, "r.role = 'walkout'"), 'Walk out', `${full(p)} needs to be walked out.`, '/rush?tab=rush');
-  if (status === 'bid') push(ctx, await idsWith(db, "r.role = 'bidder'"), 'Bid', `${full(p)} earned a bid and is coming to you.`);
-  if (status === 'decision') push(ctx, await idsWith(db, "r.role = 'top'"), 'Decision needed', `${full(p)} finished his interview without an instant bid.`);
-  if (status === 'chapter') push(ctx, await idsWith(db, "r.role = 'top'"), 'Chapter decision', `${full(p)} goes to a chapter decision.`);
+}
+
+// Who may move a PNM from where he is to where. `from` (what the phone showed) makes the first of two top admins win.
+function allowed(me, cur, to) {
+  const top = me.role === 'top';
+  if (top) {
+    if (to === 'active') return true;
+    if (['bid', 'chapter', 'walkout'].includes(to)) return !['bid', 'waiting', 'holding', 'accepted', 'walked_out'].includes(cur);
+    if (to === 'walked_out') return cur === 'walkout';
+    if (to === 'waiting' || to === 'holding') return cur === 'bid' || (to === 'holding' && cur === 'waiting') || (to === 'waiting' && cur === 'holding');
+    if (to === 'accepted' || to === 'declined') return cur === 'holding' || cur === 'waiting';
+    return false;
+  }
+  if (me.role === 'walkout') return to === 'walked_out' && cur === 'walkout';
+  if (me.role === 'bidder') return (to === 'waiting' || to === 'holding') && cur === 'bid';
+  return false;
 }
 
 async function setStatus(ctx) {
-  const db = ctx.env.DB, me = await mine(ctx), id = int(ctx.params.id, 'id'), status = ctx.body.status;
+  const db = ctx.env.DB, me = await mine(ctx), id = int(ctx.params.id, 'id'), status = String(ctx.body.status || '');
   const p = await getPnm(db, id);
-  const adm = isAdminRole(me.role);
-  const ok =
-    (adm && ['active', 'walked_out', 'declined'].includes(status)) ||
-    // Admins only suggest a walk-out (setFlag); a top admin makes it final.
-    (me.role === 'top' && ['bid', 'chapter', 'walkout'].includes(status)) ||
-    (me.role === 'walkout' && status === 'walked_out' && p.status === 'walkout') ||
-    ((adm || me.role === 'bidder') && ['holding', 'declined'].includes(status) && p.status === 'bid');
-  if (!ok) throw new HttpError(403, "Your rush role can't do that");
-  if (p.status !== status) await applyStatus(ctx, p, status);
+  if (ctx.body.from && ctx.body.from !== p.status) {
+    const by = p.status_by && await db.prepare('SELECT name FROM users WHERE id = ?').bind(p.status_by).first();
+    throw new HttpError(409, `${by ? firstName(by.name) : 'Someone'} already ${STATUS_WORDS[p.status] ? `moved him: ${STATUS_WORDS[p.status]}` : 'changed him'}.`);
+  }
+  if (p.status === status) return { ok: true };
+  if (!allowed(me, p.status, status)) throw new HttpError(403, "Your rush role can't do that");
+  await applyStatus(ctx, p, status);
   return { ok: true };
 }
 
-// An admin's suggestion: a green flag (send him to an interview) or a red one (walk him out). Top admins decide.
+// A suggestion for the top admins: green flag (an interview) or red (walk him out). The walk-out committee suggests walk-outs only.
 async function setFlag(ctx) {
-  await need(ctx, 'admin');
+  const me = await need(ctx, 'admin', 'walkout');
   const db = ctx.env.DB, id = int(ctx.params.id, 'id');
   const flag = ['interview', 'walkout'].includes(ctx.body.flag) ? ctx.body.flag : null;
+  if (me.role === 'walkout' && flag === 'interview') throw new HttpError(403, 'The walk-out committee suggests walk-outs only');
   const p = await getPnm(db, id);
-  if (flag && p.status !== 'active') throw new HttpError(400, `${p.first_name} is not rushing right now`);
-  await db.prepare('UPDATE rush_pnms SET flag = ?, flag_by = ?, updated_at = ? WHERE id = ?').bind(flag, flag ? ctx.user.id : null, now(), id).run();
-  if (flag) push(ctx, await idsWith(db, "r.role = 'top'"), flag === 'interview' ? 'Interview suggested' : 'Walk-out suggested',
-    `${firstName(ctx.user.name)} suggests ${flag === 'interview' ? `sending ${full(p)} to an interview` : `walking ${full(p)} out`}.`);
+  if (flag && !['active', 'decision', 'chapter'].includes(p.status)) throw new HttpError(400, `${p.first_name} is not on the floor right now`);
+  if (flag === p.flag) return { ok: true };
+  const who = firstName(ctx.user.name);
+  const told = flag ? push(ctx, await idsWith(db, "r.role = 'top'"), flag === 'interview' ? 'Interview suggested' : 'Walk-out suggested',
+    `${who} suggests ${flag === 'interview' ? `sending ${full(p)} to an interview` : `walking ${full(p)} out`}.`) : [];
+  const summary = flag ? `${who} suggests ${flag === 'interview' ? 'an interview for' : 'walking out'} ${full(p)}` : `${who} cleared the suggestion on ${full(p)}`;
+  await db.batch([
+    db.prepare('UPDATE rush_pnms SET flag = ?, flag_by = ?, updated_at = ? WHERE id = ?').bind(flag, flag ? ctx.user.id : null, now(), id),
+    logAction(ctx, { pnm: id, kind: 'flag', summary, undo: { ids: [id], cols: { flag: p.flag, flag_by: p.flag_by }, expect: { flag } }, told }),
+  ]);
   return { ok: true };
-}
-
-async function ringBell(ctx) {
-  await need(ctx, 'admin');
-  const r = await ctx.env.DB.prepare("UPDATE rush_pnms SET status = 'accepted', status_at = ?1, status_by = ?2, updated_at = ?1 WHERE status = 'holding'")
-    .bind(now(), ctx.user.id).run();
-  return { rang: r.meta.changes };
 }
 
 async function assign(ctx) {
@@ -362,6 +362,7 @@ async function inRoom(ctx, q, role) {
 async function addQueue(ctx) {
   await need(ctx);
   const db = ctx.env.DB, pnmId = int(ctx.body.pnm_id, 'PNM');
+  if (!(await loadSettings(db)).open) throw new HttpError(400, "Rush hasn't started yet");
   const room = await roomOf(db, str(ctx.body.room, 'Room', { min: 1, max: 40 }));
   const p = await getPnm(db, pnmId);
   if (!['active', 'decision', 'chapter'].includes(p.status)) throw new HttpError(400, `${p.first_name} is not waiting for an interview`);
@@ -373,8 +374,42 @@ async function addQueue(ctx) {
       : db.prepare('INSERT INTO rush_queue (pnm_id, room, added_by, added_at) VALUES (?, ?, ?, ?)').bind(pnmId, room.id, ctx.user.id, now()),
     db.prepare("UPDATE rush_pnms SET status = 'active', updated_at = ? WHERE id = ? AND status != 'active'").bind(now(), pnmId),
     db.prepare('UPDATE rush_pnms SET flag = NULL, flag_by = NULL WHERE id = ?').bind(pnmId),
+    logAction(ctx, { pnm: pnmId, kind: 'queue', summary: `${firstName(ctx.user.name)} sent ${full(p)} to ${room.title || room.label}` }),
   ]);
   push(ctx, await idsWith(db, "r.role = 'runner' AND r.room = ?", room.id), `${roomTitle(room)}: new in your queue`, `${full(p)} was added. Check your queue.`);
+  return { ok: true };
+}
+
+// The runner brought him into the room: the interview clock starts. Interviewers can still tap Start themselves.
+async function runnerIn(ctx) {
+  const db = ctx.env.DB, q = await entry(ctx, ['queued', 'fetching']);
+  await inRoom(ctx, q, 'runner');
+  if (await db.prepare("SELECT 1 FROM rush_queue WHERE room = ? AND state IN ('active','rating')").bind(q.room).first()) throw new HttpError(409, 'The room is still busy with the last PNM');
+  await db.prepare("UPDATE rush_queue SET state = 'active', go_at = coalesce(go_at, ?1), started_at = ?1 WHERE id = ?2").bind(now(), q.id).run();
+  return { ok: true };
+}
+
+// The runner can't find him: he leaves the queue and goes back on the board for the top admins.
+async function skip(ctx) {
+  const db = ctx.env.DB, q = await entry(ctx, ['queued', 'fetching']);
+  await inRoom(ctx, q, 'runner');
+  const p = await getPnm(db, q.pnm_id);
+  const room = await roomOf(db, q.room).catch(() => null);
+  const told = push(ctx, await idsWith(db, "r.role = 'top'"), "Runner couldn't find him", `${full(p)} wasn't found for ${roomTitle(room)}. He's back on the board.`);
+  await db.batch([
+    db.prepare("UPDATE rush_queue SET state = 'removed', outcome = 'Not found', closed_at = ? WHERE id = ?").bind(now(), q.id),
+    logAction(ctx, { pnm: p.id, kind: 'queue', summary: `${firstName(ctx.user.name)} couldn't find ${full(p)} for ${room ? room.title || room.label : 'his room'}`, told }),
+  ]);
+  return { ok: true };
+}
+
+// The bid runner (or the bid giver) says he's in the bid room. in: false takes it back.
+async function bidIn(ctx) {
+  const me = await mine(ctx);
+  if (!(me.role === 'top' || me.role === 'bidder' || (me.role === 'runner' && me.room === BID_RUNNER))) throw new HttpError(403, "Your rush role can't do that");
+  const db = ctx.env.DB, p = await getPnm(db, int(ctx.params.id, 'id'));
+  if (p.status !== 'bid') throw new HttpError(409, `${p.first_name} isn't waiting for a bid anymore`);
+  await db.prepare('UPDATE rush_pnms SET bid_in_at = ? WHERE id = ?').bind(ctx.body.in === false ? null : now(), p.id).run();
   return { ok: true };
 }
 
@@ -480,7 +515,7 @@ async function setRole(ctx) {
   const u = await db.prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active'").bind(userId).first();
   if (!u) throw new HttpError(404, 'Brother not found');
   const needsRoom = role === 'interviewer' || role === 'runner';
-  const room = needsRoom && ctx.body.room ? (await roomOf(db, String(ctx.body.room))).id : null;
+  const room = needsRoom && ctx.body.room ? (role === 'runner' && ctx.body.room === BID_RUNNER ? BID_RUNNER : (await roomOf(db, String(ctx.body.room))).id) : null;
   const lead = role === 'interviewer' && room ? bool(ctx.body.lead) : 0;
   const cur = await db.prepare('SELECT role FROM rush_roles WHERE user_id = ?').bind(userId).first();
   if (cur && cur.role === 'top' && role !== 'top') {
@@ -512,7 +547,7 @@ async function saveLayout(ctx) {
       id, label: str(r.label, 'Room name', { max: 40 }), title: str(r.title, 'Room job', { max: 40 }),
       x: num(r.x, -200, 1200, 'Position'), y: num(r.y, -200, 1400, 'Position'), w: num(r.w, 16, 1000, 'Size'), h: num(r.h, 16, 1200, 'Size'),
       kind: ['room', 'hall', 'common', 'deck', 'yard'].includes(r.kind) ? r.kind : 'room',
-      use: ['screening', 'tiebreak', 'holding', 'bell'].includes(r.use) ? r.use : '',
+      use: normUse(r.use),
     };
   });
   await ctx.env.DB.batch([
@@ -532,15 +567,12 @@ async function saveConfig(ctx) {
     min_avg: Math.round(Math.min(5, Math.max(1, Number(b.min_avg) || DEFAULT_CONFIG.min_avg)) * 10) / 10,
     nudge_min: int(b.nudge_min, 'Reminder minutes', { min: 10, max: 180 }),
     grad_years: years.length ? years : DEFAULT_CONFIG.grad_years,
+    bell_min: int(b.bell_min ?? DEFAULT_CONFIG.bell_min, 'Minutes between bells', { min: 5, max: 90 }),
+    room_over_min: int(b.room_over_min ?? DEFAULT_CONFIG.room_over_min, 'Interview length', { min: 2, max: 30 }),
+    bid_wait_min: int(b.bid_wait_min ?? DEFAULT_CONFIG.bid_wait_min, 'Bid wait', { min: 2, max: 60 }),
   };
   await setSetting(ctx.env.DB, 'rush_config', JSON.stringify(config)).run();
   return config;
-}
-
-async function setPrepared(ctx) {
-  await need(ctx);
-  await setSetting(ctx.env.DB, 'rush_prepared', ctx.body.prepared ? '1' : '0').run();
-  return { ok: true };
 }
 
 // Opens Rush to the whole chapter (or hides it again). Before this, only top admins see the tile.
@@ -555,25 +587,20 @@ async function setLaunched(ctx) {
   return { ok: true };
 }
 
+// Rush starts only through Start rush (night.js): password, setup check, start time. This ends the night.
 async function setOpen(ctx) {
   await need(ctx);
-  const db = ctx.env.DB, S = await loadSettings(db), open = !!ctx.body.open;
-  if (open && !S.prepared) throw new HttpError(400, 'Finish Prepare for Rush first');
+  const db = ctx.env.DB, open = !!ctx.body.open;
+  if (open) throw new HttpError(400, 'Start rush from the board: Start rush, then set the time');
   const who = firstName(ctx.user.name);
-  if (open) {
-    await db.batch([
-      setSetting(db, 'rush_open', '1'), setSetting(db, 'rush_open_at', now()),
-      db.prepare('DELETE FROM rush_presence'),
-      auditStmt(ctx, { action: 'rush.open', entity_type: 'rush', summary: `${who} started rush for the night` }),
-    ]);
-  } else {
-    // Ending the night only empties "In the house". Nobody is deleted and no rating is touched.
-    await db.batch([
-      setSetting(db, 'rush_open', '0'),
-      db.prepare('UPDATE rush_pnms SET in_house = 0 WHERE in_house = 1'),
-      auditStmt(ctx, { action: 'rush.close', entity_type: 'rush', summary: `${who} ended rush for the night` }),
-    ]);
-  }
+  // Ending the night only empties "In the house". Nobody is deleted and no rating is touched.
+  await db.batch([
+    setSetting(db, 'rush_open', '0'),
+    db.prepare("DELETE FROM settings WHERE key = 'rush_bell'"),
+    logAction(ctx, { kind: 'end', summary: `${who} ended rush for the night` }),
+    db.prepare('UPDATE rush_pnms SET in_house = 0 WHERE in_house = 1'),
+    auditStmt(ctx, { action: 'rush.close', entity_type: 'rush', summary: `${who} ended rush for the night` }),
+  ]);
   return { ok: true };
 }
 
@@ -598,14 +625,14 @@ async function setPractice(ctx) {
   if (on === !!S.practice) return { ok: true };
   if (on) {
     const t = now();
-    const prev = { launched: S.raw.rush_launched || '0', open: S.raw.rush_open || '0', open_at: S.raw.rush_open_at || '' };
+    const prev = { launched: S.raw.rush_launched || '0', open: S.raw.rush_open || '0', open_at: S.raw.rush_open_at || '', night: S.raw.rush_night || '0', bell: S.raw.rush_bell || '' };
     await db.batch([
       ...FAKES.map(([a, b, town, major, tags], i) => db.prepare(
         `INSERT OR REPLACE INTO rush_pnms (first_name, last_name, phone, hometown, major, grad_year, thumb, photo_version, dedupe_key, in_house, interests, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, 1, ?9, ?10, ?10)`
       ).bind(a, b, `55501000${String(i).padStart(2, '0')}`, town, major, S.config.grad_years[i % S.config.grad_years.length], avatar(a, b, i), `practice:${i}`, JSON.stringify(tags), t)),
       setSetting(db, 'rush_practice', JSON.stringify({ by: ctx.user.id, at: t, prev, as: null })),
-      setSetting(db, 'rush_open', '1'), setSetting(db, 'rush_open_at', t),
+      ...startStmts(db, S, Date.parse(t)),
       auditStmt(ctx, { action: 'rush.practice', entity_type: 'rush', summary: `${who} started a rush practice run` }),
     ]);
     // Pretend ratings from other brothers so the board's lists have something in them.
@@ -624,9 +651,11 @@ async function setPractice(ctx) {
   const P = S.practice, where = 'pnm_id IN (SELECT id FROM rush_pnms WHERE created_at >= ?1)';
   await db.batch([
     db.prepare(`DELETE FROM rush_interview_ratings WHERE queue_id IN (SELECT id FROM rush_queue WHERE ${where})`).bind(P.at),
-    ...['rush_queue', 'rush_ratings', 'rush_comments', 'rush_looks', 'rush_assignments', 'rush_photos', 'rush_signup_log'].map((tb) => db.prepare(`DELETE FROM ${tb} WHERE ${where}`).bind(P.at)),
+    db.prepare('DELETE FROM rush_actions WHERE at >= ?').bind(P.at),
+    ...['rush_queue', 'rush_ratings', 'rush_pre_ratings', 'rush_comments', 'rush_looks', 'rush_assignments', 'rush_photos', 'rush_signup_log'].map((tb) => db.prepare(`DELETE FROM ${tb} WHERE ${where}`).bind(P.at)),
     db.prepare('DELETE FROM rush_pnms WHERE created_at >= ?').bind(P.at),
     setSetting(db, 'rush_launched', P.prev.launched), setSetting(db, 'rush_open', P.prev.open), setSetting(db, 'rush_open_at', P.prev.open_at),
+    setSetting(db, 'rush_night', P.prev.night || '0'), setSetting(db, 'rush_bell', P.prev.bell || ''),
     db.prepare("DELETE FROM settings WHERE key = 'rush_practice'"),
     auditStmt(ctx, { action: 'rush.practice', entity_type: 'rush', summary: `${who} ended the rush practice run` }),
   ]);
@@ -643,7 +672,8 @@ async function practiceAs(ctx) {
   if (role !== 'top') {
     const needsRoom = role === 'interviewer' || role === 'runner';
     const rooms = interviewRooms(S.layout);
-    const room = needsRoom ? (rooms.find((r) => r.id === ctx.body.room) || rooms[0] || {}).id || null : null;
+    const room = role === 'runner' && ctx.body.room === BID_RUNNER ? BID_RUNNER
+      : needsRoom ? (rooms.find((r) => r.id === ctx.body.room) || rooms[0] || {}).id || null : null;
     as = { role, room, lead: role === 'interviewer' };
   }
   await setSetting(db, 'rush_practice', JSON.stringify({ ...S.practice, as })).run();
@@ -676,11 +706,11 @@ async function erase(ctx) {
   const where = 'pnm_id IN (SELECT id FROM rush_pnms WHERE deleted_at IS NOT NULL)';
   const res = await db.batch([
     db.prepare(`DELETE FROM rush_interview_ratings WHERE queue_id IN (SELECT id FROM rush_queue WHERE ${where})`),
-    ...['rush_queue', 'rush_ratings', 'rush_comments', 'rush_looks', 'rush_assignments', 'rush_photos'].map((t) => db.prepare(`DELETE FROM ${t} WHERE ${where}`)),
+    ...['rush_queue', 'rush_ratings', 'rush_pre_ratings', 'rush_comments', 'rush_looks', 'rush_assignments', 'rush_photos', 'rush_actions'].map((t) => db.prepare(`DELETE FROM ${t} WHERE ${where}`)),
     db.prepare('DELETE FROM rush_pnms WHERE deleted_at IS NOT NULL'),
     auditStmt(ctx, { action: 'rush.erase', entity_type: 'rush', summary: `${firstName(ctx.user.name)} permanently erased the deleted PNMs` }),
   ]);
-  return { erased: res[7].meta.changes };
+  return { erased: res[9].meta.changes };
 }
 
 async function exportCsv(ctx) {
@@ -689,12 +719,11 @@ async function exportCsv(ctx) {
     `SELECT p.first_name, p.last_name, p.phone, p.instagram, p.hometown, p.high_school, p.major, p.grad_year, p.status, p.in_house, p.interests, p.created_at,
             (SELECT count(*) FROM rush_ratings r WHERE r.pnm_id = p.id) AS ratings,
             (SELECT round(avg(value), 2) FROM rush_ratings r WHERE r.pnm_id = p.id) AS average,
-            (SELECT round(avg(value), 1) FROM rush_looks l WHERE l.pnm_id = p.id) AS looks,
             (SELECT group_concat(q.outcome, ' / ') FROM rush_queue q WHERE q.pnm_id = p.id AND q.state = 'closed') AS interviews,
             (SELECT group_concat(u.name || ': ' || c.body, ' | ') FROM rush_comments c JOIN users u ON u.id = c.user_id WHERE c.pnm_id = p.id AND c.body != '') AS notes
      FROM rush_pnms p WHERE p.deleted_at IS NULL ORDER BY p.last_name COLLATE NOCASE, p.first_name COLLATE NOCASE`
   ).all();
-  const cols = ['first_name', 'last_name', 'phone', 'instagram', 'hometown', 'high_school', 'major', 'grad_year', 'status', 'in_house', 'ratings', 'average', 'looks', 'interviews', 'interests', 'notes', 'created_at'];
+  const cols = ['first_name', 'last_name', 'phone', 'instagram', 'hometown', 'high_school', 'major', 'grad_year', 'status', 'in_house', 'ratings', 'average', 'interviews', 'interests', 'notes', 'created_at'];
   // A leading ' stops a spreadsheet from running a cell that starts with = + - or @ as a formula.
   const cell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   const csv = [cols.join(','), ...results.map((r) => cols.map((c) => cell(c === 'interests' ? parse(r[c], []).join(', ') : r[c])).join(','))].join('\r\n');
@@ -766,7 +795,7 @@ async function signup(ctx) {
 // ---------- every minute: remind brothers who are here but haven't rated in a while ----------
 
 export async function rushCron(env) {
-  const db = env.DB, S = await loadSettings(db);
+  const db = env.DB, S = await tick(env, await loadSettings(db), null);
   if (!S.open || !S.openAt || S.practice) return;
   const cutoff = new Date(Date.now() - S.config.nudge_min * 60000).toISOString();
   if (S.openAt > cutoff) return;
@@ -807,10 +836,12 @@ export const rushRoutes = [
   ['DELETE', '/api/rush/pnms/:id', removePnm],
   ['GET', '/api/rush/brothers', brothers],
   ['POST', '/api/rush/assign', assign],
-  ['POST', '/api/rush/bell', ringBell],
   ['POST', '/api/rush/queue', addQueue],
   ['DELETE', '/api/rush/queue/:id', removeQueue],
   ['POST', '/api/rush/queue/:id/go', go],
+  ['POST', '/api/rush/queue/:id/in', runnerIn],
+  ['POST', '/api/rush/queue/:id/skip', skip],
+  ['POST', '/api/rush/pnms/:id/bid-in', bidIn],
   ['POST', '/api/rush/queue/:id/start', start],
   ['POST', '/api/rush/queue/:id/done', done],
   ['POST', '/api/rush/queue/:id/rate', rateInterview],
@@ -819,7 +850,6 @@ export const rushRoutes = [
   ['PUT', '/api/rush/roles', setRole],
   ['PUT', '/api/rush/layout', saveLayout],
   ['PUT', '/api/rush/config', saveConfig],
-  ['POST', '/api/rush/prepared', setPrepared],
   ['POST', '/api/rush/open', setOpen],
   ['POST', '/api/rush/launch', setLaunched],
   ['POST', '/api/rush/practice', setPractice],
