@@ -170,12 +170,22 @@ function Main({ me, refreshMe }) {
   }), [me, refreshMe, showToast, openEventId, focus, dataVersion, go, openApp, goHome, appId]);
 
   const app = appById(appId);
-  const tabs = [
-    { id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' },
-    ...(app ? app.tabs.filter((t) => !t.show || t.show(me)) : []),
-    ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin),
-  ];
+  // Inside an app its own tabs get their own bigger row on top; Apps, Profile and Admin sit smaller underneath.
+  const own = app ? app.tabs.filter((t) => !t.show || t.show(me)) : [];
+  const shared = [{ id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' }, ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin)];
+  const two = own.length > 0;
+  useEffect(() => { document.documentElement.classList.toggle('in-app', two); }, [two]);
   const badge = (t) => (t.badge ? t.badge(me) : t.id === 'admin' ? me.pendingResets + me.pendingRoles : 0);
+  const tabButton = (t, kind) => {
+    const n = badge(t);
+    return (
+      <button key={t.id} className={`tab ${kind} ${tab === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} aria-current={tab === t.id}>
+        <Icon name={t.icon} />
+        <span className="tab-label">{typeof t.label === 'function' ? t.label(me) : t.label}</span>
+        {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+      </button>
+    );
+  };
   const pick = (id) => {
     if (id !== tab) haptic();
     if (id === 'home') goHome(); else setTab(id);
@@ -194,17 +204,9 @@ function Main({ me, refreshMe }) {
         )))}
         <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
         {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
-        <nav className="tabbar">
-          {tabs.map((t) => {
-            const n = badge(t);
-            return (
-              <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} aria-current={tab === t.id}>
-                <Icon name={t.icon} />
-                {typeof t.label === 'function' ? t.label(me) : t.label}
-                {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
-              </button>
-            );
-          })}
+        <nav className={`tabbar${two ? ' two' : ''}`}>
+          {two && <div className="tabbar-app" aria-label={app.name}>{own.map((t) => tabButton(t, 'app'))}</div>}
+          <div className="tabbar-main">{shared.map((t) => tabButton(t, ''))}</div>
         </nav>
       </div>
       {scan && <ScanSheet key={JSON.stringify(scan)} {...scan} onClose={() => setScan(null)} />}

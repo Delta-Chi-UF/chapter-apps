@@ -183,6 +183,19 @@ a { color: var(--accent); }
 .tab svg { width: 26px; height: 26px; }
 .tab.on { color: var(--accent); }
 .tab .badge-dot { top: 2px; right: calc(50% - 22px); }
+.tabbar { flex-direction: column; }
+.tabbar-main { display: flex; flex: 1; }
+/* Inside an app: its own tabs on a bigger row above Apps, Profile and Admin. */
+.tabbar-app { display: flex; gap: 8px; padding: 7px 12px 3px; }
+.tab.app { flex-direction: row; justify-content: center; gap: 7px; height: 44px; padding: 0 10px; border-radius: 14px; min-width: 0;
+  background: var(--fill); color: var(--text); font-size: 15px; font-weight: 600; }
+.tab.app svg { width: 22px; height: 22px; flex: none; }
+.tab.app .tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab.app.on { background: var(--accent); color: #fff; }
+.tab.app .badge-dot { top: -5px; right: 6px; }
+.tabbar.two .tabbar-main .tab { padding: 4px 0 2px; font-size: 10px; gap: 1px; }
+.tabbar.two .tabbar-main .tab svg { width: 21px; height: 21px; }
+.tabbar.two .tabbar-main .tab .badge-dot { top: 0; right: calc(50% - 20px); }
 
 /* ---------- controls ---------- */
 .seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }

@@ -21,6 +21,7 @@ button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .f
 .cell.sel:active .num { background: var(--text); }
 .tab.on svg { stroke-width: 2.4; }
 .tabbar { height: var(--tabbar-h); }
+html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row tab bar inside an app */
 
 /* ---------- segmented control with a sliding thumb ---------- */
 .seg { position: relative; gap: 0; }
