@@ -1,5 +1,6 @@
-// Requests app › Receipts (spring update phase 9, migration 0029).
-// Every brother submits a receipt (photo, budget, item, cost, how he paid). Approval follows the bylaws:
+// Requests app › Reimbursements (spring update phase 9, migration 0029; renamed from Receipts in round 2).
+// Every brother sends a request (item, cost, budget, how he paid, and a receipt photo if he has one; he can add
+// the photo later while it waits). Approval follows the bylaws:
 // B and D approve; over $100, A, B and D. Nobody approves his own receipt: A stands in for his position
 // (or, when A is already needed, that position is simply dropped). Personal-payment receipts become
 // reimbursements the D marks paid. Budgets and totals are for A, B and D only, per semester.
@@ -122,9 +123,11 @@ async function csv(ctx) {
   });
 }
 
+// Round 2: the receipt photo is optional (null/empty = none).
 function readPhoto(v) {
+  if (v == null || v === '') return null;
   if (typeof v !== 'string' || v.length > 1400000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) {
-    throw new HttpError(400, 'Add a photo of the receipt (a JPEG or PNG)');
+    throw new HttpError(400, 'The receipt photo must be a JPEG or PNG');
   }
   return v;
 }
@@ -150,13 +153,13 @@ async function create(ctx) {
   const needs = needsFor(cost, myKeys(ctx));
   const t = now();
   const r = await db.prepare(`INSERT INTO receipts (user_id, budget_id, term, item, cost_cents, method, purchased_on, note, needs, has_photo, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id`).bind(ctx.user.id, budget ? budget.id : null, term, item, cost, method, day, note, JSON.stringify(needs), t).first();
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`).bind(ctx.user.id, budget ? budget.id : null, term, item, cost, method, day, note, JSON.stringify(needs), photo ? 1 : 0, t).first();
   await db.batch([
-    db.prepare('INSERT INTO receipt_photos (receipt_id, photo) VALUES (?, ?)').bind(r.id, photo),
-    auditStmt(ctx, { action: 'receipt.new', entity_type: 'receipt', entity_id: r.id, summary: `${firstName(ctx.user.name)} sent a receipt: ${item}, ${money(cost)}${budget ? ` (${budget.name})` : ''}` }),
+    ...(photo ? [db.prepare('INSERT INTO receipt_photos (receipt_id, photo) VALUES (?, ?)').bind(r.id, photo)] : []),
+    auditStmt(ctx, { action: 'receipt.new', entity_type: 'receipt', entity_id: r.id, summary: `${firstName(ctx.user.name)} asked to be reimbursed: ${item}, ${money(cost)}${budget ? ` (${budget.name})` : ''}${photo ? '' : ', no receipt'}` }),
   ]);
   await bump(db, key, 3600);
-  push(ctx, await approverIds(db, needs), 'Receipt to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)}${budget ? ` from ${budget.name}` : ''}`);
+  push(ctx, await approverIds(db, needs), 'Reimbursement to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)}${budget ? ` from ${budget.name}` : ''}`);
   return { id: r.id, needs };
 }
 
@@ -192,12 +195,27 @@ async function decide(ctx) {
   stmts.push(auditStmt(ctx, { action: approve ? 'receipt.approve' : 'receipt.deny', entity_type: 'receipt', entity_id: r.id,
     summary: `${firstName(ctx.user.name)} ${approve ? 'approved' : 'denied'} the receipt "${r.item}" (${money(r.cost_cents)}) as ${mine.join(' and ')}${note ? `: ${note}` : ''}` }));
   await db.batch(stmts);
-  if (!approve) push(ctx, [r.user_id], 'Receipt denied', `${r.item} (${money(r.cost_cents)}): ${note}`);
+  if (!approve) push(ctx, [r.user_id], 'Reimbursement denied', `${r.item} (${money(r.cost_cents)}): ${note}`);
   else if (finished) {
-    push(ctx, [r.user_id], 'Receipt approved', `${r.item} (${money(r.cost_cents)})${r.method === 'personal' ? '. The D will pay you back.' : ''}`);
+    push(ctx, [r.user_id], 'Reimbursement approved', `${r.item} (${money(r.cost_cents)})${r.method === 'personal' ? '. The D will pay you back.' : ''}`);
     if (r.method === 'personal') push(ctx, await holderIds(db, 'D'), 'Reimbursement to pay', `${r.item}, ${money(r.cost_cents)}`);
   }
   return { ok: true, status };
+}
+
+// The sender adds (or replaces) the receipt photo while it still waits. No push: approvers see it when they open it.
+async function addPhoto(ctx) {
+  const db = ctx.env.DB, r = await find(db, int(ctx.params.id, 'Receipt'));
+  if (r.user_id !== ctx.user.id) throw new HttpError(403, 'You can only add a photo to your own request');
+  if (r.status !== 'pending') throw new HttpError(409, 'It was already decided');
+  const photo = readPhoto(ctx.body.photo);
+  if (!photo) throw new HttpError(400, 'Take or pick a photo of the receipt');
+  await db.batch([
+    db.prepare('INSERT OR REPLACE INTO receipt_photos (receipt_id, photo) VALUES (?, ?)').bind(r.id, photo),
+    db.prepare('UPDATE receipts SET has_photo = 1 WHERE id = ?').bind(r.id),
+    auditStmt(ctx, { action: 'receipt.photo', entity_type: 'receipt', entity_id: r.id, summary: `${firstName(ctx.user.name)} added the receipt photo to "${r.item}"` }),
+  ]);
+  return { ok: true };
 }
 
 // The sender takes back a receipt nobody has decided on.
@@ -321,6 +339,7 @@ export const requestRoutes = [
   ['GET', '/api/requests/csv', csv],
   ['POST', '/api/receipts', create],
   ['GET', '/api/receipts/:id/photo', photo],
+  ['PUT', '/api/receipts/:id/photo', addPhoto],
   ['POST', '/api/receipts/:id/decide', decide],
   ['DELETE', '/api/receipts/:id', remove],
   ['POST', '/api/receipts/:id/paid', paid],

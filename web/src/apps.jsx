@@ -96,12 +96,12 @@ export const APPS = [
     // Receipts and reimbursements (B and D approve, A too over $100; budgets for A, B, D) and the concern forms to the G.
     id: 'requests',
     name: 'Requests',
-    blurb: 'Receipts, budgets and concern forms',
+    blurb: 'Reimbursements, budgets and concern forms',
     icon: '/icons/app-requests.png',
     path: '/requests',
     show: (me) => me.user.member === 'active',
     tabs: [
-      { id: 'requests', label: 'Receipts', icon: 'doc', render: (active) => <Receipts active={active} />, badge: (me) => me.badges.receipts },
+      { id: 'requests', label: 'Reimbursements', icon: 'doc', render: (active) => <Receipts active={active} />, badge: (me) => me.badges.receipts },
       { id: 'concerns', label: 'Concerns', icon: 'flag', render: (active) => <Concerns active={active} />, badge: (me) => me.badges.concerns },
     ],
     badge: (me) => (me.badges.receipts || 0) + (me.badges.concerns || 0),

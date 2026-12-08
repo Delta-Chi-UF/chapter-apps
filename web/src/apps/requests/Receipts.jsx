@@ -5,8 +5,8 @@ import { ActionSheet, Icon, Page, Screen, Segmented, Sheet, Spinner, useLoad } f
 import { fmtDate, todayKey } from '../../../../shared/time.js';
 import './requests.css';
 
-// Requests app › Receipts (spring update phase 9; worker/apps/requests/requests.js).
-// Everyone: send a receipt, see his own. B and D (A too over $100): approve. The D: pay back reimbursements.
+// Requests app › Reimbursements (spring update phase 9, renamed in round 2; worker/apps/requests/requests.js).
+// Everyone: request a reimbursement (receipt photo optional; he can add it later while it waits), see his own. B and D (A too over $100): approve. The D: pay back reimbursements.
 // A, B and D: budgets with live totals, every receipt of a semester, CSV.
 
 export const cents = (c) => `$${(c / 100).toFixed(2).replace(/\.00$/, '')}`;
@@ -25,6 +25,7 @@ function ReceiptRow({ r, who, onOpen }) {
         <div className="rq-item">{r.item}</div>
         <div className="sub">{who ? `${r.user_name} · ` : ''}{r.budget_name || 'No budget'} · {fmtDate(r.purchased_on, { dow: false })}</div>
         <Chip status={r.status} />
+        {!r.has_photo && <span className="rq-chip none">No receipt</span>}
         {r.status === 'pending' && <span className="sub rq-wait"> needs {leftKeys(r).join(', ')}</span>}
       </div>
       <span className="rq-amt">{cents(r.cost_cents)}</span>
@@ -45,11 +46,11 @@ export default function Receipts({ active }) {
     try { const r = await api('/api/budgets/copy', { method: 'POST' }); toast(`Copied the ${termName(r.from)} budgets`); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   return (
-    <Screen title="Receipts" right={<BellButton />}>
+    <Screen title="Reimbursements" right={<BellButton />}>
       <div className="rq">
         {error ? <div className="empty">{error.message}</div> : !d ? <Spinner /> : (
           <>
-            <button className="btn rq-send" onClick={() => setSend(true)}><Icon name="camera" size={20} />Send a receipt</button>
+            <button className="btn rq-send" onClick={() => setSend(true)}><Icon name="plus" size={20} />Request a reimbursement</button>
 
             {d.waiting.length > 0 && (
               <>
@@ -74,18 +75,18 @@ export default function Receipts({ active }) {
                   {d.budgets.map((b) => <BudgetRow key={b.id} b={b} onClick={() => setBudget(b)} />)}
                   <button className="row" onClick={() => setBudget({})}><Icon name="plus" className="ico" /><div className="grow rq-link">Add a budget</div></button>
                   {!d.budgets.length && <button className="row" onClick={copy}><Icon name="repeat" className="ico" /><div className="grow rq-link">Copy last semester's budgets</div></button>}
-                  <button className="row" onClick={() => setAll(true)}><Icon name="list" className="ico" /><div className="grow">Every receipt and CSV</div><Icon name="right" className="chev" /></button>
+                  <button className="row" onClick={() => setAll(true)}><Icon name="list" className="ico" /><div className="grow">Every request and CSV</div><Icon name="right" className="chev" /></button>
                 </div>
-                <p className="list-foot">Spent counts approved receipts. Only A, B and D see budgets.</p>
+                <p className="list-foot">Spent counts approved requests. Only A, B and D see budgets.</p>
               </>
             )}
 
-            <div className="list-title">Your receipts</div>
+            <div className="list-title">Your requests</div>
             <div className="list">
-              {!d.mine.length && <div className="row"><div className="grow sub">None yet. Bought something for the chapter? Send the receipt here.</div></div>}
+              {!d.mine.length && <div className="row"><div className="grow sub">None yet. Bought something for the chapter? Ask to be reimbursed here.</div></div>}
               {d.mine.map((r) => <ReceiptRow key={r.id} r={r} onOpen={setOpen} />)}
             </div>
-            <p className="list-foot">B and D approve receipts, and A too over $100. If you paid with your own money, the D pays you back once it's approved.</p>
+            <p className="list-foot">B and D approve, and A too over $100. If you paid with your own money, the D pays you back once it's approved.</p>
           </>
         )}
       </div>
@@ -118,23 +119,19 @@ function SendSheet({ d, onClose, onSent }) {
   const [busy, setBusy] = useState(false);
   const set = (o) => setF({ ...f, ...o });
   const costCents = Math.round(parseFloat(f.cost.replace(/[$,]/g, '')) * 100);
-  const ok = photo && f.item.trim().length >= 2 && costCents > 0 && f.purchased_on;
+  const ok = f.item.trim().length >= 2 && costCents > 0 && f.purchased_on;
   const send = async () => {
     setBusy(true);
     try {
       await api('/api/receipts', { method: 'POST', body: { ...f, budget_id: f.budget_id || null, cost_cents: costCents, photo } });
-      toast('Receipt sent for approval');
+      toast('Sent for approval');
       onSent();
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
-    <Sheet title="Send a receipt" onClose={onClose} right={busy ? 'Sending…' : 'Send'} onRight={send} rightDisabled={busy || !ok}>
-      <label className={`rq-photo${photo ? ' on' : ''}`}>
-        {photo ? <img src={photo} alt="Receipt" /> : <><Icon name="camera" size={28} /><span>Take a photo of the receipt</span></>}
-        <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && resizePhoto(e.target.files[0], 1600).then(setPhoto, () => toast("Couldn't read that photo", 'error'))} />
-      </label>
+    <Sheet title="Request a reimbursement" onClose={onClose} right={busy ? 'Sending…' : 'Send'} onRight={send} rightDisabled={busy || !ok}>
       <div className="list">
-        <label className="row stack"><span className="sub">What you bought</span><input value={f.item} onChange={(e) => set({ item: e.target.value })} placeholder="Ice and cups for the mixer" maxLength={120} /></label>
+        <label className="row stack"><span className="sub">What it was for</span><input value={f.item} onChange={(e) => set({ item: e.target.value })} placeholder="Ice and cups for the mixer" maxLength={120} /></label>
         <label className="row"><span className="label">Cost</span><input inputMode="decimal" value={f.cost} onChange={(e) => set({ cost: e.target.value.replace(/[^\d.$,]/g, '') })} placeholder="$0.00" /></label>
         <label className="row"><span className="label">Budget</span>
           <select value={f.budget_id} onChange={(e) => set({ budget_id: e.target.value })}>
@@ -144,6 +141,13 @@ function SendSheet({ d, onClose, onSent }) {
         </label>
         <label className="row"><span className="label">Bought on</span><input type="date" value={f.purchased_on} max={todayKey()} onChange={(e) => set({ purchased_on: e.target.value })} /></label>
       </div>
+      <div className="list-title">Receipt photo, if you have one</div>
+      <label className={`rq-photo small${photo ? ' on' : ''}`}>
+        {photo ? <img src={photo} alt="Receipt" /> : <><Icon name="camera" size={24} /><span>Take or pick a photo</span></>}
+        <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && resizePhoto(e.target.files[0], 1600).then(setPhoto, () => toast("Couldn't read that photo", 'error'))} />
+      </label>
+      {photo ? <button className="link-btn" style={{ margin: '0 4px 8px' }} onClick={() => setPhoto(null)}>Remove photo</button>
+        : <p className="muted small" style={{ margin: '0 4px 8px' }}>No receipt? Send it anyway. You can add the photo later while it waits.</p>}
       <div className="list-title">How you paid</div>
       <Segmented options={[['card', 'Chapter card'], ['personal', 'My money'], ['other', 'Other']]} value={f.method} onChange={(v) => set({ method: v })} />
       {f.method === 'personal' && <p className="muted small" style={{ margin: '8px 4px 0' }}>Once it's approved, the D pays you back.</p>}
@@ -161,6 +165,12 @@ function ReceiptPage({ r, d, onBack, onChanged }) {
   const [note, setNote] = useState('');
   const [ask, setAsk] = useState(null);
   const mine = r.user_id === me.user.id;
+  const [adding, setAdding] = useState(false);
+  const addPhoto = async (file) => {
+    setAdding(true);
+    try { await api(`/api/receipts/${r.id}/photo`, { method: 'PUT', body: { photo: await resizePhoto(file, 1600) } }); toast('Receipt photo added'); onChanged(); }
+    catch (e) { toast(e.message || "Couldn't read that photo", 'error'); } finally { setAdding(false); }
+  };
   const myLeft = r.status === 'pending' && !mine ? leftKeys(r).filter((k) => d && d.me.keys.includes(k)) : [];
   const b = d && d.budgets && d.budgets.find((x) => x.id === r.budget_id);
   const after = b && r.status === 'pending' ? b.spent_cents + r.cost_cents : null;
@@ -168,10 +178,14 @@ function ReceiptPage({ r, d, onBack, onChanged }) {
     try { await api(path, { method: path.endsWith(`/${r.id}`) ? 'DELETE' : 'POST', body }); toast(msg); onChanged(); } catch (e) { toast(e.message, 'error'); }
   };
   return (
-    <Page title="Receipt" back="Receipts" onBack={onBack}>
+    <Page title="Reimbursement" back="Reimbursements" onBack={onBack}>
       <div className="rq">
         {r.has_photo && <a href={`/api/receipts/${r.id}/photo`} target="_blank" rel="noopener noreferrer"><img className="rq-full" src={`/api/receipts/${r.id}/photo`} alt="Receipt" /></a>}
-        <div className="rq-head"><div><div className="rq-item big">{r.item}</div><Chip status={r.status} /></div><div className="rq-amt big">{cents(r.cost_cents)}</div></div>
+        {!r.has_photo && (mine && r.status === 'pending'
+          ? <label className="rq-photo small"><Icon name="camera" size={24} /><span>{adding ? 'Adding…' : 'Add the receipt photo'}</span>
+              <input type="file" accept="image/*" hidden disabled={adding} onChange={(e) => e.target.files[0] && addPhoto(e.target.files[0])} /></label>
+          : null)}
+        <div className="rq-head"><div><div className="rq-item big">{r.item}</div><Chip status={r.status} />{!r.has_photo && <span className="rq-chip none">No receipt</span>}</div><div className="rq-amt big">{cents(r.cost_cents)}</div></div>
         <div className="list">
           <div className="row"><div className="grow">Sent by</div><span className="val">{r.user_name}</span></div>
           <div className="row"><div className="grow">Budget</div><span className="val">{r.budget_name || 'Not sure'}</span></div>
@@ -198,16 +212,16 @@ function ReceiptPage({ r, d, onBack, onChanged }) {
             <button className="btn danger" onClick={() => setDeny(true)}>Deny</button>
           </div>
         )}
-        {mine && r.status === 'pending' && <button className="btn danger" onClick={() => setAsk('back')}>Take back this receipt</button>}
+        {mine && r.status === 'pending' && <button className="btn danger" onClick={() => setAsk('back')}>Take back this request</button>}
         {d.me.pays && r.status === 'approved' && r.method === 'personal' && <button className="btn" onClick={() => setAsk('paid')}>Paid back {cents(r.cost_cents)}</button>}
       </div>
       {deny && (
-        <Sheet title="Deny receipt" onClose={() => setDeny(false)} right="Deny" onRight={() => run(`/api/receipts/${r.id}/decide`, { approve: false, note }, 'Denied')} rightDisabled={note.trim().length < 2}>
+        <Sheet title="Deny request" onClose={() => setDeny(false)} right="Deny" onRight={() => run(`/api/receipts/${r.id}/decide`, { approve: false, note }, 'Denied')} rightDisabled={note.trim().length < 2}>
           <p className="muted small" style={{ margin: '0 4px 12px' }}>{r.user_name} gets a notification with your reason.</p>
           <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why?" maxLength={200} />
         </Sheet>
       )}
-      {ask === 'back' && <ActionSheet title="Take back this receipt?" onClose={() => setAsk(null)} options={[{ label: 'Take it back', destructive: true, onClick: () => run(`/api/receipts/${r.id}`, undefined, 'Taken back') }]} />}
+      {ask === 'back' && <ActionSheet title="Take back this request?" onClose={() => setAsk(null)} options={[{ label: 'Take it back', destructive: true, onClick: () => run(`/api/receipts/${r.id}`, undefined, 'Taken back') }]} />}
       {ask === 'paid' && <ActionSheet title={`Paid ${r.user_name} back ${cents(r.cost_cents)}? He gets a notification.`} onClose={() => setAsk(null)}
         options={[{ label: 'Mark paid back', onClick: () => run(`/api/receipts/${r.id}/paid`, {}, 'Marked paid back') }]} />}
     </Page>
@@ -223,7 +237,7 @@ function AllPage({ onBack }) {
   const list = a ? a.receipts.filter((r) => !q || `${r.item} ${r.user_name} ${r.budget_name || ''}`.toLowerCase().includes(q.toLowerCase())) : [];
   const spent = a ? a.budgets.reduce((s, b) => s + b.spent_cents, 0) : 0, alloc = a ? a.budgets.reduce((s, b) => s + b.allocated_cents, 0) : 0;
   return (
-    <Page title="Every receipt" back="Receipts" onBack={onBack}>
+    <Page title="Every request" back="Reimbursements" onBack={onBack}>
       <div className="rq">
         {error ? <div className="empty">{error.message}</div> : !a ? <Spinner /> : (
           <>
@@ -235,9 +249,9 @@ function AllPage({ onBack }) {
               <a className="row" href={`/api/requests/csv?term=${a.term}`} download><Icon name="doc" className="ico" /><div className="grow rq-link">Download CSV</div></a>
             </div>
             {a.budgets.length > 0 && <div className="list">{a.budgets.map((b) => <BudgetRow key={b.id} b={b} onClick={() => setQ(b.name)} />)}</div>}
-            <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search receipts" />
+            <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search requests" />
             <div className="list">
-              {!list.length && <div className="row"><div className="grow sub">No receipts.</div></div>}
+              {!list.length && <div className="row"><div className="grow sub">No requests.</div></div>}
               {list.map((r) => <ReceiptRow key={r.id} r={r} who onOpen={setOpen} />)}
             </div>
           </>
