@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
-import { api, catStyle, cls, ago, fmtStamp } from './lib.js';
+import { api, catStyle, cls, ago, fmtStamp, resizeImage } from './lib.js';
 import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton, Segmented } from './ui.jsx';
 import { todayKey, addDays, fmtDate, dateKey } from '../../shared/time.js';
 import { Heatmap, Schedules } from './Heatmap.jsx';
@@ -24,6 +24,8 @@ const SECTIONS = [
 
 const MEMBER = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' };
 const isAB = (me) => me.perms.pos.includes('A') || me.perms.pos.includes('B');
+// A, B and C edit brothers' profiles (round 2; PUT /api/admin/users/:id/profile).
+const editsProfiles = (me) => ['A', 'B', 'C'].some((k) => me.perms.pos.includes(k));
 // A, B, C and D see each brother's money flag (phase 8, /api/money/flags).
 const seesMoney = (me) => ['A', 'B', 'C', 'D'].some((k) => me.perms.pos.includes(k));
 
@@ -97,6 +99,7 @@ function People() {
   const [inviteRoles, setInviteRoles] = useState([]);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
+  const [fix, setFix] = useState(null); // fix-up mode: { ids, i }
   const roleName = useMemo(() => new Map((roles.data || []).map((r) => [r.id, r.name])), [roles.data]);
 
   async function invite(e) {
@@ -155,7 +158,7 @@ function People() {
 
       <div className="list-title">Brothers ({(users.data || []).filter((u) => u.status === 'active').length})</div>
       <input className="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      {isAB(me) && users.data && (
+      {(isAB(me) || editsProfiles(me)) && users.data && (
         <div className="chips" style={{ margin: '0 0 12px' }}>
           <button className={cls('chip', filter === 'all' && 'on')} onClick={() => setFilter('all')}>All</button>
           {Object.entries(FILTERS).map(([k, f]) => (
@@ -166,6 +169,9 @@ function People() {
             {classes.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
+      )}
+      {filter === 'incomplete' && editsProfiles(me) && list.length > 0 && (
+        <button className="btn" style={{ margin: '0 0 12px' }} onClick={() => setFix({ ids: list.map((u) => u.id), i: 0 })}>Fix them one by one ({list.length})</button>
       )}
       {!users.data ? <Spinner /> : (
         <div className="list">
@@ -184,6 +190,12 @@ function People() {
       )}
       <Graduate onChanged={users.reload} />
       {sel && <UserSheet user={sel} flag={flags.data && flags.data[sel.id]} roles={roles.data || []} onClose={() => setOpen(null)} onChanged={users.reload} />}
+      {fix && users.data && (() => {
+        const u = users.data.find((x) => x.id === fix.ids[fix.i]);
+        const next = () => (fix.i + 1 < fix.ids.length ? setFix({ ...fix, i: fix.i + 1 }) : (setFix(null), toast('That was the last one')));
+        return u ? <ProfileEdit key={u.id} user={u} step={{ i: fix.i, n: fix.ids.length }} onClose={() => setFix(null)} onSkip={next}
+          onSaved={() => { users.reload(); next(); }} /> : null;
+      })()}
     </>
   );
 }
@@ -223,9 +235,59 @@ function Graduate({ onChanged }) {
   );
 }
 
+// A, B and C edit a brother's name, photo, pledge class, grad year and phone. No push to him; undo in Edit history.
+// In fix-up mode (step) it shows "3 of 12" with Skip, and Save moves to the next brother.
+function ProfileEdit({ user: u, step, onClose, onSaved, onSkip }) {
+  const { toast } = useApp();
+  const { data: classes } = useLoad(() => api('/api/pledge-classes'), []);
+  const [f, setF] = useState({ name: u.name || '', grad_year: u.grad_year || '', pledge_class_id: u.pledge_class_id || '', phone: u.phone || '' });
+  const [photo, setPhoto] = useState(undefined); // undefined = keep, null = remove, data URL = new
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const shown = photo === undefined ? u : photo === null ? { ...u, photo_url: null } : { ...u, photo_url: photo };
+  const missing = [!f.phone && 'phone', !f.grad_year && 'grad year', !f.pledge_class_id && 'pledge class'].filter(Boolean);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const body = { ...f, ...(photo !== undefined ? { photo } : {}) };
+      const r = await api(`/api/admin/users/${u.id}/profile`, { method: 'PUT', body });
+      toast(r.changed.length ? 'Profile saved' : 'Nothing changed');
+      onSaved();
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet title={step ? `${step.i + 1} of ${step.n}` : 'Edit profile'} onClose={onClose} left={step ? 'Stop' : 'Cancel'}
+      right={busy ? 'Saving…' : step ? 'Save & next' : 'Save'} onRight={save} rightDisabled={busy || f.name.trim().length < 2}>
+      <div className="profile-head">
+        <Avatar user={shown} size={72} />
+        <div className="muted small">{u.email}</div>
+        <div style={{ display: 'flex', gap: 16, marginTop: 6 }}>
+          <label className="link-btn">{shown.photo_url ? 'Change photo' : 'Add photo'}
+            <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && resizeImage(e.target.files[0]).then(setPhoto, () => toast("Couldn't read that photo", 'error'))} /></label>
+          {shown.photo_url && <button className="link-btn danger" onClick={() => setPhoto(null)}>Remove photo</button>}
+        </div>
+      </div>
+      <div className="list">
+        <label className="row"><span className="label">Name</span><input value={f.name} onChange={set('name')} maxLength={80} /></label>
+        <label className="row"><span className="label">Pledge class</span>
+          <select value={f.pledge_class_id} onChange={set('pledge_class_id')}>
+            <option value="">{u.pledge_class && !u.pledge_class_id ? `${u.pledge_class} (typed)` : 'Not set'}</option>
+            {(classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="row"><span className="label">Grad year</span><input value={f.grad_year} onChange={set('grad_year')} inputMode="numeric" placeholder="—" maxLength={4} /></label>
+        <label className="row"><span className="label">Phone</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="—" maxLength={30} /></label>
+      </div>
+      <p className="list-foot">{missing.length ? `Still missing: ${missing.join(', ')}. ` : ''}He isn't notified. Email, password and member status aren't changed here. Undo is in Edit history.</p>
+      {step && <button className="btn secondary" onClick={onSkip}>Skip him</button>}
+    </Sheet>
+  );
+}
+
 function UserSheet({ user: u, flag, roles, onClose, onChanged }) {
   const { me, toast, refreshMe } = useApp();
   const [ask, setAsk] = useState(false);
+  const [edit, setEdit] = useState(false);
   const setRole = (role_id, on) => run(toast, () => api(`/api/admin/users/${u.id}/roles`, { method: 'POST', body: { role_id, on } })).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
   const setStatus = (status) => run(toast, () => api(`/api/admin/users/${u.id}/status`, { method: 'POST', body: { status } }), status === 'active' ? 'Reactivated' : 'Deactivated and signed out everywhere').then(onChanged);
   const setMember = (member) => run(toast, () => api(`/api/admin/users/${u.id}/member`, { method: 'POST', body: { member } }), `Now ${MEMBER[member]}`).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
@@ -249,6 +311,7 @@ function UserSheet({ user: u, flag, roles, onClose, onChanged }) {
         <Row label="Last opened the app"><span className="val">{u.last_seen_at ? ago(u.last_seen_at) : 'Never'}</span></Row>
         <Row label="Push notifications"><span className="val">{u.push_devices ? `${u.push_devices} device${u.push_devices === 1 ? '' : 's'}` : 'Not set up'}</span></Row>
         <Row label="Joined"><span className="val">{ago(u.created_at)}</span></Row>
+        {editsProfiles(me) && <button className="row" onClick={() => setEdit(true)}><Icon name="edit" className="ico" /><div className="grow" style={{ color: 'var(--accent)' }}>Edit profile</div><Icon name="right" className="chev" /></button>}
       </div>
       <div className="list-title">Member status</div>
       <div className="list">
@@ -273,6 +336,7 @@ function UserSheet({ user: u, flag, roles, onClose, onChanged }) {
             : <button className="row" onClick={() => setStatus('active')}><div className="grow" style={{ color: 'var(--accent)' }}>Reactivate account</div></button>}
         </div>
       )}
+      {edit && <ProfileEdit user={u} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); onChanged(); }} />}
       {ask && <ActionSheet title="He'll be signed out everywhere and can't log in. His history stays." onClose={() => setAsk(false)}
         options={[{ label: 'Deactivate', destructive: true, onClick: () => setStatus('deactivated') }]} />}
     </Page>

@@ -1450,6 +1450,29 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   sql(`UPDATE frat_families SET patriarch_id = NULL, bg_photo_id = NULL; UPDATE tree_people SET big_id = NULL, family_id = NULL;`);
 }
 
+// ---- round 2: A, B and C edit brothers' profiles ----
+{
+  const cee = new Client();
+  await cee.post('/api/auth/login', { email: email('cee'), password: PW });
+  const meA = (await asker.get('/api/me')).data.user;
+  const inbox0 = (await asker.get('/api/inbox')).data.length;
+  const classes = (await cee.get('/api/pledge-classes')).data;
+  const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  check('a brother cannot edit someone else\'s profile', (await bro2.put(`/api/admin/users/${meA.id}/profile`, { name: 'Nope Nope' })).status === 403);
+  check('a bad phone is refused', (await cee.put(`/api/admin/users/${meA.id}/profile`, { name: meA.name, phone: 'call me' })).status === 400);
+  check('a pledge class not on the list is refused', (await cee.put(`/api/admin/users/${meA.id}/profile`, { name: meA.name, pledge_class_id: 999999 })).status === 400);
+  const ed = await cee.put(`/api/admin/users/${meA.id}/profile`, { name: `Andrew Asker ${run}`, phone: '352 555 0199', grad_year: 2029, pledge_class_id: classes[classes.length - 1].id, photo: pic });
+  const meA2 = (await asker.get('/api/me')).data.user;
+  check('C edits his name, photo, pledge class, grad year and phone', ed.status === 200 && meA2.name === `Andrew Asker ${run}` && meA2.phone === '352 555 0199'
+    && meA2.grad_year === 2029 && meA2.pledge_class_id === classes[classes.length - 1].id && !!meA2.photo_url && meA2.email === meA.email, JSON.stringify(ed.data));
+  check('he gets no push about it', (await asker.get('/api/inbox')).data.length === inbox0);
+  check('C still cannot change member status', (await cee.post(`/api/admin/users/${meA.id}/member`, { member: 'alumni' })).status === 403);
+  const h = (await admin.get('/api/admin/audit')).data.find((x) => x.action === 'user.profile' && String(x.entity_id) === String(meA.id));
+  check('the edit is in Edit history and undo puts it back', h && h.undoable === 1 && (await admin.post(`/api/admin/audit/${h.id}/revert`, { confirm: true })).status === 200
+    && (await asker.get('/api/me')).data.user.name === meA.name && (await asker.get('/api/me')).data.user.phone === meA.phone && !(await asker.get('/api/me')).data.user.photo_url);
+  check('saving with nothing changed writes nothing', (await cee.put(`/api/admin/users/${meA.id}/profile`, { name: meA.name, phone: meA.phone, grad_year: meA.grad_year, pledge_class_id: meA.pledge_class_id })).data.changed.length === 0);
+}
+
 // ---- phase 11: A's dashboard ----
 {
   const cee = new Client();

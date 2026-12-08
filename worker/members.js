@@ -124,6 +124,51 @@ async function setMember(ctx) {
   return { ok: true };
 }
 
+// ---------- A, B and C edit a brother's profile (round 2) ----------
+// Name, photo, pledge class (from the list), grad year, phone. Logged and undoable; no push to him.
+// Email, password and member status are not here. Blank grad year, phone or pledge class are allowed
+// (A may not know them); his own profile screen still asks him for them.
+async function editProfile(ctx) {
+  if (!holds(ctx, 'A', 'B', 'C')) throw new HttpError(403, "Only A, B and C edit brothers' profiles");
+  const db = ctx.env.DB, b = ctx.body;
+  const id = int(ctx.params.id, 'id');
+  const u = await db.prepare('SELECT id, email, name, grad_year, phone, pledge_class, pledge_class_id, photo FROM users WHERE id = ?').bind(id).first();
+  if (!u) throw new HttpError(404, 'User not found');
+  const name = str(b.name, 'Name', { min: 2, max: 80 });
+  const phone = str(b.phone, 'Phone', { max: 30, required: false }) || null;
+  if (phone && !/^[0-9+()\-.\s]{7,30}$/.test(phone)) throw new HttpError(400, 'Phone number looks wrong');
+  const grad = b.grad_year === '' || b.grad_year == null ? null : int(b.grad_year, 'Grad year', { min: 1950, max: 2100 });
+  let cls = { id: null, name: null };
+  if (b.pledge_class_id !== '' && b.pledge_class_id != null) {
+    cls = await db.prepare('SELECT id, name FROM pledge_classes WHERE id = ?').bind(int(b.pledge_class_id, 'Pledge class')).first();
+    if (!cls) throw new HttpError(400, 'Pick a pledge class from the list');
+  } else if (u.pledge_class && !u.pledge_class_id) cls = { id: null, name: u.pledge_class }; // keep a typed one he had
+  const next = { name, grad_year: grad, phone, pledge_class: cls.name, pledge_class_id: cls.id };
+  // photo: undefined = keep, null = remove, a data URL = new (made on the phone like his own).
+  if (b.photo !== undefined) {
+    if (b.photo !== null && (typeof b.photo !== 'string' || b.photo.length > 400000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.photo))) {
+      throw new HttpError(400, 'Photo must be a JPEG, PNG or WebP under 300 KB');
+    }
+    next.photo = b.photo;
+  }
+  const keys = Object.keys(next).filter((k) => (next[k] ?? null) !== (u[k] ?? null));
+  if (!keys.length) return { ok: true, changed: [] };
+  const before = Object.fromEntries(keys.map((k) => [k, u[k] ?? null]));
+  const after = Object.fromEntries(keys.map((k) => [k, next[k] ?? null]));
+  const LABEL = { name: 'name', grad_year: 'grad year', phone: 'phone', pledge_class: 'pledge class', photo: 'photo' };
+  const what = [...new Set(keys.map((k) => LABEL[k] || 'pledge class'))];
+  const sets = keys.map((k) => `${k} = ?`).join(', ') + ('photo' in after ? ', photo_version = photo_version + 1' : '');
+  await db.batch([
+    db.prepare(`UPDATE users SET ${sets} WHERE id = ?`).bind(...keys.map((k) => after[k]), id),
+    auditStmt(ctx, {
+      action: 'user.profile', entity_type: 'user', entity_id: id, undoable: true,
+      before: [{ t: 'users', k: { id }, r: before }], after: [{ t: 'users', k: { id }, r: after }],
+      summary: `${who(ctx)} edited ${u.name || u.email}'s profile: ${what.join(', ')}`,
+    }),
+  ]);
+  return { ok: true, changed: keys };
+}
+
 // The May class moves to Alumni in one step: every active member with that grad year.
 async function graduate(ctx) {
   needAB(ctx);
@@ -335,6 +380,7 @@ export const memberRoutes = [
   ['GET', '/api/admin/pledge-classes/match', matchList, A],
   ['POST', '/api/admin/pledge-classes/match', applyMatch, A],
   ['POST', '/api/admin/users/:id/member', setMember, A],
+  ['PUT', '/api/admin/users/:id/profile', editProfile],
   ['POST', '/api/admin/members/graduate', graduate, A],
   ['POST', '/api/me/setup', finishSetup],
   ['POST', '/api/me/link', linkWithPassword],

@@ -7,7 +7,7 @@ import { localToIso, addDays, fmtDate, fmtTime, dateKey } from '../shared/time.j
 const TABLES = {
   events: { key: ['id'], soft: true, ignore: ['updated_by', 'updated_at'] },
   user_roles: { key: ['user_id', 'role_id'], ignore: ['assigned_by', 'assigned_at'] },
-  users: { key: ['id'], cols: ['status', 'member', 'pledge_class', 'pledge_class_id'] },
+  users: { key: ['id'], cols: ['status', 'member', 'pledge_class', 'pledge_class_id', 'name', 'grad_year', 'phone', 'photo'] },
   pledge_classes: { key: ['id'] },
   posts: { key: ['id'], soft: true, ignore: ['edited_at'] },
   bulletin_posters: { key: ['user_id'] },
@@ -108,6 +108,7 @@ function writeStmts(db, ch, target, actorId) {
     const cols = s.cols.filter((c) => c in target);
     stmts.push(db.prepare(`UPDATE ${ch.t} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE ${w.sql}`)
       .bind(...cols.map((c) => target[c]), ...w.vals));
+    if (ch.t === 'users' && 'photo' in target) stmts.push(db.prepare('UPDATE users SET photo_version = photo_version + 1 WHERE id = ?').bind(ch.k.id));
     if (ch.t === 'users' && target.status === 'deactivated') {
       stmts.push(db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(ch.k.id));
     }
@@ -141,6 +142,7 @@ const FIELD_NAMES = {
   kind: 'Type', label: 'Label', value: 'Value', role_ids: 'Roles on signup',
   section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
   member: 'Member status', pledge_class: 'Pledge class', pledge_class_id: 'Pledge class (list)', sort: 'Order',
+  grad_year: 'Grad year', phone: 'Phone', photo: 'Photo',
   patriarch_id: 'Patriarch', bg_color: 'Background color', bg_photo_id: 'Background photo', big_id: 'Big', family_id: 'Frat family',
 };
 
@@ -154,7 +156,7 @@ function fmtVal(field, v, L, row) {
   if (['all_day', 'is_deadline', 'mandatory', 'enabled', 'exec_only'].includes(field)) return v ? 'Yes' : 'No';
   if (field === 'fine_amount') return `${v}`;
   if (field === 'patriarch_id') return L.users.get(v) || 'someone';
-  if (field === 'bg_photo_id') return 'Photo';
+  if (field === 'bg_photo_id' || field === 'photo') return 'Photo';
   if (field === 'people') return JSON.parse(v).map((id) => L.users.get(id) || 'someone').join(', ');
   if (field === 'closed_at' || field === 'deleted_at') return 'Yes';
   return String(v);
