@@ -8,6 +8,7 @@ import { sendSystemNotification, adminUserIds } from './notify.js';
 import { openPollCount } from './apps/calendar/polls.js';
 import { deltadieBadge } from './apps/deltadie/deltadie.js';
 import { setupState, profileFields } from './members.js';
+import { announceBadges, canBulletin } from './apps/announce/announce.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -24,7 +25,7 @@ function readCookie(req) {
   return m ? m[1] : null;
 }
 
-const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.grad_year, u.pledge_class, u.pledge_class_id, u.phone, u.status, u.member, u.setup_round, u.notify_enabled, u.created_at';
+const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.grad_year, u.pledge_class, u.pledge_class_id, u.phone, u.status, u.member, u.setup_round, u.notify_enabled, u.created_at, u.bulletin_seen_at';
 
 export async function loadPerms(db, userId) {
   const { results } = await db.prepare(
@@ -297,7 +298,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -312,6 +313,8 @@ async function me(ctx) {
     housingLevel(db, u, p),
     setupState(db, u),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM link_requests WHERE status = 'pending'").first() : null,
+    u.member === 'active' ? announceBadges(db, u) : { important: 0, bulletin: 0 },
+    u.member === 'active' ? canBulletin(ctx) : false,
   ]);
   return {
     user: {
@@ -319,10 +322,11 @@ async function me(ctx) {
       pledge_class: u.pledge_class, pledge_class_id: u.pledge_class_id, phone: u.phone, member: u.member, created_at: u.created_at,
     },
     setup,
-    badges: { polls: pollCount, deltadie: dieCount },
+    badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin },
     perms: {
       roles: p.roles, pos: [...p.pos], isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),
+      canBulletin: bulletinPoster,
     },
     rush,
     housing: { level: housing },

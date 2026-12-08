@@ -10,6 +10,7 @@ import Rush from './apps/rush/Rush.jsx';
 import RushJob, { jobLabel } from './apps/rush/Job.jsx';
 import Housing from './apps/housing/Housing.jsx';
 import Repairs from './apps/housing/Repairs.jsx';
+import { Important, Bulletin } from './apps/announce/Announce.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
@@ -32,6 +33,20 @@ export const APPS = [
       { id: 'polls', label: 'Polls', icon: 'poll', render: (active) => <Polls active={active} />, badge: (me) => me.badges.polls },
     ],
     badge: (me) => me.badges.polls,
+  },
+  {
+    // Important (A and B; every post pushes everyone) and the Bulletin (positions plus brothers A or B add). Polls attach to posts.
+    id: 'announce',
+    name: 'Announcements',
+    blurb: 'Important posts and the Bulletin',
+    icon: '/icons/app-announce.png',
+    path: '/announcements',
+    show: (me) => me.user.member === 'active',
+    tabs: [
+      { id: 'important', label: 'Important', icon: 'megaphone', render: (active) => <Important active={active} />, badge: (me) => me.badges.important },
+      { id: 'bulletin', label: 'Bulletin', icon: 'tack', render: (active) => <Bulletin active={active} />, badge: (me) => me.badges.bulletin },
+    ],
+    badge: (me) => (me.badges.important || 0) + (me.badges.bulletin || 0),
   },
   {
     id: 'resources',

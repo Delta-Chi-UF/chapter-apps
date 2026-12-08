@@ -7,6 +7,7 @@ export async function openPollCount(db, userId) {
   const r = await db.prepare(
     `SELECT
        (SELECT COUNT(*) FROM polls p WHERE p.deleted_at IS NULL AND p.closed_at IS NULL AND (p.deadline IS NULL OR p.deadline > ?1)
+          AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.poll_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM poll_votes v WHERE v.poll_id = p.id AND v.user_id = ?2))
      + (SELECT COUNT(*) FROM availability_requests a WHERE a.closed_at IS NULL AND a.end_date >= ?3
           AND NOT EXISTS (SELECT 1 FROM availability_responses x WHERE x.request_id = a.id AND x.user_id = ?2)) AS n`
@@ -16,13 +17,21 @@ export async function openPollCount(db, userId) {
 
 // ---------- polls ----------
 
+// Polls attached to an Announcements post live in that post, not in the Calendar's Polls tab.
+const NOT_IN_POST = 'NOT EXISTS (SELECT 1 FROM posts WHERE posts.poll_id = p.id)';
+
 async function listPolls(ctx) {
+  return pollViews(ctx, `p.deleted_at IS NULL AND ${NOT_IN_POST}`, []);
+}
+
+// Shapes polls for the phone. `where` filters polls p (parameters in `binds`).
+export async function pollViews(ctx, where, binds) {
   const db = ctx.env.DB;
   const [polls, options, votes] = await Promise.all([
     db.prepare(`SELECT p.*, u.name AS created_by_name FROM polls p LEFT JOIN users u ON u.id = p.created_by
-                WHERE p.deleted_at IS NULL ORDER BY p.id DESC LIMIT 100`).all(),
-    db.prepare('SELECT o.* FROM poll_options o JOIN polls p ON p.id = o.poll_id WHERE p.deleted_at IS NULL ORDER BY o.sort').all(),
-    db.prepare('SELECT v.poll_id, v.option_id, v.user_id FROM poll_votes v JOIN polls p ON p.id = v.poll_id WHERE p.deleted_at IS NULL').all(),
+                WHERE ${where} ORDER BY p.id DESC LIMIT 100`).bind(...binds).all(),
+    db.prepare(`SELECT o.* FROM poll_options o JOIN polls p ON p.id = o.poll_id WHERE ${where} ORDER BY o.sort`).bind(...binds).all(),
+    db.prepare(`SELECT v.poll_id, v.option_id, v.user_id FROM poll_votes v JOIN polls p ON p.id = v.poll_id WHERE ${where}`).bind(...binds).all(),
   ]);
   const t = now();
   return polls.results.map((p) => {
@@ -48,7 +57,11 @@ async function listPolls(ctx) {
 
 async function createPoll(ctx) {
   if (!ctx.perms.canPoll) throw new HttpError(403, 'Only exec editors can create polls');
-  const b = ctx.body;
+  return { id: await insertPoll(ctx, ctx.body) };
+}
+
+// Checks and saves a poll; the caller has already checked who may create it (Calendar polls, Announcements posts).
+export async function insertPoll(ctx, b) {
   const question = str(b.question, 'Question', { min: 2, max: 200 });
   const kind = b.kind === 'time' ? 'time' : 'question';
   const raw = Array.isArray(b.options) ? b.options : [];
@@ -82,7 +95,7 @@ async function createPoll(ctx) {
       .bind(p.id, o.label, o.starts_at || null, o.ends_at || null, i)),
     auditStmt(ctx, { action: 'poll.create', entity_type: 'poll', entity_id: p.id, summary: `${firstName(ctx.user.name)} created the poll "${question}"` }),
   ]);
-  return { id: p.id };
+  return p.id;
 }
 
 async function loadPoll(ctx) {

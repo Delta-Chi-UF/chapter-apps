@@ -150,6 +150,27 @@ export async function resizeImage(file, size = 320) {
   }
 }
 
+// Shrinks a photo to fit in max x max, keeping its shape (post photos).
+export async function resizePhoto(file, max = 1200) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 // Committees come from the Resources app: "people" entries in a section named like "Committees".
 // A/B/C keep the members there, so event pickers and profiles stay in sync with it.
 export async function loadCommittees() {

@@ -35,6 +35,7 @@ web/src/
   lib.js              api() client, push helpers, haptics, formatting
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx, Events.jsx, Polls.jsx
+  apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
   apps/deltadie/      League.jsx (standings, bracket, players, history), Games.jsx (schedule, results, weekly availability), parts.jsx (page stack, game/team/player pages, sheets), Commish.jsx, data.js
@@ -52,12 +53,13 @@ worker/
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
   apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests), cleaning.js (cleaning lists and postings)
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
+  apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
   apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0021 (0020–0021 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0022 (0020–0022 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -110,6 +112,14 @@ Started 2026-11-30 by Daniel Perez on branch `danny-changes` (PR #1); reviewed b
   - H, Internal H, External H only (`needFull`): **Edit** › Assignments starts from the last posting (`housing_assignments`); Add room picks one or more rooms per pledge class; a room can go to several classes. **Lists** adds and removes pledge classes (`housing_classes`, typed by hand, e.g. Alpha Mu; not tied to profiles) and rooms (`housing_rooms`). Removing one also drops it from the saved assignments. **Post** replaces the saved assignments, posts for 24 hours (a new post replaces the old and restarts the clock) and pushes everyone "Cleaning assignments are up. Open Housing to see your rooms."
   - The H's housing team picker moved into Edit (Housing team row).
 - **Routes:** `GET /api/housing/team`, `GET /api/housing/brothers` + `PUT /api/housing/roles` (H only); `GET/POST /api/housing/repairs`, `DELETE /api/housing/repairs/:id`, `POST …/:id/approve|deny|done|restore`, `PUT …/:id/assign`; `GET /api/housing/cleaning` (everyone), `GET /api/housing/cleaning/edit`, `PUT /api/housing/cleaning` (post), `POST`/`DELETE /api/housing/classes[/:id]` and `/api/housing/rooms[/:id]` (full only).
+
+## Announcements app (web/src/apps/announce/, worker/apps/announce/announce.js, migration 0022)
+
+Spring update phase 3a. Tile **Announcements** (`/announcements`, active members only; `posts|bulletin` are in `CALENDAR_RE`), tabs `important` and `bulletin` (one `Board` component in Announce.jsx, its own newspaper look in announce.css).
+- **Important:** `holds(ctx,'A','B')` posts; `create()` pushes every active member but the poster (`sendSystemNotification`, link `/?post=ID`). `ack` adds a Got it button; `post_seen` rows (written when he opens the tab, `POST /api/posts/seen`) give A and B `stats` (seen, acked, total). `newsletter` floats a post to the top the NY day it was posted.
+- **Bulletin:** `canBulletin()` = A/B, anyone holding any position (`perms.pos`), or a `bulletin_posters` row (A/B manage it: `GET/PUT /api/bulletin/posters`). No pushes. "New" and the red dot compare with `users.bulletin_seen_at`. `bulletinCron()` (every 15 min from index.js) sends one "N new on the bulletin" push once 3 unseen posts have waited `bulletin_nudge_hours` (setting, default 48); `bulletin_nudged_at` restarts the timer. Lists the last 14 days plus pins; `?before=` loads 20 older.
+- **Both:** posters edit and delete their own; A and B edit, delete and pin anything (3 pins per board). Optional link (https or an app path), photo (`post_photos`, data URL, served at `/api/posts/:id/photo`) and poll (`insertPoll()` from polls.js; `posts.poll_id`; such polls are left out of the Calendar Polls list and badge). Every change writes Edit history; delete is a soft delete with undo.
+- `/api/me` adds `badges.important`, `badges.bulletin` and `perms.canBulletin`. Deep link `?post=ID` opens Important (or the Bulletin if it's there).
 
 ## Pool app (worker/apps/pool/, migration 0019)
 

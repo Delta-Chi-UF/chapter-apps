@@ -15,14 +15,15 @@ import { cleaningRoutes } from './apps/housing/cleaning.js';
 import { poolRoutes, servePool } from './apps/pool/pool.js';
 import { notifyRoutes, scheduled } from './notify.js';
 import { memberRoutes } from './members.js';
+import { announceRoutes, bulletinCron } from './apps/announce/announce.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
 });
 
-const CALENDAR_RE = /^\/api\/(events|polls|availability|school-days|me\/calendar-link)(\/|$)/;
+const CALENDAR_RE = /^\/api\/(events|polls|availability|school-days|me\/calendar-link|posts|bulletin)(\/|$)/;
 
 async function handleApi(req, env, execCtx) {
   const url = new URL(req.url);
@@ -45,8 +46,8 @@ async function handleApi(req, env, execCtx) {
     await loadSession(ctx);
     if (!route.opts.public && !ctx.user) throw new HttpError(401, 'Please log in');
     if (route.opts.admin && !ctx.perms.admin) throw new HttpError(403, 'Only A, B and C can do that');
-    // Inactive and alumni brothers have no calendar (events, polls, availability, calendar sync).
-    if (ctx.user && ctx.user.member !== 'active' && CALENDAR_RE.test(url.pathname)) throw new HttpError(403, 'The calendar is for active brothers.');
+    // Inactive and alumni brothers have no calendar (events, polls, availability, calendar sync) and no Announcements.
+    if (ctx.user && ctx.user.member !== 'active' && CALENDAR_RE.test(url.pathname)) throw new HttpError(403, 'That is for active brothers.');
 
     const result = await route.handler(ctx);
     const res = result instanceof Response ? result : json(result ?? { ok: true });
@@ -94,5 +95,7 @@ export default {
   scheduled(event, env, execCtx) {
     execCtx.waitUntil(scheduled(event, env));
     execCtx.waitUntil(rushCron(env).catch((e) => console.error('rush cron', e)));
+    // Bulletin reminder: every 15 minutes is plenty for a 2-day timer.
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bulletinCron(env).catch((e) => console.error('bulletin cron', e)));
   },
 };

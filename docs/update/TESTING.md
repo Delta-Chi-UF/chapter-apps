@@ -82,3 +82,33 @@ Phase 2 was split in two because it got big. Both halves are on staging.
 **Zack's own to-dos from phase 2**
 - Retire deltadie.netlify.app whenever you're ready (Netlify dashboard; nothing in this app depends on it).
 - Jan 1 handoff: in Admin › People, move each position to the new holder (A, B, C, D, F, H and the chairs). Housing follows the H automatically; committee chairs follow the Chair label in Resources.
+
+## Phase 3a — Announcements: Important + Bulletin (staging, Dec 7)
+
+Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search, Your week, Emergency alarm) comes next.
+
+**Important (A or B, plus a second phone)**
+1. Home › **Announcements** (new tile). Tabs: **Important** and **Bulletin**.
+2. On phone 1 (A or B), Important › **+**: write a headline and message, turn on **Got it button**, add a poll with two options, **Post**. Phone 2 gets a push within a few seconds; tapping it opens the post, highlighted.
+3. On phone 2: the Important tab had a red dot until opened. Vote on the poll (bars show), tap **Got it**.
+4. On phone 1 the post shows "Seen by N of M · 1 got it". Brothers don't see that line.
+5. ••• on a post: Edit, Pin to the top, Delete. Delete, then bring it back from Admin › Edit history.
+6. Turn on **Monday newsletter** on a post: it shows on top of Important (labelled) for the rest of that day.
+7. A brother with no position: no **+** on Important or the Bulletin.
+
+**Bulletin**
+8. Any position holder (exec, chairs, directors, Social Editor) posts with **+**: no push goes out. Other phones show a red dot on Bulletin and "New" on that card until they open it.
+9. A or B: **Who can post** › Add brothers: that brother now sees **+** on the Bulletin. Remove him again.
+10. Only A and B pin (max 3 per board). Posters edit and delete their own posts.
+11. Posts older than 14 days drop off unless pinned; **Load more** brings them back.
+12. Photos: add one to a post (it shrinks on the phone before uploading).
+
+**Choices Claude made on its own**
+- **Look:** Announcements is a chapter newspaper: the phone's own serif for headlines (New York on iPhone), ink on newsprint, ΔΧ red rules. The newest Important post is the lead story with a drop cap; the Bulletin is cards pinned to a dotted board. Follows dark mode.
+- **Who posts on the Bulletin:** anyone holding any position (exec, chairs, directors, Social Editor), whatever its Admin › Roles switch, plus brothers A or B add.
+- **Inactive and alumni** don't get Announcements, like the calendar.
+- **Polls:** a post can carry one poll (made with the post, not changed after). Calendar's Polls tab stays for now with availability and its older polls; polls made in Announcements don't show there. Phase 4 reworks the Calendar tabs (My events).
+- **Seen:** opening Important marks its last 14 days of posts as seen (that's the "Seen by" count); opening the Bulletin clears its red dot and the reminder timer.
+- **Bulletin reminder:** checked every 15 minutes. Once a brother has 3 unseen posts, a 48-hour timer starts at the third one; if he still hasn't opened the Bulletin, one push ("4 new on the bulletin"). A push restarts the timer. Change the hours with the `bulletin_nudge_hours` setting.
+- Important posts push everyone except the poster. Edits don't push again.
+- Links can be web links or app links (starting with /). Photos are shrunk to 1200 px.

@@ -1,0 +1,93 @@
+/* Announcements: a chapter newspaper. Ink on newsprint, the phone's own serif for headlines
+   (New York on iPhone, Noto Serif or Georgia elsewhere), ΔΧ red for rules and kickers.
+   Important reads like a front page; the Bulletin is a board of pinned cards. */
+
+:root {
+  --paper: #f4efe4;
+  --paper-card: #fcf9f2;
+  --ink: #1d1a16;
+  --ink2: #6b6358;
+  --hair: rgba(29, 26, 22, 0.16);
+  --news-red: #b3122e;
+  --dot: rgba(29, 26, 22, 0.09);
+  --serif: ui-serif, "New York", "Noto Serif", Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #15130f; --paper-card: #1e1b16; --ink: #efe9dc; --ink2: #a39b8c; --hair: rgba(239, 233, 220, 0.16); --news-red: #ff5a72; --dot: rgba(239, 233, 220, 0.07);
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #15130f; --paper-card: #1e1b16; --ink: #efe9dc; --ink2: #a39b8c; --hair: rgba(239, 233, 220, 0.16); --news-red: #ff5a72; --dot: rgba(239, 233, 220, 0.07);
+}
+
+.scroll.page:has(.ann) { background: var(--paper); }
+.scroll.page:has(.ann-bulletin) { background: radial-gradient(circle, var(--dot) 1.2px, transparent 1.6px) 0 0 / 16px 16px, var(--paper); }
+.ann { color: var(--ink); padding-bottom: 24px; }
+
+.ann-mast { text-align: center; padding: 2px 0 12px; margin: 0 2px 4px; border-bottom: 3px double var(--ink); }
+.ann-kick { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--news-red); }
+.ann-date { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--ink2); margin-top: 5px; }
+.ann-posters { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 4px 0 0 auto; color: var(--news-red); font-weight: 600; font-size: 15px; }
+.ann-posters svg { width: 18px; height: 18px; }
+.ann-empty { font-family: var(--serif); font-size: 17px; color: var(--ink2); text-align: center; padding: 36px 12px; display: grid; gap: 16px; justify-items: center; }
+.ann-empty .btn { background: var(--news-red); }
+.ann-more { margin: 8px 0 0; }
+.ann-note { font-size: 13px; color: var(--ink2); text-align: center; margin: 18px 12px 0; }
+
+/* One post = one article */
+.post { padding: 18px 2px 18px; border-bottom: 1px solid var(--hair); animation: ann-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes ann-in { from { opacity: 0; transform: translateY(10px); } }
+.post.flash { animation: ann-flash 1.8s ease-out; }
+@keyframes ann-flash { 0%, 30% { background: rgba(179, 18, 46, 0.14); } 100% { background: transparent; } }
+
+.post-kick { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--news-red); margin-bottom: 6px; }
+.post-kick span { display: inline-flex; align-items: center; gap: 4px; }
+.post-kick svg { width: 13px; height: 13px; }
+.post-new { background: var(--news-red); color: #fff; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.1em; }
+.post-title { font-family: var(--serif); font-size: 23px; line-height: 1.16; font-weight: 700; letter-spacing: -0.2px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.post-by { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink2); min-height: 24px; }
+.post-who { flex: 1; min-width: 0; }
+.post-by .avatar { flex: none; }
+.post-more { min-width: 44px; min-height: 44px; margin: -10px -10px -10px 0; color: var(--ink2); font-size: 15px; letter-spacing: 1px; }
+.post-body { font-family: var(--serif); font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 10px; }
+.post-photo { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 4px; margin-top: 12px; }
+.post-link { clear: both; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; color: var(--news-red); font-weight: 600; font-size: 15px; text-decoration: none; }
+.post-link svg { width: 17px; height: 17px; }
+.post-foot { clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.post-foot .btn.sm { background: var(--news-red); min-height: 44px; padding: 0 20px; }
+.post-acked { display: inline-flex; align-items: center; gap: 4px; color: var(--good); font-weight: 600; font-size: 15px; }
+.post-acked svg { width: 17px; height: 17px; }
+.post-stats { font-size: 13px; color: var(--ink2); }
+
+/* The newest Important post is the lead story: bigger headline, a drop cap, a heavy rule under it. */
+.post.lead { border-bottom: 3px double var(--ink); padding-bottom: 22px; }
+.post.lead .post-title { font-size: 31px; line-height: 1.08; letter-spacing: -0.5px; }
+.post.lead .post-body::first-letter { float: left; font-size: 3.2em; line-height: 0.82; font-weight: 700; padding: 6px 7px 0 0; color: var(--news-red); }
+
+/* Bulletin: cards pinned to a dotted board */
+.ann-bulletin .ann-mast { border-bottom-width: 1px; border-bottom-style: solid; border-color: var(--hair); }
+.ann-bulletin .post { background: var(--paper-card); border: 1px solid var(--hair); border-radius: 4px; padding: 14px 16px 16px; margin: 14px 0 0;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03), 0 10px 18px -14px rgba(0, 0, 0, 0.35); }
+.ann-bulletin .post.pinned { border-top: 4px solid var(--news-red); }
+.ann-bulletin .post-title { font-size: 20px; }
+.ann-bulletin .post-body { font-size: 16px; }
+
+/* Polls inside a post */
+.poll-box { clear: both; margin-top: 14px; padding: 12px; border: 1px solid var(--hair); border-radius: 6px; display: grid; gap: 8px; }
+.poll-q { font-family: var(--serif); font-weight: 700; font-size: 17px; }
+.poll-hint { font-size: 12px; color: var(--ink2); margin-top: -4px; }
+.poll-opt { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--hair);
+  background: var(--paper-card); color: var(--ink); text-align: left; font-size: 16px; overflow: hidden; }
+.poll-opt.picked { border-color: var(--news-red); box-shadow: inset 0 0 0 1px var(--news-red); }
+.poll-opt.shown { cursor: default; }
+.poll-opt.mine { font-weight: 600; }
+.poll-bar { position: absolute; inset: 0 auto 0 0; background: rgba(179, 18, 46, 0.12); transition: width 0.5s ease; }
+.poll-label { position: relative; flex: 1; display: inline-flex; align-items: center; gap: 6px; }
+.poll-label svg { width: 16px; height: 16px; color: var(--news-red); }
+.poll-pct { position: relative; font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 14px; }
+.poll-meta { font-size: 13px; color: var(--ink2); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.poll-meta .link-btn { color: var(--news-red); min-height: 32px; }
+.poll-box .btn.sm { background: var(--news-red); justify-self: start; min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) { .post, .post.flash { animation: none; } }

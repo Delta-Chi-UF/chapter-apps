@@ -198,6 +198,7 @@ const USER_REFS = [
   ['housing_repairs', 'created_by'], ['housing_repairs', 'approved_by'], ['housing_repairs', 'assigned_by'], ['housing_repairs', 'closed_by'],
   ['housing_classes', 'created_by'], ['housing_rooms', 'created_by'], ['housing_postings', 'posted_by'],
   ['pool_players', 'created_by'], ['pool_matches', 'logged_by'], ['pool_matches', 'updated_by'], ['pledge_classes', 'created_by'],
+  ['posts', 'created_by'], ['post_seen', 'user_id', 1], ['bulletin_posters', 'user_id', 1], ['bulletin_posters', 'added_by'],
 ];
 
 // Moves everything from the new account (fromId) onto the old one (intoId), which keeps its history.

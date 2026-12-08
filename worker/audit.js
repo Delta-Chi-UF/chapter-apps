@@ -9,6 +9,8 @@ const TABLES = {
   user_roles: { key: ['user_id', 'role_id'], ignore: ['assigned_by', 'assigned_at'] },
   users: { key: ['id'], cols: ['status', 'member', 'pledge_class', 'pledge_class_id'] },
   pledge_classes: { key: ['id'] },
+  posts: { key: ['id'], soft: true, ignore: ['edited_at'] },
+  bulletin_posters: { key: ['user_id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },

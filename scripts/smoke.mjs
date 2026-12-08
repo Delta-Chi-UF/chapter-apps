@@ -654,6 +654,62 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('the main address has no move banner', (await bro2.get('/api/me')).data.legacy === null);
 }
 
+// ---- phase 3a: Announcements ----
+{
+  sql('UPDATE posts SET pinned_at = NULL; DELETE FROM rate_limits;');
+  check('a brother cannot post Important', (await bro2.post('/api/posts', { board: 'important', title: 'Nope' })).status === 403);
+  check('a brother with no position cannot post on the Bulletin', (await bro2.post('/api/posts', { board: 'bulletin', title: 'Nope' })).status === 403
+    && (await bro2.get('/api/me')).data.perms.canBulletin === false);
+  const imp = await admin.post('/api/posts', { board: 'important', title: `Dues ${run}`, body: 'Pay the D.', ack: true, poll: { question: 'Coming?', options: ['Yes', 'No'] } });
+  check('A posts Important with a poll', imp.status === 200, JSON.stringify(imp.data));
+  check('a new Important post shows as unseen', (await bro2.get('/api/me')).data.badges.important >= 1);
+  const p = (await bro2.get('/api/posts?board=important')).data.posts.find((x) => x.id === imp.data.id);
+  check('brothers see it with its poll, no counts, no edit', p && p.poll && p.poll.options.length === 2 && p.stats === undefined && !p.can_edit && p.ack && !p.seen, JSON.stringify(p));
+  check('a post poll stays out of the Calendar polls list', !(await bro2.get('/api/polls')).data.some((x) => x.id === p.poll.id));
+  check('voting on a post poll', (await bro2.post(`/api/polls/${p.poll.id}/vote`, { option_ids: [p.poll.options[0].id] })).status === 200);
+  await bro2.post('/api/posts/seen', { board: 'important' });
+  check('opening Important clears its badge', (await bro2.get('/api/me')).data.badges.important === 0);
+  check('Got it', (await bro2.post(`/api/posts/${p.id}/ack`)).status === 200);
+  const st = (await admin.get('/api/posts?board=important')).data.posts.find((x) => x.id === p.id).stats;
+  check('A sees how many saw it and got it', st && st.seen >= 1 && st.acked >= 1 && st.total > 1, JSON.stringify(st));
+  let got = false;
+  for (let i = 0; i < 10 && !got; i++) { got = (await bro2.get('/api/inbox')).data.some((n) => n.title === `Dues ${run}`); if (!got) await new Promise((r) => setTimeout(r, 300)); }
+  check('Important posts notify brothers', got);
+
+  const b1 = await social.post('/api/posts', { board: 'bulletin', title: `Rides Saturday ${run}`, body: 'Two seats left.' });
+  check('anyone with a position posts on the Bulletin', b1.status === 200);
+  check('the Bulletin does not notify', !(await bro2.get('/api/inbox')).data.some((n) => n.title === `Rides Saturday ${run}`));
+  check('a new Bulletin post shows a red dot', (await bro2.get('/api/me')).data.badges.bulletin >= 1);
+  await bro2.post('/api/posts/seen', { board: 'bulletin' });
+  check('opening the Bulletin clears it', (await bro2.get('/api/me')).data.badges.bulletin === 0);
+  check('nobody edits another brother post', (await bro2.put(`/api/posts/${b1.data.id}`, { title: 'Hacked' })).status === 403);
+  check('the poster edits his own', (await social.put(`/api/posts/${b1.data.id}`, { title: `Rides Sunday ${run}`, body: 'One seat.' })).status === 200);
+  check('only A and B pin', (await social.post(`/api/posts/${b1.data.id}/pin`, { on: true })).status === 403
+    && (await admin.post(`/api/posts/${b1.data.id}/pin`, { on: true })).status === 200
+    && (await bro2.get('/api/posts?board=bulletin')).data.posts[0].id === b1.data.id);
+  const extra = [];
+  for (let i = 0; i < 3; i++) extra.push((await admin.post('/api/posts', { board: 'bulletin', title: `Pin test ${i} ${run}` })).data.id);
+  await admin.post(`/api/posts/${extra[0]}/pin`, { on: true });
+  await admin.post(`/api/posts/${extra[1]}/pin`, { on: true });
+  check('at most 3 pins', (await admin.post(`/api/posts/${extra[2]}/pin`, { on: true })).status === 400);
+  check('brothers cannot see who may post', (await bro2.get('/api/bulletin/posters')).status === 403);
+  check('A lets a brother post on the Bulletin', (await admin.put('/api/bulletin/posters', { user_id: broMe.user.id, on: true })).status === 200
+    && (await bro2.get('/api/me')).data.perms.canBulletin === true
+    && (await bro2.post('/api/posts', { board: 'bulletin', title: `Selling a desk ${run}` })).status === 200);
+  await admin.put('/api/bulletin/posters', { user_id: broMe.user.id, on: false });
+  check('and takes it back', (await bro2.post('/api/posts', { board: 'bulletin', title: 'Again' })).status === 403);
+  check('the poster deletes his post', (await social.del(`/api/posts/${b1.data.id}`)).status === 200
+    && !(await bro2.get('/api/posts?board=bulletin')).data.posts.some((x) => x.id === b1.data.id));
+  const del = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'post.delete' && h.entity_id === String(b1.data.id));
+  check('a deleted post comes back from Edit history', del && (await admin.post(`/api/admin/audit/${del.id}/revert`, { confirm: true })).status === 200
+    && (await bro2.get('/api/posts?board=bulletin')).data.posts.some((x) => x.id === b1.data.id));
+  check('photos must be images', (await admin.post('/api/posts', { board: 'bulletin', title: 'Bad photo', photo: 'data:text/html;base64,PHA+' })).status === 400);
+  const ph = await admin.post('/api/posts', { board: 'bulletin', title: `Photo ${run}`, photo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' });
+  const phUrl = (await bro2.get('/api/posts?board=bulletin')).data.posts.find((x) => x.id === ph.data.id).photo_url;
+  check('a post photo is served', phUrl && (await fetch(BASE + phUrl, { headers: { cookie: bro2.cookie } })).headers.get('content-type') === 'image/png');
+  sql('UPDATE posts SET pinned_at = NULL;');
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

@@ -355,7 +355,7 @@ function ItemForm({ item, kind, sections, onClose, onSaved, onDeleted }) {
   );
 }
 
-function PickBrothers({ taken, onClose, onPick }) {
+export function PickBrothers({ taken, onClose, onPick }) {
   const { data: users } = useLoad(() => api('/api/users'), []);
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState([]);

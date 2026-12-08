@@ -62,7 +62,7 @@ function readLink(href) {
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
-    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'),
+    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'),
   };
 }
 
@@ -116,6 +116,7 @@ function Main({ me, refreshMe }) {
     else if (l.poll) go('polls', { poll: Number(l.poll) });
     else if (l.availability) go('polls', { availability: Number(l.availability) });
     else if (l.resource) go('resources', { resource: Number(l.resource) });
+    else if (l.post) go('important', { post: Number(l.post) });
     else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
     else if (l.diegame) go('die-games', { diegame: l.diegame });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
