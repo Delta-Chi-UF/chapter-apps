@@ -1458,6 +1458,25 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const ph = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'family.patriarch');
   check('a patriarch change is undoable', ph && (await admin.post(`/api/admin/audit/${ph.id}/revert`, { confirm: true })).status === 200
     && (await tree()).families.find((f) => f.id === bull).patriarch.id === broId);
+  // Arrange: A, B and C fine-tune the drawing; one undoable history row per save.
+  const lay = (rows) => ({ rows, family_id: bull });
+  check('a brother cannot arrange the tree', (await bro2.put('/api/tree/layout', lay([{ key: U(broId), dx: 40 }]))).status === 403);
+  check('arranging refuses a bad key or a huge move', (await admin.put('/api/tree/layout', lay([{ key: 'n:1', dx: 40 }]))).status === 400
+    && (await admin.put('/api/tree/layout', lay([{ key: U(broId), dx: 99999 }]))).status === 400
+    && (await admin.put('/api/tree/layout', lay([{ key: U(broId), gap: -50 }]))).status === 400);
+  const ls = await cee.put('/api/tree/layout', lay([{ key: U(broId), dx: 40, gap: 32, down: 16 }, { key: U(askerId), ord: 1 }, { key: U(adminId) }]));
+  const l1 = (await tree()).layout;
+  check('C arranges the tree and everyone sees it', ls.status === 200 && ls.data.changed === 2
+    && l1[U(broId)].dx === 40 && l1[U(broId)].gap === 32 && l1[U(broId)].down === 16 && l1[U(askerId)].ord === 1 && !l1[U(adminId)], JSON.stringify(ls.data));
+  check('saving the same arrangement again changes nothing', (await cee.put('/api/tree/layout', lay([{ key: U(broId), dx: 40, gap: 32, down: 16 }]))).data.changed === 0);
+  const lh = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'tree.layout');
+  check('arranging is in Edit history, named for the family', lh && lh.undoable === 1 && /arranged 2 brothers on the Bullseye tree/.test(lh.summary), lh && lh.summary);
+  check('putting him back removes his row', (await admin.put('/api/tree/layout', lay([{ key: U(broId) }]))).data.changed === 1 && !(await tree()).layout[U(broId)]);
+  const lb = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'tree.layout');
+  check('undo of an arrangement puts the old spot back', lb && lb.id !== lh.id && (await admin.post(`/api/admin/audit/${lb.id}/revert`, { confirm: true })).status === 200
+    && ((await tree()).layout[U(broId)] || {}).dx === 40);
+  sql('DELETE FROM tree_layout;');
+
   // Leave the tree as the dashboard checks expect it.
   sql(`UPDATE frat_families SET patriarch_id = NULL, bg_photo_id = NULL; UPDATE tree_people SET big_id = NULL, family_id = NULL;`);
 }

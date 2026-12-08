@@ -495,3 +495,16 @@ Use two phones (or one phone and a laptop): one logged in as **you (A)**, one as
 - **Background photos** are square JPEGs at 720 px (profile photos are 320 px) so they stay sharp behind the tree. Old photos are kept so Undo can put one back.
 - **Profile edits by A, B, C:** grad year, phone and pledge class may be left blank (A may not know them); a pledge class typed before the official list is kept unless one is picked. Photo changes are undoable (Edit history keeps the old photo).
 - **Reimbursements:** pushes are the same ones to the same people, now titled "Reimbursement to approve / approved / denied". Adding a photo later sends no push.
+
+### Family tree full screen and Arrange (staging, Dec 8)
+
+Migration `0033_tree_layout.sql`. API checks at the end of the "round 2: frat families" block of `scripts/smoke.mjs`.
+
+1. Family tree › Frat families › a family with brothers › **⤢ Full screen** (on the top of the family's picture). The whole family fits the screen and the tab bar is gone.
+2. Pinch to zoom in and out, drag to move around. **Fit** shows the whole family again.
+3. Tap the background: every button disappears. Take a screenshot. Tap again to get the buttons back.
+4. **Sideways**: the drawing turns. Turn the phone sideways (left side down), tap Fit if needed, tap the background, screenshot. **Upright** turns it back.
+5. **As A, B or C: Arrange** (or ··· › Arrange the tree on the family page). Tap a brother (orange outline): **Left / Right** moves him and everyone under him; **Closer / Wider** changes the space between his littles; **Shorter / Longer** changes the lines down to them; **Earlier / Later** changes his spot among his big's littles. **Save**: everyone sees it (also on the Families tab), Admin › History has "… arranged N brothers on the … tree" with Undo. **Cancel** throws it away. "Put him back" / "Put this family back" return to the app's own drawing.
+6. As a brother: no Arrange button; full screen, zoom and Sideways work.
+
+Choices Claude made: Arrange is A, B and C (the same people who run the tree; Zack asked for "the A"). The app itself stays portrait (changing the installed app's orientation would need every brother to reinstall), so Sideways turns the picture instead. Steps: 20 px sideways, 16 px for spacing and line length.

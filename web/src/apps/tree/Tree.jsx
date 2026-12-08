@@ -42,7 +42,7 @@ export default function Tree({ active }) {
     const bigs = Object.fromEntries(people.map((p) => [p.key, p.big]));
     const top = (k) => rootOf(bigs, k);
     const famOf = (k) => (byKey.has(k) && (byKey.get(top(k)) || {}).fam) || null;
-    const x = { byKey, kids, rootOf: top, famOf };
+    const x = { byKey, kids, rootOf: top, famOf, layout: d.layout || {} };
     x.families = people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: lineSize(x, p.key) }))
       .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
     x.byFam = (id) => people.filter((p) => !p.big && p.fam === id).map((p) => p.key);

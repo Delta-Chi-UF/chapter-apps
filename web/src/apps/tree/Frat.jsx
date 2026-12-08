@@ -3,6 +3,7 @@ import { useApp } from '../../App.jsx';
 import { api, resizeImage } from '../../lib.js';
 import { ActionSheet, Avatar, Icon, Page, Sheet } from '../../ui.jsx';
 import TreeCanvas, { lineSize } from './Canvas.jsx';
+import FullTree from './Full.jsx';
 
 // Family tree round 2: the Frat families tab (Tau Rho Beta, Bullseye, Target, BDB), each family's page drawn
 // over its background, the patriarch and the background. A line is in a frat family through the brother at
@@ -65,6 +66,7 @@ export function FratPage({ fam, d, t, bar, onBack, onPick, onChanged }) {
   const [choose, setChoose] = useState(null);   // 'choose' | 'pass'
   const [confirm, setConfirm] = useState(null); // person
   const [bg, setBg] = useState(false);
+  const [full, setFull] = useState(null); // null | 'view' | 'arrange'
   const roots = useMemo(() => t.byFam(fam.id).sort((a, b) => lineSize(t, b) - lineSize(t, a)), [t, fam.id]);
   const n = t.members(fam.id).length;
   const isPat = fam.patriarch && fam.patriarch.id === me.user.id;
@@ -72,6 +74,7 @@ export function FratPage({ fam, d, t, bar, onBack, onPick, onChanged }) {
     d.can_review && { label: fam.patriarch ? 'Change patriarch' : 'Choose patriarch', onClick: () => setChoose('choose') },
     isPat && { label: 'Pass it down', onClick: () => setChoose('pass') },
     fam.can_edit && { label: 'Change background', onClick: () => setBg(true) },
+    d.can_review && roots.length > 0 && { label: 'Arrange the tree', onClick: () => setFull('arrange') },
   ].filter(Boolean);
   const list = choose === 'pass'
     ? t.members(fam.id).filter((k) => t.byKey.get(k).user_id && k !== d.me).map((k) => t.byKey.get(k))
@@ -93,6 +96,7 @@ export function FratPage({ fam, d, t, bar, onBack, onPick, onChanged }) {
               ? <button className="ft-chip big" onClick={() => onPick(fam.patriarch.key)}>Patriarch · <b>{fam.patriarch.name}</b></button>
               : <span className="ft-chip big">No patriarch yet</span>}
             <span className="ft-chip">{n} brothers</span>
+            {roots.length > 0 && <button className="ft-chip ft-chip-btn" onClick={() => setFull('view')}>⤢ Full screen</button>}
           </div>
           {roots.length
             ? <TreeCanvas roots={roots} t={t} me={d.me} focus={d.me} onPick={onPick} frat />
@@ -112,6 +116,7 @@ export function FratPage({ fam, d, t, bar, onBack, onPick, onChanged }) {
           onClose={() => setConfirm(null)} options={[{ label: `Make ${confirm.name.split(' ')[0]} patriarch`, onClick: () => setPatriarch(confirm) }]} />
       )}
       {bg && <BgSheet fam={fam} onClose={() => setBg(false)} onDone={() => { setBg(false); onChanged(); }} />}
+      {full && <FullTree fam={fam} roots={roots} t={t} d={d} startArrange={full === 'arrange'} onClose={() => setFull(null)} onSaved={onChanged} />}
     </Page>
   );
 }

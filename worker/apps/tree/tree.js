@@ -112,6 +112,7 @@ async function home(ctx) {
     db.prepare("SELECT * FROM tree_changes WHERE user_id = ? AND status != 'draft' ORDER BY id DESC LIMIT 10").bind(ctx.user.id).all(),
     rev ? db.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status IN ('submitted', 'approving')").first() : { n: 0 },
   ]);
+  const { results: lay } = await db.prepare('SELECT key, dx, gap, down, ord FROM tree_layout').all();
   return {
     people: [...st.people.values()].map((p) => ({ ...p, big: st.bigOf[p.key] || null, fam: st.famOf[p.key] || null })),
     families: familiesOut(ctx, st),
@@ -121,6 +122,8 @@ async function home(ctx) {
     mine: mine.map((c) => changeOut(c, st)),
     can_review: rev,
     waiting: waiting.n,
+    // A, B and C's hand tuning of the drawing (everyone sees it).
+    layout: Object.fromEntries(lay.map((r) => [r.key, { dx: r.dx, gap: r.gap, down: r.down, ord: r.ord }])),
   };
 }
 
@@ -390,6 +393,54 @@ async function familyPhoto(ctx) {
 }
 
 // For /api/me: changes waiting for A, B or C (not counting his own). Clears for all three once one decides.
+// A, B or C fine-tune the drawing: move a brother (and his line) sideways, spread his littles, lengthen the lines
+// down to them, or change their order. The whole set of changed people comes in one save, one undoable history row.
+const LAYOUT_KEY = /^[up]:\d{1,9}$/;
+const within = (v, lo, hi, label) => {
+  if (v == null) return 0;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw new HttpError(400, `${label} is out of range`);
+  return n;
+};
+const sameLay = (a, b) => a.dx === b.dx && a.gap === b.gap && a.down === b.down && (a.ord ?? null) === (b.ord ?? null);
+
+async function saveLayout(ctx) {
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B or C arrange the tree');
+  const db = ctx.env.DB, rows = ctx.body.rows;
+  if (!Array.isArray(rows) || !rows.length || rows.length > 600) throw new HttpError(400, 'Nothing to save');
+  const want = new Map();
+  for (const r of rows) {
+    if (!r || typeof r.key !== 'string' || !LAYOUT_KEY.test(r.key)) throw new HttpError(400, 'Save the new names to the tree first');
+    want.set(r.key, {
+      key: r.key, dx: within(r.dx, -5000, 5000, 'Sideways move'), gap: within(r.gap, -10, 1000, 'Space'),
+      down: within(r.down, -20, 800, 'Line length'), ord: r.ord == null ? null : within(r.ord, 0, 999, 'Order'),
+    });
+  }
+  const fam = ctx.body.family_id == null ? null : await family(db, int(ctx.body.family_id, 'Family'));
+  const { results: old } = await db.prepare('SELECT key, dx, gap, down, ord FROM tree_layout WHERE key IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify([...want.keys()])).all();
+  const had = new Map(old.map((r) => [r.key, r]));
+  const t = now(), stmts = [], before = [], after = [];
+  for (const r of want.values()) {
+    const o = had.get(r.key) || null;
+    const plain = !r.dx && !r.gap && !r.down && r.ord == null;
+    if (o ? sameLay(o, r) : plain) continue;
+    if (plain) stmts.push(db.prepare('DELETE FROM tree_layout WHERE key = ?').bind(r.key));
+    else stmts.push(db.prepare('INSERT OR REPLACE INTO tree_layout (key, dx, gap, down, ord, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(r.key, r.dx, r.gap, r.down, r.ord, ctx.user.id, t));
+    before.push({ t: 'tree_layout', k: { key: r.key }, r: o });
+    after.push({ t: 'tree_layout', k: { key: r.key }, r: plain ? null : r });
+  }
+  if (!stmts.length) return { ok: true, changed: 0 };
+  const n = before.length;
+  stmts.push(auditStmt(ctx, {
+    action: 'tree.layout', entity_type: fam ? 'frat_family' : 'tree', entity_id: fam ? fam.id : null, undoable: true, before, after,
+    summary: `${firstName(ctx.user.name)} arranged ${n} ${n === 1 ? 'brother' : 'brothers'} on the ${fam ? fam.name : 'family'} tree`,
+  }));
+  await db.batch(stmts);
+  return { ok: true, changed: n };
+}
+
 export async function treeMe(ctx) {
   if (!canReview(ctx)) return 0;
   const r = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status = 'submitted' AND user_id != ?").bind(ctx.user.id).first();
@@ -407,4 +458,5 @@ export const treeRoutes = [
   ['PUT', '/api/tree/families/:id/patriarch', setPatriarch],
   ['PUT', '/api/tree/families/:id/background', setBackground],
   ['GET', '/api/tree/family-photos/:id', familyPhoto],
+  ['PUT', '/api/tree/layout', saveLayout],
 ];

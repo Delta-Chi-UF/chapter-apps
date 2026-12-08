@@ -22,6 +22,7 @@ const TABLES = {
   budgets: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
   tree_people: { key: ['id'] },
   frat_families: { key: ['id'], cols: ['name', 'patriarch_id', 'bg_color', 'bg_photo_id'] },
+  tree_layout: { key: ['key'], ignore: ['updated_by', 'updated_at'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },
@@ -143,7 +144,7 @@ const FIELD_NAMES = {
   section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
   member: 'Member status', pledge_class: 'Pledge class', pledge_class_id: 'Pledge class (list)', sort: 'Order',
   grad_year: 'Grad year', phone: 'Phone', photo: 'Photo',
-  patriarch_id: 'Patriarch', bg_color: 'Background color', bg_photo_id: 'Background photo', big_id: 'Big', family_id: 'Frat family',
+  patriarch_id: 'Patriarch', bg_color: 'Background color', bg_photo_id: 'Background photo', big_id: 'Big', family_id: 'Frat family', dx: 'Moved sideways', gap: 'Space between littles', down: 'Line length', ord: 'Order',
 };
 
 function fmtVal(field, v, L, row) {
@@ -173,6 +174,7 @@ function labelFor(ch, row, L) {
     case 'school_days': return `School calendar ${fmtDate(ch.k.date)}`;
     case 'pledge_classes': return `Pledge class ${r.name || ''}`;
     case 'frat_families': return `Frat family ${r.name || ''}`;
+    case 'tree_layout': return `Family tree drawing: ${(/^u:(\d+)$/.test(ch.k.key) && L.users.get(Number(ch.k.key.slice(2)))) || 'brother'}`;
     case 'tree_people': return `Family tree: ${r.user_id ? L.users.get(r.user_id) || 'brother' : r.name || 'name'}`;
     case 'group_members': return `${L.users.get(ch.k.user_id) || 'Brother'} in ${L.groups.get(ch.k.group_id) || 'group'}`;
     case 'polls': return 'Poll';

@@ -41,7 +41,7 @@ web/src/
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
   apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
-  apps/tree/          Tree.jsx (tabs, person sheet, pickers, Add yourself, draft, review), Frat.jsx (Frat families tab, family page, patriarch, background), Canvas.jsx (lines drawn top-down), preview.js (his draft drawn on his tree), tree.css
+  apps/tree/          Tree.jsx (tabs, person sheet, pickers, Add yourself, draft, review), Frat.jsx (Frat families tab, family page, patriarch, background), Canvas.jsx (TreeCanvas + TreeDraw), layout.js (where everyone sits: automatic layout + A/B/C's tuning), Full.jsx (frat family full screen: zoom, Sideways, Arrange), preview.js (his draft drawn on his tree), tree.css
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor; Missed searches with Answer it), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
@@ -67,14 +67,14 @@ worker/
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
   apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
   apps/requests/      requests.js (receipts, approvals, payback, budgets, CSV; needsFor(), budgetTotals()), concerns.js (forms only the G reads)
-  apps/tree/          tree.js (tree data, drafts, submit, Save to tree, review and apply, frat family patriarch/background; treeMe() for the badge)
+  apps/tree/          tree.js (tree data, drafts, submit, Save to tree, review and apply, frat family patriarch/background, layout (Arrange); treeMe() for the badge)
   apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/tree.js        Family tree draft items: applyItems, findLoop, describe, withBig (used by app and Worker)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0032 (all live on production; 0032 = round 2, released Dec 8), applied in order; never edit one that has run, add a new number
+migrations/           0001–0033 (0001–0032 live on production; 0033 = tree layout, staging only), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), load.mjs (launch-night load test on staging: 150 log in + check in, cleans up), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -146,7 +146,9 @@ Tile **Family tree** (`/family`, short "Family"), one tab `tree` (badge = change
   - **Save to tree** (`POST /api/tree/draft/save`, A/B/C only): claims his draft (`draft` → `approving`) and runs the same `applyChange()` as an approval (audit `tree.save`, undoable, no push). The home `waiting` count includes his own; `treeMe()` (the badge) doesn't.
   - **Frat families:** `frat_families` (4 rows seeded: Tau Rho Beta, Bullseye, Target, BDB; `patriarch_id`, `bg_color`, `bg_photo_id` → `frat_family_photos`). Draft op `{op:'family', who, family}` sets `tree_people.family_id` on the top of a line; everyone under inherits it (`rootOf()` in shared/tree.js). A `big` op with a big clears `family_id` on him. `placeUnder()` in Tree.jsx carries his line's family up to the new top or asks (move the whole line / use the big's family).
   - **Patriarch** (`PUT /api/tree/families/:id/patriarch {user_id}`): A/B/C any active brother (or null); the patriarch only to a brother on that family's tree. One push to the new patriarch, nobody else. **Background** (`PUT …/background {color}|{photo}`, patriarch or A/B/C; any `#rrggbb` (8 swatches plus the phone's color picker in `BgSheet`), or a 720 px square JPEG; A/B/C also reach it from **Change family colors** on the Frat families tab), served at `GET /api/tree/family-photos/:id`. Both write undoable audit rows with only the changed columns (`TABLES.frat_families` has `cols`).
-- **Checks:** the phase 10 block and the "round 2: frat families" block of `scripts/smoke.mjs`.
+  - **Full screen** (Full.jsx, ⤢ Full screen on a frat family page; portal to `document.body`): pinch/drag/wheel zoom (pointer events on `.ft-full-touch`, `touch-action: none`), Fit, tap the background to hide the buttons for a screenshot. **Sideways** rotates the box 90° with CSS (the manifest stays portrait) so he turns the phone and screenshots; taps are mapped back through `local2()`. Skipped when the screen is already landscape.
+  - **Arrange** (A/B/C, `holds`; from full screen or ··· › Arrange the tree; migration 0033 `tree_layout`, key = the `u:`/`p:` tree key): per brother `dx` (moves him and his whole line), `gap` (space between his littles), `down` (line length to his littles), `ord` (his spot among his big's littles). `layoutTree()` in layout.js applies it everywhere the tree is drawn (Families tab too). `PUT /api/tree/layout {rows, family_id}` saves only changed rows (all-zero rows are deleted), one undoable `tree.layout` history row; no push. `mergeAccounts` moves `u:<old>` keys.
+- **Checks:** the phase 10 block and the "round 2: frat families" block of `scripts/smoke.mjs` (Arrange checks are at its end).
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js + core.js + night.js, shared/rush.js, migrations 0014, 0015, 0027)
 

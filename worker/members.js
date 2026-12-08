@@ -257,7 +257,7 @@ const USER_REFS = [
   ['budgets', 'created_by'], ['budgets', 'updated_by'], ['receipts', 'user_id'], ['receipts', 'paid_by'], ['receipt_approvals', 'user_id'],
   ['concerns', 'user_id'], ['concerns', 'seen_by'], ['concerns', 'closed_by'], ['concerns', 'replied_by'], ['housing_repair_photos', 'created_by'],
   ['tree_people', 'user_id'], ['tree_people', 'created_by'], ['tree_changes', 'user_id'], ['tree_changes', 'decided_by'],
-  ['frat_families', 'patriarch_id'], ['frat_family_photos', 'created_by'],
+  ['frat_families', 'patriarch_id'], ['frat_family_photos', 'created_by'], ['tree_layout', 'updated_by'],
   ['rush_outreach_team', 'user_id', 1], ['rush_outreach_team', 'added_by'], ['rush_leads', 'owner_id'], ['rush_leads', 'added_by'], ['rush_leads', 'updated_by'],
 ];
 
@@ -282,6 +282,9 @@ export async function mergeAccounts(ctx, fromId, intoId, how) {
     db.prepare("UPDATE pool_matches SET side_a = REPLACE(side_a, ?, ?), side_b = REPLACE(side_b, ?, ?)").bind(`"${pf}"`, `"${pi}"`, `"${pf}"`, `"${pi}"`),
     db.prepare('DELETE FROM pool_players WHERE id = ? AND EXISTS (SELECT 1 FROM pool_players WHERE id = ?)').bind(pf, pi),
     db.prepare('UPDATE pool_players SET id = ?, user_id = ? WHERE id = ?').bind(pi, intoId, pf),
+    // The family tree drawing keeps people as 'u:<id>'.
+    db.prepare('UPDATE OR IGNORE tree_layout SET key = ? WHERE key = ?').bind(`u:${intoId}`, `u:${fromId}`),
+    db.prepare('DELETE FROM tree_layout WHERE key = ?').bind(`u:${fromId}`),
   );
   // Newer profile details win where he filled them in; the old account takes the new login.
   const pick = (k) => (from[k] != null && from[k] !== '' ? from[k] : into[k]);
