@@ -290,8 +290,8 @@ Everything ships as one planned update, run by Claude Code in phases. **Claude C
 9. **On staging Dec 8**. Requests: receipts and reimbursements; concern and complaint forms to the G
 10. **On staging Dec 8**. Family tree (Games folder and Pool are already done)
 11. **On staging Dec 8** (with the notification preview and Resources Answer it). A's dashboard
-12. Rush in-app outreach (summer 2027)
-13. Later, optional: App Store app (section 6)
+12. **On staging Dec 8** (first version built without the rules talk; see TESTING.md phase 12). Rush in-app outreach (summer 2027)
+13. **Written up Dec 8** (steps in `docs/update/app-store.md`; needs a Mac with Xcode and the developer account, so nothing built). Later, optional: App Store app (section 6)
 
 ## Change log (history only; the sections above are current)
 

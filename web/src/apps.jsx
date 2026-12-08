@@ -72,7 +72,8 @@ export const APPS = [
     // Its own dark "scoreboard" look (rush.css), pages and sheets included.
     className: 'rx',
     // Hidden from everyone but top admins until a top admin launches it (Board › Setup).
-    show: (me) => !!me.rush && (me.rush.launched || me.rush.role === 'top' || me.rush.real === 'top'),
+    // Also shown to the outreach committee (phase 12), even before launch: they open to their outreach list.
+    show: (me) => !!me.rush && (me.rush.launched || me.rush.role === 'top' || me.rush.real === 'top' || me.rush.outreach),
     tabs: [
       { id: 'rush', label: 'PNMs', icon: 'users', render: (active) => <Rush active={active} /> },
       { id: 'rush-job', label: (me) => jobLabel(me) || 'My job', icon: 'flag', show: (me) => !!jobLabel(me), render: (active) => <RushJob active={active} /> },

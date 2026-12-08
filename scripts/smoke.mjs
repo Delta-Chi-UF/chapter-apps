@@ -1350,6 +1350,50 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('no concern forms on the dashboard', !JSON.stringify(dd).includes('concern'));
 }
 
+// ---- phase 12: Rush outreach lists ----
+{
+  sql('DELETE FROM rate_limits;');
+  const idOf = async (c) => (await c.get('/api/me')).data.user.id;
+  const [adminId, broId, askerId] = await Promise.all([idOf(admin), idOf(bro2), idOf(asker)]);
+  sql(`INSERT OR REPLACE INTO rush_roles (user_id, role, updated_at) VALUES (${adminId}, 'top', '2026-01-01T00:00:00Z');`);
+  check('brothers off the committee are refused', (await bro2.get('/api/rush/outreach')).status === 403);
+  check('only top admins pick the committee', (await bro2.put('/api/rush/outreach/team', { user_id: broId, on: true })).status === 403);
+  check('a top admin adds a committee member', (await admin.put('/api/rush/outreach/team', { user_id: broId, on: true })).status === 200
+    && (await admin.put('/api/rush/outreach/team', { user_id: askerId, on: true })).status === 200);
+  check('he is told, and Rush shows for him', (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Outreach') && (await bro2.get('/api/me')).data.rush.outreach === true);
+  const ig = `pnm${run}`.toLowerCase(), ph = `352${String(Date.now()).slice(-7)}`;
+  const a1 = await bro2.post('/api/rush/outreach', { name: `Jake Outreach ${run}`, instagram: `@${ig}`, phone: ph, hometown: 'Tampa', high_school: 'Plant', lead: 'hot' });
+  check('a member adds a PNM to his own list', a1.status === 200 && (await bro2.get('/api/rush/outreach')).data.leads.some((l) => l.id === a1.data.id && l.instagram === ig && l.owner_id === broId));
+  const ck = await asker.get(`/api/rush/outreach/check?name=x&ig=${ig}&phone=`);
+  check('a duplicate shows right away', ck.status === 200 && ck.data.matches.some((m) => m.hard && m.owner_name === 'Ryan Ramirez' || (m.hard && m.id === a1.data.id)), JSON.stringify(ck.data));
+  check('the same Instagram is refused with whose list', (await asker.post('/api/rush/outreach', { name: 'Someone Else', instagram: ig })).status === 409);
+  check('the same phone is refused', (await asker.post('/api/rush/outreach', { name: 'Someone Else', phone: `(${ph.slice(0, 3)}) ${ph.slice(3, 6)}-${ph.slice(6)}` })).status === 409);
+  check('members see each other’s lists', (await asker.get(`/api/rush/outreach?list=${broId}`)).data.leads.some((l) => l.id === a1.data.id));
+  check('but cannot change his PNMs', (await asker.put(`/api/rush/outreach/${a1.data.id}`, { contacted: true })).status === 403);
+  check('he checks off Contacted', (await bro2.put(`/api/rush/outreach/${a1.data.id}`, { contacted: true, followed: true })).status === 200
+    && (await bro2.get('/api/rush/outreach')).data.leads.find((l) => l.id === a1.data.id).contacted === true);
+  check('only top admins star', (await bro2.post(`/api/rush/outreach/${a1.data.id}/star`, { on: true })).status === 403
+    && (await admin.post(`/api/rush/outreach/${a1.data.id}/star`, { on: true })).status === 200);
+  check('only top admins see the pool', (await bro2.get('/api/rush/outreach?list=pool')).status === 403);
+  const imp = await admin.post('/api/rush/outreach/import', { rows: [{ name: `Pool One ${run}`, instagram: `p1${run}` }, { name: `Pool Two ${run}`, phone: '3525550199' }, { name: 'Dupe', instagram: ig }] });
+  check('a top admin imports a list into the pool; duplicates skipped', imp.status === 200 && imp.data.added >= 1 && imp.data.skipped.some((s) => s.startsWith('Dupe')), JSON.stringify(imp.data));
+  const pool = (await admin.get('/api/rush/outreach?list=pool')).data.leads.filter((l) => l.name.endsWith(run));
+  const mv = await admin.post('/api/rush/outreach/assign', { ids: pool.map((l) => l.id), owner_id: askerId });
+  check('a top admin gives pool PNMs to a member, with one push', mv.status === 200 && mv.data.moved === pool.length
+    && (await asker.get('/api/rush/outreach')).data.leads.filter((l) => l.name.endsWith(run)).length === pool.length
+    && (await asker.get('/api/inbox')).data.some((n) => n.title === 'Outreach' && /new PNM/.test(n.body)));
+  check('members cannot assign', (await bro2.post('/api/rush/outreach/assign', { ids: [a1.data.id], owner_id: askerId })).status === 403);
+
+  // He signs in at the house: his lead is linked and the list owner becomes his contact.
+  const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const desk = await new Client().post('/api/rush/signup', { first_name: 'Jake', last_name: 'Outreach', phone: ph, instagram: ig, hometown: 'Tampa', major: 'Finance', grad_year: '2030', thumb: pic, photo: pic });
+  const pnm = ((await admin.get('/api/rush/state')).data.pnms || []).find((p) => p.phone === ph);
+  check('a PNM from a list who signs in gets that brother as his contact', desk.status === 200 && pnm && pnm.contact_id === broId
+    && (await bro2.get('/api/rush/outreach')).data.leads.find((l) => l.id === a1.data.id).pnm_id === pnm.id, JSON.stringify(desk.data));
+  check('a member removes his own add', (await bro2.del(`/api/rush/outreach/${a1.data.id}`)).status === 200);
+  sql(`DELETE FROM rush_pnms WHERE phone = '${ph}'; DELETE FROM rush_outreach_team; DELETE FROM rush_roles WHERE user_id = ${adminId};`);
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

@@ -31,14 +31,18 @@ export async function loadSettings(db) {
 
 // A brother's rush role. Until a top admin exists, A, B and C act as top admins so someone can set it up.
 export async function rushRole(db, user, perms) {
-  const [r, l] = await db.batch([
+  const [r, l, o] = await db.batch([
     db.prepare('SELECT role, room, lead FROM rush_roles WHERE user_id = ?').bind(user.id),
-    db.prepare("SELECT key, value FROM settings WHERE key IN ('rush_launched', 'rush_practice')"),
+    db.prepare("SELECT key, value FROM settings WHERE key IN ('rush_launched', 'rush_practice', 'rush_open')"),
+    db.prepare('SELECT 1 AS x FROM rush_outreach_team WHERE user_id = ?').bind(user.id),
   ]);
+  // outreach: on the outreach committee (phase 12); open: a rush night is on.
+  const extra = { outreach: o.results.length > 0, open: false };
   const m = Object.fromEntries(l.results.map((x) => [x.key, x.value]));
   const practice = parse(m.rush_practice, null);
   // Until a top admin launches Rush (and during a practice run), only top admins can see or use it.
   const launched = m.rush_launched === '1' && !practice;
+  extra.open = m.rush_open === '1';
   const row = r.results[0];
   let base = { role: 'brother', room: null, lead: false };
   if (row) base = { role: row.role, room: row.room, lead: !!row.lead };
@@ -46,9 +50,9 @@ export async function rushRole(db, user, perms) {
   if (practice && base.role === 'top') {
     // In practice, the top admin who started it can act as any role. `real` keeps his way back.
     const as = practice.by === user.id && practice.as;
-    return { ...(as || base), launched, practice: true, real: 'top' };
+    return { ...(as || base), launched, practice: true, real: 'top', ...extra };
   }
-  return { ...base, launched };
+  return { ...base, launched, ...extra };
 }
 export async function mine(ctx) {
   if (!ctx.rush) ctx.rush = await rushRole(ctx.env.DB, ctx.user, ctx.perms);

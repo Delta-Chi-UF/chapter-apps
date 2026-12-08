@@ -6,9 +6,24 @@ import { useRush, useOutbox, myRating, unsent } from './data.js';
 import { Card, StarLine, RxHead, Face, fullName, fmt, useNow, bellLeft, bellText, dayLabel, clockTime, holdUntil } from './parts.jsx';
 import Profile from './Profile.jsx';
 import PracticeBar from './Practice.jsx';
+import Outreach from './Outreach.jsx';
+
+// The Rush tab. Outreach committee members open to their outreach list except on a rush night (phase 12);
+// top admins and launched brothers can switch to the PNMs.
+export default function RushTab({ active }) {
+  const { me } = useApp();
+  const r = me.rush || {};
+  const top = (r.real || r.role) === 'top';
+  const canPnms = !!r.launched || top;
+  const canOut = !!r.outreach || top;
+  const [view, setView] = useState(null);
+  const v = view || (canOut && (!canPnms || (r.outreach && !r.open)) ? 'out' : 'pnms');
+  if (v === 'out' && canOut) return <Outreach active={active} onPnms={canPnms ? () => setView('pnms') : null} />;
+  return <Rush active={active} onOutreach={canOut ? () => setView('out') : null} />;
+}
 
 // The PNMs tab every brother sees: photo cards with his own stars only, the full profile, and where everyone landed.
-export default function Rush({ active }) {
+function Rush({ active, onOutreach }) {
   const { toast, go, goHome } = useApp();
   const { s, error, reload } = useRush(active, 15000);
   const box = useOutbox();
@@ -40,6 +55,7 @@ export default function Rush({ active }) {
       <RxHead title="Rush" sub={sub} onBack={goHome}
         right={<button type="button" className="rxsq" aria-label="Accepted, holding and walked out" onClick={() => setLanded(true)}>···</button>} />
       <PracticeBar s={s} />
+      {onOutreach && !s.open && <button type="button" className="rnote" style={{ width: '100%', textAlign: 'left' }} onClick={onOutreach}>Outreach lists ›</button>}
       {!s.launched && !s.practice && <button type="button" className="rnote warn" style={{ width: '100%', textAlign: 'left' }} onClick={() => go('rush-job')}>Rush is private: only top admins can see it. Set it up on the Board, then launch it. ›</button>}
 
       {walk && (

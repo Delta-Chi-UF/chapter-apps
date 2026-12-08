@@ -13,6 +13,7 @@ import { dodgebeerRoutes } from './apps/dodgebeer/dodgebeer.js';
 import { deltadieRoutes } from './apps/deltadie/deltadie.js';
 import { rushRoutes, rushCron } from './apps/rush/rush.js';
 import { nightRoutes } from './apps/rush/night.js';
+import { outreachRoutes } from './apps/rush/outreach.js';
 import { housingRoutes } from './apps/housing/housing.js';
 import { repairRoutes } from './apps/housing/repairs.js';
 import { cleaningRoutes } from './apps/housing/cleaning.js';
@@ -30,7 +31,7 @@ import { treeRoutes } from './apps/tree/tree.js';
 import { dashboardRoutes } from './dashboard.js';
 import { moneyRoutes, moneyCron } from './money.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes, ...treeRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...outreachRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes, ...treeRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };

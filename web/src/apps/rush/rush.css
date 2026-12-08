@@ -311,3 +311,29 @@
 .rpractice-row button { font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; background: var(--fill2); color: var(--text); }
 .rpractice-row button.on { background: var(--warn); color: #000; }
 .rpractice-row button.end { background: #e11d48; color: #fff; margin-left: auto; }
+
+/* Outreach (Outreach.jsx) */
+.ro-lists { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px; scrollbar-width: none; }
+.ro-lists::-webkit-scrollbar { display: none; }
+.ro-lists button { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--fill); color: var(--text2); font-size: 14px; white-space: nowrap; border: 1px solid #2c3544; }
+.ro-lists button.on { background: #eef1f5; color: #0b0e13; font-weight: 700; border-color: #eef1f5; }
+.ro-lists button span { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.ro-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.ro-tools .grow { flex: 1; min-width: 0; }
+.ro-list { display: flex; flex-direction: column; gap: 8px; padding-bottom: 70px; }
+.ro-lead { position: relative; background: var(--card); border: 1px solid var(--sep); border-radius: 12px; padding: 10px 12px; }
+.ro-lead.picked { border-color: #eef1f5; }
+.ro-pick { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; accent-color: #eef1f5; }
+.ro-main { display: block; width: 100%; text-align: left; color: var(--text); padding-right: 28px; }
+.ro-name { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ro-star { color: #fbbf24; }
+.ro-checks { display: flex; gap: 6px; margin-top: 8px; }
+.ro-check { flex: 1; height: 32px; border-radius: 8px; border: 1px solid #2c3544; color: var(--text2); font-size: 13px; background: transparent; }
+.ro-check.on { background: #0f2a20; border-color: #6ee7b7; color: #6ee7b7; font-weight: 700; }
+.ro-check:disabled { opacity: 0.6; }
+.ro-give { position: fixed; left: 10px; right: 10px; bottom: calc(var(--tabbar-h, 50px) + 10px); z-index: 40; display: flex; gap: 8px; align-items: center;
+  background: #151a22; border: 1px solid #2c3544; border-radius: 14px; padding: 8px 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+.ro-give span { font-size: 14px; white-space: nowrap; }
+.ro-give select { flex: 1; min-width: 0; height: 34px; font-size: 16px; background: var(--fill); color: var(--text); border: 0; border-radius: 8px; }
+.ro-dupe { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #2a2210; color: #fbbf24; font-size: 14px; line-height: 1.4; }
+.ro-dupe.hard { background: #3a1018; color: #fb7185; }

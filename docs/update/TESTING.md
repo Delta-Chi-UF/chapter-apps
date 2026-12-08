@@ -402,3 +402,28 @@ New tile **Family tree** on Home (after Requests). Empty to start: brothers fill
 - Attendance covers mandatory events with check-in in the last 30 days (up to 6), on time and late both count as there.
 - Concern forms never show on the dashboard; only the G sees them.
 - The C doesn't see the dashboard (the plan says A and B); fines detail stays in Fines and dues › Manage.
+
+## Phase 12 — Rush outreach lists (staging, Dec 8; for summer and fall 2027)
+
+The plan said the outreach rules, reminders and layout were to be confirmed with Zack before this phase. He said to build straight through, so this is a first version to react to. Spring outreach stays on the Google Sheet.
+
+**Top admins (Rush › Outreach lists, or Rush opens there for committee members)**
+1. **Committee**: check the brothers on the outreach committee. Each gets a push. They see the Rush tile even before Rush is launched to the chapter, and it opens to their own list.
+2. **Import a list**: copy rows from the Google Sheet (header row included) and paste. It reads Name, Instagram, Phone, Hometown, High school, Lead quality, Comments, adds them to the **Pool**, and skips anyone already on a list.
+3. **Pool**: check PNMs, pick a member under **Give to…**, **Move**. He gets one push ("3 new PNMs are on your outreach list").
+4. Tap any PNM: change anything, **On whose list**, **☆ Star him**, **Remove from outreach**.
+
+**Committee members**
+5. Rush opens to **Mine**: your PNMs with **Followed / Contacted / GroupMe** buttons to tap off, lead quality (hot, warm, cold) and a star if a top admin starred him. Header: how many you've contacted.
+6. **+ Add**: name, Instagram, phone, hometown, high school, the checks, lead quality, comments. While you type, a red box shows if he's **already added** (same Instagram or phone, with whose list) and Save stays off; an amber box shows the same name on another list.
+7. **Everyone** and each member's name along the top: look at other lists (you can only change your own).
+8. **PNMs** (top right) goes to the normal rush screen when Rush is launched.
+
+**Rush night**
+9. When a PNM signs in at the desk with a phone or Instagram that's on someone's outreach list, the lead shows **SIGNED IN** and that brother becomes his contact on his rush profile (if he had none).
+
+**Choices Claude made on its own**
+- **Who:** the committee is a list top admins keep (Committee button); top admins are rush leadership and the only ones who use the pool, assign, import and star. Any committee member can add to his own list, see every list, and change only his own; he can remove only PNMs he added himself.
+- **Duplicates:** same Instagram or same phone = refused; same name = a warning only. No cap per member.
+- **Lead quality** is Hot, Warm or Cold. No reminders yet (waiting on Zack's rules).
+- Committee members open to Outreach except during a rush night; everyone else's Rush is unchanged.

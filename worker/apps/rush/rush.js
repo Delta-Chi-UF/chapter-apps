@@ -12,6 +12,7 @@ import {
 import {
   OPEN_STATES, full, parse, setSetting, loadSettings, mine, realTop, need, idsWith, push, logAction, getPnm, startStmts, tick,
 } from './core.js';
+import { linkLead } from './outreach.js';
 
 export { rushRole } from './core.js';
 
@@ -788,6 +789,7 @@ async function signup(ctx) {
     id = row.id;
   }
   await db.prepare('INSERT OR REPLACE INTO rush_photos (pnm_id, data) VALUES (?, ?)').bind(id, s.photo).run();
+  await linkLead(db, id, s.phone, s.instagram);
   await log(full(s), outcome, id);
   return { ok: true, [outcome]: true };
 }
