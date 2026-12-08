@@ -1,10 +1,10 @@
 # Delta Chi Main App — Technical Handbook
 
-Nov 10, 2026 · updated Dec 7, 2026 · @Zack · Paste this whole file into any Claude chat so it understands the chapter app. Lives in the repo at `docs/handbook.md`; keep it current when the app changes.
+Nov 10, 2026 · updated Dec 8, 2026 · @Zack · Paste this whole file into any Claude chat so it understands the chapter app. Lives in the repo at `docs/handbook.md`; keep it current when the app changes.
 
 ## Summary
 
-The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** was the first app inside it; **Resources** (exec, committees, forms and chapter info with a smart search bar) is the second. Home also has two folders at the end of its icon row. **Games** holds **Pool** (Erik Sandler's ranked 1v1 pool ladder, added Dec 7), **Dodgebeer** (chapter Elo rankings, rebuilt from dchi-dodgebeer.netlify.app) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data on Nov 12; the old site stays up until Zack retires it). **Announcements** (Important + Bulletin) and **Housing** have their own icons; the More folder was removed in the spring update. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
+The **Delta Chi main app** is the Florida Chapter's own installable phone app (a PWA). Brothers install it once, log in once and allow notifications once, and every chapter app appears as a tile on its Home screen. **Calendar** was the first app inside it; **Resources** (exec, committees, forms and chapter info with a smart search bar) is the second. Home has one folder at the end of its icon row: **Games** holds **Pool** (Erik Sandler's ranked 1v1 pool ladder, added Dec 7), **Dodgebeer** (chapter Elo rankings, rebuilt from dchi-dodgebeer.netlify.app) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data on Nov 12; the old site stays up until Zack retires it). **Announcements** (Important + Bulletin), **Rush**, **Housing**, **Requests** (receipts, concern forms) and **Family tree** have their own icons; the More folder was removed in the spring update. It started on Nov 3, 2026 as the stand-alone "Delta Chi Calendar" and became the main app on Nov 4. It runs on Cloudflare from one GitHub repo.
 
 | What | Where |
 | --- | --- |
@@ -19,18 +19,13 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 
 **Status on Dec 8, 2026:** 148 active brothers. Production runs the same code as `main` with migrations 0001–0031: spring update phases 1–12 went live on Dec 8 (rollback point before the migrations: D1 time-travel bookmark `000000ec-0000000a-0000513b-77248425bc4ea8a2fed729b851b4c9c2`). Every brother redoes the fresh setup (profile check) the next time he opens the app (`setup_round` = 1). Fines start on events from Jan 18, 2027 (`fines_from`). Rush stays hidden from brothers (`rush_launched` = 0) until a top admin taps Launch. Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. UF spring 2027 no-class, reading and finals days are in the school calendar.
 
-**Spring 2027 update:** built in phases on staging and released to production on Dec 8 (phases 1–12; phase 13, the App Store app, is written up but not built). The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`. Parts of this handbook (for example "Don't build attendance check-in or announcements" below) change as those phases land.
+**Spring 2027 update:** built in phases on staging and released to production on Dec 8 (phases 1–12; phase 13, the App Store app, is written up but not built). The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`.
 
 ## How the chapter uses it alongside Flare
 
-The chapter already uses **Flare** for group chats, the announcements wall, attendance check-in (QR, passcode, location), points, contacts, birthdays and photos. The main app is **not** meant to copy Flare. It fills the gaps Flare handles badly or not at all. The calendar exists because Flare's calendar is poor. Good next apps are the ones Flare lacks:
+From spring 2027 the app handles **events, attendance (QR check-in), important announcements and the bulletin, fines, receipts and recruitment**. **Flare keeps group chats only.** Zack picks the cutover day.
 
-1. **Dues and fines:** a balance for each brother made of dues, fines from missed mandatory events (each event already stores a fine amount) and payments the treasurer records. No card payments in the app.
-2. **Requests:** excuse requests for mandatory events, reimbursements and maintenance issues, each sent to the right exec member to approve.
-3. **Recruitment:** potential new members with notes, who has met each one, and bid votes. Exec and Rush Chair only.
-4. **House duties:** a weekly chore rotation with reminders and sign-off from the H.
-
-Don't build chat, points or a directory; Flare already covers those. (The spring 2027 update adds announcements and attendance check-in to the app on purpose.) (Resources lists who holds each position and sits on each committee so brothers know who to ask; it is not a contact directory and shows no phone numbers.)
+Still don't build chat, points or a contact directory. (Resources lists who holds each position and sits on each committee so brothers know who to ask; it shows no phone numbers.)
 
 ## Architecture
 
@@ -54,12 +49,12 @@ What happens on a typical request:
 ## The main app shell (how apps fit in)
 
 - **App registry** (`web/src/apps.jsx`): one entry per app with `id`, `name`, `blurb`, `icon`, `path` (such as `/calendar`), its `tabs` and an optional `badge(me)`. `folder: 'games'` or `folder: 'more'` (`more: true` means the same as `'more'`) puts the app in that folder on Home instead of its own icon; the folders and their order are `FOLDERS` in Home.jsx. `href` makes a link-only app (no path, no tabs) that opens another site in a new tab. `link` makes an app that is its own page on this site (Pool: `/pool`), opened in the same window with no tabs of its own.
-- **Home** (`web/src/Home.jsx`): the title "Delta Chi", a greeting, one row of small app icons (like an iPhone home screen) ending in a **Games** folder (Pool, Dodgebeer, Delta Die) and a **More** folder (Housing), each opening a sheet, and an "Up next" list showing the next 10 events in the coming two months.
+- **Home** (`web/src/Home.jsx`): the Home mockup look. Search, icons in rows of 4 ending in the **Games** folder (Pool, Dodgebeer, Delta Die; the More folder is gone), the alarm card and event-day banners, Important and Bulletin, Your week, and one week of events with ‹ › arrows. Scan and the bell sit top right.
 - **Gates** (`web/src/App.jsx`), in order:
   1. No session shows the login screen.
   2. No name shows profile setup.
   3. If notifications aren't allowed, the app stays locked (skipped on localhost).
-- **Tab bar:** `[Home or Apps] + the open app's tabs + Profile + Admin (A, B and C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
+- **Tab bar:** `[Home or Apps] + the open app's tabs + Profile + Admin (A, B and C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · My events · Profile · Admin` (Polls live inside My events). iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)`. Tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (such as `/calendar`), so links and Home Screen installs from that page land in that app.
 - **Deep links** (`follow()` in App.jsx): `?event=ID`, `?poll=ID`, `?availability=ID`, `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?join=<token>`, `?resource=ID`, `?dodgegame=ID`, or a path like `/calendar`. A new app adds its own link types to `readLink()`/`follow()`.
 - **`useApp()` context:**
@@ -80,13 +75,13 @@ What happens on a typical request:
 
 ## Repo map
 
-The repo is about 6,900 lines of plain JavaScript, CSS and SQL across 49 files (not counting icons). There's no TypeScript and no UI library.
+Plain JavaScript, CSS and SQL; no TypeScript and no UI library. The table lists the original core files; the spring update's files are mapped in `CLAUDE.md` (one section per phase).
 
 | Path | What it does |
 | --- | --- |
 | `wrangler.jsonc` | Envs `staging` and `production` (main app, cron on), plus `legacy-staging` and `legacy-production` (old calendar addresses, `crons: []`), all bound to the same D1 and KV per environment |
 | `package.json` | Scripts. `deploy:staging` and `deploy:prod` build once and deploy both the main app and the old address |
-| `migrations/0001`–`0019` | Schema and seed data (see Data model) |
+| `migrations/0001`–`0031` | Schema and seed data (see Data model) |
 | `shared/time.js` | UTC ↔ New York time, date math, repeat rules |
 | `shared/dodgebeer.js` | Dodgebeer Elo math (used by the app to show ratings and by the Worker for notifications) |
 | `shared/deltadie.js` | Delta Die league math: standings, team Elo, strength of schedule, player totals, the best-of-3 bracket and the History snapshot, ported formula-for-formula from the old site; `toLeague()` turns API rows into league data |
@@ -193,7 +188,8 @@ Settings keys in `settings`:
 
 - `join_brother` and `join_exec`: the join-link tokens.
 - `exec_can_start_availability`: a switch, default off.
-- `signup_needs_approval`: a switch, currently off.
+- `signup_needs_approval`: a switch, on in production since Dec 4 (stays on).
+- Spring update: `setup_round`, `fines_from` (2027-01-18), `mygreek_url`, `bulletin_nudge_hours` (48), `checkin_radius` (150 m), `house_location`, `legacy_redirect`, and the Rush keys (`rush_*`, see CLAUDE.md).
 
 ## Accounts, roles and security
 
@@ -225,13 +221,13 @@ Join links are 24-character random tokens. Admin › People can share them, make
 
 **Forgot password:** the brother picks a new password, which is held as a hash while his old one keeps working. A, B and C get a push. Approving swaps the hash and signs out his other devices. He can have one open request at a time; it expires after 7 days and is rate-limited.
 
-**Roles** (production, Nov 10). Roles belong to the position, so a new exec member takes over by having the role reassigned. Each role's `enabled` switch (Admin › Roles) turns all of its rights on or off.
+**Roles** (production; position rights updated Dec 8). Roles belong to the position, so a new exec member takes over by having the role reassigned. Each role's `enabled` switch (Admin › Roles) turns all of its rights on or off.
 
 | Role | Can add and edit | Extra | Exec? |
 | --- | --- | --- | --- |
 | A, B, C | Every category | Admin tab, edit history with undo, notifications, all approvals | Yes |
 | G (Brotherhood), H (House), E (Alumni and family), Rush Chair (Recruitment), AMC (Associate members), Director of Philanthropy (Philanthropy), Internal and External Social Chair (Social) | Only their own category | Polls | Yes |
-| D, F | Nothing (view-only on purpose) | None | Yes |
+| D, F | Calendar switch off on purpose, but rights tied to the position work: **F** edits every event, picks sober monitors, sounds the alarm; **D** approves receipts, sees budgets, uploads MyGreek reports, marks payments, gives extensions | Yes |
 | Social Editor | Social only | None | No |
 | Brother (no role) | Nothing | View, vote, fill in availability, inbox | No |
 
@@ -255,7 +251,7 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 
 | Area | As built |
 | --- | --- |
-| Main app | Delta Chi Home with app tiles and the next 10 events; one install, login and notification permission for every app; ΔΧ icon |
+| Main app | **Home** (since Dec 8): search bar (events + Resources), Scan button and bell top right, app icons in rows of 4 (Calendar, Announcements, Resources, Rush once launched, Housing, Requests, Family tree, then a **Games** folder: Pool, Dodgebeer, Delta Die), then the Emergency alarm card and event-day banners when active, Important and Bulletin, Your week, and one week of events with ‹ › (This week, Next week, Last week…). Keeps the last 6 weeks and the latest announcements on the phone for offline use. One install, login and notification permission for every app; ΔΧ icon |
 | Calendar | Month (default), week, day and list views; weeks start Monday; swipe between periods; Today button; category chips that filter and double as the legend; light and dark mode |
 | Events | 9 color-coded categories; mandatory events shown solid, optional ones tinted; fine amounts; deadlines; who can see it: Everyone, Exec only, or **Pick people** (single brothers or whole committees from Resources; only they, the brother who made it, and exec see it); weekly, every-other-week or monthly repeats with "this event" or "this and all future" edits; soft delete |
 | Calendar sync | Profile › Your calendar gives each brother a secret `.ics` link with "Add to Google Calendar" and "Add to iPhone Calendar" buttons. It covers 60 days back and 400 days ahead, exec-only events go only to exec, it refreshes about hourly, the brother can reset it, and it stops working if he's deactivated. |
@@ -278,6 +274,11 @@ Exec status decides who sees exec-only events and phone numbers, and who is in t
 | Delta Die | Under **Games** on Home (`/deltadie`, tabs League and Games). Moved in from deltadie.netlify.app with every record (teams, roster, games, scores, stat lines, bracket seeds, game-time answers, availability notes, photos); standings, Elo, strength of schedule, player totals and the bracket are computed exactly as the old site did (checked against it). Games to 21, win by 2, three a side; playoff rounds best of 3. Brothers: answer "can you make this time?" (six yeses confirm the game, a no sends it back, or suggest another time), write their availability each week, set their own and their team's photo; captains report scores. Commissioners (roster players with the commissioner switch, plus A, B and C): season settings, teams, roster, add/edit/cancel games, enter results with stat lines, forfeits, lock bracket seeds, schedule series games from the bracket, save the season to History. A brother's roster name links to his account by email, then by name, or with "Which player are you?". Pushes: new game or new time (players), someone can't make it or a score was reported (commissioners), final score (players). Home badge: his games waiting on his answer. Links: `?diegame=ID`. Left out from the old site: the shared hour-blocking with the Huck Tuah league (Zack OK'd dropping it), the Excel stats import, the paste-a-slate scheduler and the stand-alone offline scorer page. Old site's Supabase project `wtsbseyqkyesptswtpfe` belongs to an account Zack doesn't know; the export was read through the site while signed in as commissioner. |
 | Announcements | Tile on Home (`/announcements`), active brothers only. **Important** (A and B post; every post pushes; Got it; seen counts for A and B; Monday newsletter) and **Bulletin** (positions plus brothers A or B add; no pushes except one reminder after 3 unseen posts sit 48 hours; Load more past 14 days). Posts: headline, message, link, photo, optional poll. Pins: A and B, 3 per board. Looks like a chapter newspaper. |
 | Housing | Icon on Home (`/housing`; was under the More folder until the spring update), built by Daniel Perez (PR #1), live since Nov 30. Tabs **Cleaning** (main tab) and **Repairs**. **Cleaning:** everyone sees every pledge class and the rooms it cleans ("Nothing this time" if none) for 24 hours after it's posted, then "No cleaning posted right now". The H, Internal H and External H tap **Edit** to assign rooms to pledge classes (starting from the last posting; a room can go to several classes), keep the pledge class and room lists (**Lists**), and **Post**, which notifies everyone. Access: the **H** (from his position) has full access and picks the team; he appoints one **Internal H** and one **External H** (full access) and any number of **Housing Committee** members; the **A** gets committee access; B, C and every other brother get the least. **Repairs:** anyone sends "What broke and where" (120 characters) and sees only his own pending requests plus the repair list, and can cancel his own before it's approved. The committee and A approve, deny (the brother is told who to contact) and press Done. The H, Internal H and External H also get a push for every new request, assign repairs to anyone on the team (themselves too, with a push to the assignee) and see History: finished and denied repairs from the last 21 days, with who did it, and Bring back. Migrations `0016_housing.sql`, `0017_housing_repairs.sql`, `0018_housing_cleaning.sql`; details in CLAUDE.md › Housing app. |
+| Rush (rebuilt Dec 7–8) | Tile hidden from brothers until a top admin taps Launch. Pre-rush: admins rate (kept as pre-rush ratings), top admins star PNMs and set a contact. Rush night: dark scoreboard screens, scheduled start behind the top admin's own password, bells that start with rush (pause, resume, ring now, ±5 min, set a time; rings itself at zero), screening/tiebreak rooms plus waiting room and bid room, bid giver picks Accepted or Holding (Holding until Saturday), Action needed panel, Undo on every decision, activity log, end-of-night recap. Notes stay private to the writer and admins. Outreach lists (phase 12, for summer/fall 2027): an outreach committee with its own lists, pool, import, duplicate check by Instagram/phone, desk sign-ins linked to the list owner |
+| Fines and dues (Dec 8) | Profile › Fines and dues for every brother (fines with reasons, 7-day Appeal, MyGreek balance with "Updated" date, Pay in MyGreek). Fines draft themselves 3 hours after a mandatory check-in event (and cleanings) ends, from Jan 18, 2027 on; the C reviews, posts and decides excuses (Excuse button open until the event starts); 15+ min late = half; first chapter miss and first tardy each semester free. MyGreek has no import or API, so the app gives the C a "who to charge" list per amount and reads MyGreek's Payments/Balances/Charges exports (D or C uploads). Flags in Admin › People: yellow owes, red 30+ days or past due. Monday 10 AM fines reminder; due-date reminders |
+| Requests (Dec 8) | Tile with tabs **Receipts** and **Concerns**. Receipts: photo (currently required), budget, item, cost, date, how paid; approval by B and D, plus A over $100 (A stands in if the sender holds one of those spots); personal-money receipts go to the D's To pay back. Budgets per semester for A, B, D with live totals and CSV. Concerns: brotherhood and exec forms, named, only the G reads them, no text in pushes |
+| Family tree (Dec 8) | Tile at `/family`, one tab with **Families** (lines drawn top-down, each named after its top brother) and **Pledge classes**. Anyone builds a draft (set a brother's big, add a little, add typed names for alumni not in the app, fix or remove typed names) and taps Send for review; A, B and C get a push and approve or deny in Changes to review; the sender gets a push either way (nobody else). Today nobody can approve his own changes. Approvals are undoable from Edit history |
+| Attendance, events, alarm (Dec 8) | See the Event extras, Attendance and Cleaning rows. **Emergency alarm** in Profile for A, B and F: hold 2 s, push to every active brother, red bar everywhere, follow-up message, All clear. **A's dashboard** at the top of Admin for A and B |
 | Feel | iOS-style pushed pages with edge-swipe back, swipe-down sheets, large titles, haptics |
 
 Change log, newest first:
@@ -364,7 +365,7 @@ Release order: run locally and test, then staging, then check on a phone, then p
 | Add brothers | Share the main app link (Create your account), the brother join link, or the QR code |
 | Require approval again | Admin › People & invites › New sign-ups › turn on Approve new sign-ups |
 | Add exec | Send the exec link, then approve each position |
-| New exec on Jan 1 | Admin › People: switch roles per person |
+| New exec on Jan 1 | Admin › People: switch roles per person. Housing follows the H and A; committee chairs follow the Chair label in Resources; Rush roles are separate (Rush › Board › Setup › Roles); concern forms follow the G |
 | Remove someone | Admin › People › Deactivate (signs him out everywhere and kills his calendar link; history is kept) |
 | Approve a password reset | Admin › Password resets, after confirming it's really him |
 | Undo a bad change | Admin › Edit history › Undo |
