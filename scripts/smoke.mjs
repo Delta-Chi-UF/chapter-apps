@@ -1445,6 +1445,9 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('a bad color is refused', (await asker.put(`/api/tree/families/${bull}/background`, { color: 'red' })).status === 400);
   check('the patriarch picks a color', (await asker.put(`/api/tree/families/${bull}/background`, { color: '#112233' })).status === 200
     && (await tree()).families.find((f) => f.id === bull).bg_color === '#112233');
+  const targetFam = (await tree()).families.find((f) => f.name === 'Target').id;
+  check('A sets any color on a family he is not patriarch of', (await admin.put(`/api/tree/families/${targetFam}/background`, { color: '#E0A1C4' })).status === 200
+    && (await tree()).families.find((f) => f.id === targetFam).bg_color === '#e0a1c4');
   const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
   const bp = await asker.put(`/api/tree/families/${bull}/background`, { photo: pic });
   const img = await fetch(BASE + bp.data.bg_photo, { headers: { cookie: bro2.cookie } });

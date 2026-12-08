@@ -14,7 +14,9 @@ export const famBg = (f) => (f.bg_photo
   ? { backgroundImage: `url(${f.bg_photo})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: f.bg_color || '#7a5230' }
   : { backgroundColor: f.bg_color || '#7a5230' });
 
-export function FratTab({ d, t, onOpen, onAdd, onLine }) {
+export function FratTab({ d, t, onOpen, onAdd, onLine, onChanged }) {
+  const [colors, setColors] = useState(false); // A, B, C: pick a family, then its color
+  const [bgFam, setBgFam] = useState(null);
   const mine = t.famOf(d.me);
   const myFam = mine && d.families.find((f) => f.id === mine);
   const loose = t.families.filter((f) => !t.byKey.get(f.root).fam);
@@ -33,6 +35,9 @@ export function FratTab({ d, t, onOpen, onAdd, onLine }) {
           </button>
         ))}
       </div>
+      {d.can_review && (
+        <button className="btn secondary ft-colors-btn" onClick={() => setColors(true)}>Change family colors</button>
+      )}
       <div className="list-title">Not in a frat family ({loose.length})</div>
       <div className="list">
         {!loose.length && <div className="row"><div className="grow sub">Every line is in a frat family.</div></div>}
@@ -44,6 +49,11 @@ export function FratTab({ d, t, onOpen, onAdd, onLine }) {
           </button>
         ))}
       </div>
+      {colors && (
+        <FamPickSheet title="Change family colors" families={d.families} onClose={() => setColors(false)}
+          onPick={(id) => { setColors(false); setBgFam(d.families.find((f) => f.id === id)); }} />
+      )}
+      {bgFam && <BgSheet fam={bgFam} onClose={() => setBgFam(null)} onDone={() => { setBgFam(null); onChanged(); }} />}
     </>
   );
 }
@@ -153,10 +163,11 @@ export function ChooseSheet({ title, list, hint, extra, onPick, onClose, left = 
   );
 }
 
-// Patriarch, A, B or C: a photo (square, like a profile photo) or a plain color. Applies at once.
-function BgSheet({ fam, onClose, onDone }) {
+// Patriarch, A, B or C (A, B and C also from Change family colors on the tab): a photo (square, like a profile photo) or a plain color. Applies at once.
+export function BgSheet({ fam, onClose, onDone }) {
   const { toast } = useApp();
   const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState(fam.bg_color || '#7a5230'); // any color, from the phone's color picker
   const put = async (body, msg) => {
     setBusy(true);
     try { await api(`/api/tree/families/${fam.id}/background`, { method: 'PUT', body }); toast(msg); onDone(); }
@@ -166,7 +177,7 @@ function BgSheet({ fam, onClose, onDone }) {
   return (
     <Sheet title="Background" onClose={onClose}>
       <div className="ft">
-        <div className="ft-frame small" style={famBg(fam)}><span className="ft-chip big">{fam.name}</span></div>
+        <div className="ft-frame small" style={custom !== (fam.bg_color || '#7a5230') ? { backgroundColor: custom } : famBg(fam)}><span className="ft-chip big">{fam.name}</span></div>
         <div className="list">
           <label className="row"><Icon name="camera" /><div className="grow">{busy ? 'Saving…' : 'Take or pick a photo'}</div>
             <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => e.target.files[0] && pick(e.target.files[0])} /></label>
@@ -178,6 +189,15 @@ function BgSheet({ fam, onClose, onDone }) {
               disabled={busy} onClick={() => put({ color: c }, 'Background changed')} />
           ))}
         </div>
+        <div className="list-title">Or any color</div>
+        <div className="list">
+          <label className="row ft-any">
+            <span className="ft-swatch" style={{ background: custom }} />
+            <div className="grow">Pick any color<div className="sub">{custom.toUpperCase()}</div></div>
+            <input type="color" value={custom} disabled={busy} onChange={(e) => setCustom(e.target.value)} />
+          </label>
+        </div>
+        <button className="btn" disabled={busy || (!fam.bg_photo && custom === fam.bg_color)} onClick={() => put({ color: custom }, 'Color changed')}>Use this color</button>
         <p className="muted small" style={{ margin: '12px 4px' }}>Everyone sees it right away. Undo is in Admin › History.</p>
       </div>
     </Sheet>

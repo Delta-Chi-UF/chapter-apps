@@ -92,3 +92,6 @@
 .ft-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 0 4px; }
 .ft-color { height: 52px; border-radius: 12px; border: 3px solid transparent; }
 .ft-color.on { border-color: var(--text); }
+.ft-colors-btn { width: 100%; margin: 12px 0 4px; }
+.ft-any { position: relative; }
+.ft-any input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; }

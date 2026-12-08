@@ -132,7 +132,7 @@ export default function Tree({ active }) {
                     </div>
                   </>
                 ) : view === 'frat' ? (
-                  <FratTab d={d} t={t} onOpen={setFrat} onAdd={() => setAdd({ step: 'fam' })} onLine={(root) => setFamily({ root, focus: root })} />
+                  <FratTab d={d} t={t} onOpen={setFrat} onAdd={() => setAdd({ step: 'fam' })} onLine={(root) => setFamily({ root, focus: root })} onChanged={refresh} />
                 ) : <Classes d={d} people={people} t={t} onPick={open} />}
               </>
             )}
