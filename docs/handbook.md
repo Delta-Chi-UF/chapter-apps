@@ -17,7 +17,7 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice mode is still on in production (12 pretend PNMs).
+**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice was ended on production on Dec 7 and Rush is hidden from brothers (`rush_launched` = 0) until the new Rush (spring update phase 7) launches. UF spring 2027 no-class, reading and finals days are in the school calendar.
 
 **Spring 2027 update:** a large update is being built in phases on staging. The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`. Parts of this handbook (for example "Don't build attendance check-in or announcements" below) change as those phases land.
 
@@ -258,7 +258,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
-| Dec 7 | Spring 2027 update, phase 1: plan, build instructions, Rush notes and approved Rush screens added to `docs/update/`; phone checks start in `docs/update/TESTING.md`. Checked production: it already runs `main` with Pool and the iPhone zoom fix | Start of the spring update |
+| Dec 7 | Spring 2027 update, phase 1: plan, build instructions, Rush notes and approved Rush screens added to `docs/update/`; phone checks start in `docs/update/TESTING.md`. Checked production: it already runs `main` with Pool and the iPhone zoom fix. On production: Rush practice ended (12 pretend PNMs deleted) with Rush kept hidden until the new Rush launches; UF spring 2027 school days entered (MLK Day Jan 18, spring break Mar 13–20, reading days Apr 22–23, finals Apr 24–30), also on staging | Start of the spring update |
 | Dec 7 | **Pool**: every brother's account is on the ladder as himself (no more "Join the ladder" or typing your own name); brothers' names come from their profiles and can't be renamed in Pool; removed the typed "Zack Farbstein" test name | Zack wanted everyone linked like Dodgebeer |
 | Dec 7 | **Pool** app live on production (`/pool`, migration 0019): Erik Sandler's pool ladder hooked up to the server with A/B/C/D as moderators, its own nonce-based CSP, and a service worker cache of its own (`dc-shell-v3`). Home now has a **Games** folder (Pool, Dodgebeer, Delta Die) next to **More** (Housing). Also shipped: Resources label inputs at 16px so iPhone no longer zooms in on them | Zack asked for Pool and a Games folder; the zoom fix was waiting in `styles.css` |
 | Nov 30 | **Housing** moved into the **More** folder on Home (same address, tabs and access) | Zack asked for it there |
