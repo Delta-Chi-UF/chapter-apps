@@ -39,7 +39,7 @@ async function feed(ctx) {
   const db = ctx.env.DB;
   const row = await db.prepare(
     `SELECT f.user_id, f.last_fetched_at FROM calendar_feeds f JOIN users u ON u.id = f.user_id
-     WHERE f.token = ? AND u.status = 'active'`
+     WHERE f.token = ? AND u.status = 'active' AND u.member = 'active'`
   ).bind(t).first();
   if (!row) throw new HttpError(404, 'Not found');
 

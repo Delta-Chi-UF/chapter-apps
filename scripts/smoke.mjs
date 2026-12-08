@@ -50,11 +50,14 @@ class Client {
 const email = (n) => `${n}.${run}@example.test`;
 const PW = 'Correct-Horse-42';
 
+let classId;
+const firstClass = async (c) => classId || (classId = (await c.get('/api/pledge-classes')).data[0].id);
+
 async function signup(name, mail) {
   const c = new Client();
   const r = await c.post('/api/auth/signup', { email: mail, password: PW });
   if (r.status !== 200) throw new Error(`signup ${mail}: ${r.status} ${JSON.stringify(r.data)}`);
-  await c.put('/api/me', { name, grad_year: 2027, pledge_class: 'Fall 2024' });
+  await c.post('/api/me/setup', { name, grad_year: 2027, pledge_class_id: await firstClass(c), phone: '352 555 0100' });
   return c;
 }
 
@@ -211,7 +214,7 @@ check('new password works after approval', (await bro2.post('/api/auth/login', {
 check('old password no longer works', (await new Client().post('/api/auth/login', { email: email('bro'), password: PW })).status === 401);
 const broMe = (await bro2.get('/api/me')).data;
 const broPoll = (await bro2.get('/api/polls')).data.find((p) => p.id === poll.data.id);
-check('profile and poll answers kept after reset', broMe.user.name === 'Ryan Ramirez' && broMe.user.pledge_class === 'Fall 2024' && broPoll.my_votes.length === 1);
+check('profile and poll answers kept after reset', broMe.user.name === 'Ryan Ramirez' && !!broMe.user.pledge_class_id && broPoll.my_votes.length === 1);
 check('approval is in the edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'reset.approve'));
 
 // ---- availability ----
@@ -545,6 +548,72 @@ check('import replaces everything', (await pc(admin, { type: 'replace', db: { se
 check('pool changes are in edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'pool.season.undo'));
 check('pool writes need the CSRF header', (await bro2.req('POST', '/api/pool/changes', { type: 'season.rename', season: 'x' }, { csrf: false })).status === 403);
 sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
+
+// ---- phase 2a: setup, member status, pledge classes, account links ----
+{
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('signup_needs_approval', '1'); DELETE FROM rate_limits;");
+  const bro = bro2;
+  const fresh = new Client();
+  await fresh.post('/api/auth/signup', { email: email('fresh'), password: PW, name: 'Fred Fresh' }).catch(() => {});
+  const fq = (await admin.get('/api/admin/join-requests')).data.find((q) => q.email === email('fresh'));
+  check('approving a sign-up can set Alumni', fq && (await admin.post(`/api/admin/join-requests/${fq.id}`, { decision: 'approve', member: 'alumni' })).status === 200);
+  await fresh.post('/api/auth/login', { email: email('fresh'), password: PW });
+  const fm = (await fresh.get('/api/me')).data;
+  check('a new account must do setup', fm.user.member === 'alumni' && fm.setup.needed && fm.setup.missing.includes('phone'), JSON.stringify(fm.setup));
+  check('setup needs phone, grad year and pledge class', (await fresh.post('/api/me/setup', { name: 'Fred Fresh', phone: '', grad_year: 2026 })).status === 400);
+  check('setup rejects a class that is not on the list', (await fresh.post('/api/me/setup', { name: 'Fred Fresh', phone: '3525550111', grad_year: 2026, pledge_class_id: 99999 })).status === 400);
+  const cid = await firstClass(fresh);
+  check('setup with every field finishes', (await fresh.post('/api/me/setup', { name: 'Fred Fresh', phone: '3525550111', grad_year: 2026, pledge_class_id: cid })).status === 200
+    && (await fresh.get('/api/me')).data.setup.needed === false);
+  check('alumni have no calendar', (await fresh.get(`/api/events?from=${day(0)}&to=${day(5)}`)).status === 403);
+  check('alumni see members without phones', (await fresh.get('/api/users')).data.every((u) => u.phone === undefined));
+  const fid = fm.user.id;
+  const GY = 2100 - (Date.now() % 97); // a grad year no earlier run used
+  check('a brother cannot set member status', (await bro.post(`/api/admin/users/${fid}/member`, { member: 'active' })).status === 403);
+  check('A sets member status', (await admin.post(`/api/admin/users/${fid}/member`, { member: 'active' })).status === 200
+    && (await fresh.get(`/api/events?from=${day(0)}&to=${day(5)}`)).status === 200);
+  sql(`UPDATE users SET setup_round = 0 WHERE id = ${fid}`);
+  check('raising setup_round sends everyone through setup again', (await fresh.get('/api/me')).data.setup.needed === true);
+  await fresh.post('/api/me/setup', { name: 'Fred Fresh', phone: '3525550111', grad_year: GY, pledge_class_id: cid });
+  check('graduate preview counts the class', (await admin.post('/api/admin/members/graduate', { grad_year: GY, preview: true })).data.n === 1);
+  check('graduate moves the class to Alumni', (await admin.post('/api/admin/members/graduate', { grad_year: GY })).data.n === 1
+    && (await fresh.get('/api/me')).data.user.member === 'alumni');
+  const gEntry = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'member.graduate');
+  check('graduation can be undone', gEntry && (await admin.post(`/api/admin/audit/${gEntry.id}/revert`, { confirm: true })).status === 200 && (await fresh.get('/api/me')).data.user.member === 'active');
+
+  // pledge classes
+  check('brothers cannot add pledge classes', (await bro.post('/api/admin/pledge-classes', { name: 'Alpha Xi' })).status === 403);
+  const xi = await admin.post('/api/admin/pledge-classes', { name: `Alpha Xi ${run}` });
+  check('admin adds a pledge class', xi.status === 200 && (await bro.get('/api/pledge-classes')).data[0].id === xi.data.id);
+  sql(`UPDATE users SET pledge_class = 'AI', pledge_class_id = NULL WHERE id = ${fid}`);
+  const typed = (await admin.get('/api/admin/pledge-classes/match')).data.find((t) => t.typed === 'AI');
+  check('typed classes are listed with a sure guess', typed && typed.guess && typed.guess.sure, JSON.stringify(typed));
+  check('matching a typed class links those brothers', (await admin.post('/api/admin/pledge-classes/match', { typed: 'AI', class_id: typed.guess.id })).data.n >= 1
+    && (await fresh.get('/api/me')).data.user.pledge_class === 'Alpha Iota');
+  check('a class with brothers in it cannot be removed', (await admin.del(`/api/admin/pledge-classes/${typed.guess.id}`)).status === 400);
+  check('an empty class can be removed', (await admin.del(`/api/admin/pledge-classes/${xi.data.id}`)).status === 200);
+
+  // account linking: Dup made a second account; his old one (Fred) has history
+  sql(`UPDATE settings SET value = '0' WHERE key = 'signup_needs_approval'`);
+  const dup = new Client();
+  await dup.post('/api/auth/signup', { email: email('dup'), password: PW, name: 'Fred Again' });
+  const dupId = (await dup.get('/api/me')).data.user.id;
+  check('linking with a wrong old password fails', (await dup.post('/api/me/link', { email: email('fresh'), password: 'wrong-password-1' })).status === 400);
+  check('a link request goes to admins', (await dup.post('/api/me/link-request', { user_id: fid })).status === 200
+    && (await dup.get('/api/me/link-request')).data.into_name === 'Fred Fresh'
+    && (await admin.get('/api/admin/link-requests')).data.some((q) => q.from.id === dupId && q.into.id === fid));
+  check('brothers cannot approve links', (await bro.get('/api/admin/link-requests')).status === 403);
+  const lq = (await admin.get('/api/admin/link-requests')).data.find((q) => q.from.id === dupId);
+  check('approving a link moves him onto the old account', (await admin.post(`/api/admin/link-requests/${lq.id}`, { decision: 'approve' })).status === 200
+    && (await dup.get('/api/me')).data.user.id === fid);
+  check('after linking he logs in with the new email', (await new Client().post('/api/auth/login', { email: email('dup'), password: PW })).status === 200
+    && (await new Client().post('/api/auth/login', { email: email('fresh'), password: PW })).status === 401);
+  const dup2 = new Client();
+  await dup2.post('/api/auth/signup', { email: email('dup2'), password: PW, name: 'Fred Third' });
+  check('linking with the old password works right away', (await dup2.post('/api/me/link', { email: email('dup'), password: PW })).status === 200
+    && (await dup2.get('/api/me')).data.user.id === fid);
+  sql("DELETE FROM settings WHERE key = 'signup_needs_approval'");
+}
 
 // ---- deactivation ----
 const broId = broMe.user.id;

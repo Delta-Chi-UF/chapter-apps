@@ -280,7 +280,7 @@ Not doing: pledge tracking in the app (AMC), alumni role, date names / guest lis
 Everything ships as one planned update, run by Claude Code in phases. **Claude Code runs straight through the phases on staging without stopping (Decided Dec 7).** Production deploys happen only when Zack says, after he tests staging on his phone, in batches (phases 1–6 before Jan 11; Rush before the first rush night).
 
 1. **Done Dec 7** (no code changes; practice ended on production with Rush hidden, spring school days entered on staging and production). Step 0 (docs into repo, machine setup, commit the updated handbook and CLAUDE.md) + quick fixes: end Rush practice, spring school days, zoom fix (already in `main` via the Pool commit; just deploy)
-2. Foundations: member status, fresh setup flow, sign-up approval sets status, committees and pledge classes tied to accounts, new F, C and D rights, admin cleanup, retire the old calendar address
+2. **2a on staging Dec 7** (member status, fresh setup, sign-up approval sets status, pledge classes, linking an old account); 2b next. Foundations: member status, fresh setup flow, sign-up approval sets status, committees and pledge classes tied to accounts, new F, C and D rights, admin cleanup, retire the old calendar address
 3. Home redesign + Announcements (Important + Bulletin, polls) + Home search + Monday newsletter + Your week + Emergency alarm
 4. Events: event types, duplicate, Maps link, reminders, in-app banners, checklists, sober monitors, Can you make it, photos, Calendar search, My events tab, two-way calendar sync
 5. Attendance (in-app Scan + location + check-in runners) + who's expected + cleaning sign-ups

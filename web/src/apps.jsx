@@ -25,6 +25,8 @@ export const APPS = [
     blurb: 'Events, polls and availability',
     icon: '/icons/app-calendar.png',
     path: '/calendar',
+    // Inactive and alumni brothers have no calendar.
+    show: (me) => me.user.member === 'active',
     tabs: [
       { id: 'calendar', label: 'Calendar', icon: 'cal', render: () => <Calendar /> },
       { id: 'polls', label: 'Polls', icon: 'poll', render: (active) => <Polls active={active} />, badge: (me) => me.badges.polls },

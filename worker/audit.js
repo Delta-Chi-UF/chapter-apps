@@ -7,7 +7,8 @@ import { localToIso, addDays, fmtDate, fmtTime, dateKey } from '../shared/time.j
 const TABLES = {
   events: { key: ['id'], soft: true, ignore: ['updated_by', 'updated_at'] },
   user_roles: { key: ['user_id', 'role_id'], ignore: ['assigned_by', 'assigned_at'] },
-  users: { key: ['id'], cols: ['status'] },
+  users: { key: ['id'], cols: ['status', 'member', 'pledge_class', 'pledge_class_id'] },
+  pledge_classes: { key: ['id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },
@@ -56,6 +57,8 @@ function sameRow(t, a, b) {
   const cols = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const c of cols) {
     if ((s.ignore || []).includes(c) || (s.cols && !s.cols.includes(c))) continue;
+    // A snapshot from before a column existed (or that only names some columns) says nothing about the others.
+    if (!(c in a) || !(c in b)) continue;
     if ((a[c] ?? null) !== (b[c] ?? null)) return false;
   }
   return true;
@@ -124,6 +127,7 @@ const FIELD_NAMES = {
   series_id: 'Series', status: 'Status', enabled: 'Edit rights', closed_at: 'Closed', deleted_at: 'Deleted',
   kind: 'Type', label: 'Label', value: 'Value', role_ids: 'Roles on signup',
   section: 'Section', body: 'Details', url: 'Link', keywords: 'Search words', exec_only: 'Exec only', sort_order: 'Order', name: 'Name',
+  member: 'Member status', pledge_class: 'Pledge class', pledge_class_id: 'Pledge class (list)', sort: 'Order',
 };
 
 function fmtVal(field, v, L, row) {
@@ -149,6 +153,7 @@ function labelFor(ch, row, L) {
     case 'invites': return `Invite for ${ch.k.email}`;
     case 'roles': return `Role ${L.roles.get(ch.k.id) || ''}`;
     case 'school_days': return `School calendar ${fmtDate(ch.k.date)}`;
+    case 'pledge_classes': return `Pledge class ${r.name || ''}`;
     case 'group_members': return `${L.users.get(ch.k.user_id) || 'Brother'} in ${L.groups.get(ch.k.group_id) || 'group'}`;
     case 'polls': return 'Poll';
     case 'availability_requests': return 'Availability request';

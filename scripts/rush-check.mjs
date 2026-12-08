@@ -33,7 +33,8 @@ async function user(name) {
   const c = new C();
   const r = await c.post('/api/auth/signup', { email: `${name.replace(/ /g, '')}.${run}@example.test`, password: 'Correct-Horse-42', name });
   if (r.status !== 200) throw new Error(`signup ${name} ${r.status} ${JSON.stringify(r.data)}`);
-  await c.put('/api/me', { name, grad_year: 2027, pledge_class: 'Fall 2024' });
+  const cls = (await c.get('/api/pledge-classes')).data[0].id;
+  await c.post('/api/me/setup', { name, grad_year: 2027, pledge_class_id: cls, phone: '352 555 0100' });
   c.id = (await c.get('/api/me')).data.user.id;
   return c;
 }

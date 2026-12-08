@@ -7,6 +7,7 @@ import { housingLevel } from './apps/housing/housing.js';
 import { sendSystemNotification, adminUserIds } from './notify.js';
 import { openPollCount } from './apps/calendar/polls.js';
 import { deltadieBadge } from './apps/deltadie/deltadie.js';
+import { setupState, profileFields } from './members.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -23,7 +24,7 @@ function readCookie(req) {
   return m ? m[1] : null;
 }
 
-const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.grad_year, u.pledge_class, u.phone, u.status, u.notify_enabled, u.created_at';
+const USER_COLS = 'u.id, u.email, u.name, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.grad_year, u.pledge_class, u.pledge_class_id, u.phone, u.status, u.member, u.setup_round, u.notify_enabled, u.created_at';
 
 export async function loadPerms(db, userId) {
   const { results } = await db.prepare(
@@ -35,6 +36,9 @@ export async function loadPerms(db, userId) {
   for (const r of results) if (r.enabled && r.cats) r.cats.split(',').forEach((c) => editCats.add(Number(c)));
   return {
     roles: results.map((r) => ({ id: r.id, key: r.key, name: r.name, enabled: !!r.enabled })),
+    // Positions held, whatever their Calendar edit switch says. Rights tied to a position (A and B set member status,
+    // F edits any event, C runs fines, D sees budgets) check this, like Pool moderators do.
+    pos: new Set(results.map((r) => r.key)),
     isExec: results.some((r) => r.is_exec),
     admin: results.some((r) => r.is_admin && r.enabled),
     canPoll: results.some((r) => r.can_poll && r.enabled),
@@ -284,7 +288,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -297,15 +301,18 @@ async function me(ctx) {
     deltadieBadge(db, u.id),
     rushRole(db, u, p),
     housingLevel(db, u, p),
+    setupState(db, u),
+    p.admin ? db.prepare("SELECT COUNT(*) AS n FROM link_requests WHERE status = 'pending'").first() : null,
   ]);
   return {
     user: {
       id: u.id, email: u.email, name: u.name, photo_url: photoUrl(u), grad_year: u.grad_year,
-      pledge_class: u.pledge_class, phone: u.phone,
+      pledge_class: u.pledge_class, pledge_class_id: u.pledge_class_id, phone: u.phone, member: u.member, created_at: u.created_at,
     },
+    setup,
     badges: { polls: pollCount, deltadie: dieCount },
     perms: {
-      roles: p.roles, isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
+      roles: p.roles, pos: [...p.pos], isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),
     },
     rush,
@@ -315,7 +322,7 @@ async function me(ctx) {
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
     unread: unread.n,
     pendingResets: resets ? resets.n : 0,
-    pendingRoles: (roleReqs ? roleReqs.n : 0) + (joinReqs ? joinReqs.n : 0),
+    pendingRoles: (roleReqs ? roleReqs.n : 0) + (joinReqs ? joinReqs.n : 0) + (linkReqs ? linkReqs.n : 0),
   };
 }
 
@@ -323,16 +330,15 @@ export function canStartAvailability(perms, setting) {
   return perms.admin || (setting === '1' && perms.editCats.size > 0);
 }
 
+// Profile edits. Phone, grad year and pledge class (from the official list) are required.
 async function updateMe(ctx) {
-  const b = ctx.body;
-  const name = str(b.name, 'Name', { min: 2, max: 80 });
-  const grad = int(b.grad_year, 'Grad year', { min: 1950, max: 2100, optional: true });
-  const pledge = str(b.pledge_class, 'Pledge class', { max: 60, optional: true });
-  const phone = str(b.phone, 'Phone', { max: 30, optional: true });
-  if (phone && !/^[0-9+()\-.\s]{7,30}$/.test(phone)) throw new HttpError(400, 'Phone number looks wrong');
+  const db = ctx.env.DB;
+  const f = profileFields(ctx.body);
+  const cls = await db.prepare('SELECT id, name FROM pledge_classes WHERE id = ?').bind(f.classId).first();
+  if (!cls) throw new HttpError(400, 'Pick your pledge class');
   // Notifications are required for every brother, so there is no opt-out here.
-  await ctx.env.DB.prepare('UPDATE users SET name = ?, grad_year = ?, pledge_class = ?, phone = ? WHERE id = ?')
-    .bind(name, grad, pledge, phone, ctx.user.id).run();
+  await db.prepare('UPDATE users SET name = ?, grad_year = ?, pledge_class = ?, pledge_class_id = ?, phone = ? WHERE id = ?')
+    .bind(f.name, f.grad, cls.name, cls.id, f.phone, ctx.user.id).run();
   return { ok: true };
 }
 
@@ -381,8 +387,9 @@ async function directory(ctx) {
   ).all();
   return results.map((u) => ({
     id: u.id, name: u.name || u.email.split('@')[0], photo_url: photoUrl(u), grad_year: u.grad_year,
-    pledge_class: u.pledge_class, roles: u.role_names ? u.role_names.split('|') : [],
-    phone: ctx.perms.isExec ? u.phone : undefined,
+    pledge_class: u.pledge_class, roles: u.role_names ? u.role_names.split('|') : [], member: u.member,
+    // Inactive and alumni brothers see the member list without phone numbers.
+    phone: ctx.perms.isExec && ctx.user.member === 'active' ? u.phone : undefined,
     email: ctx.perms.admin ? u.email : undefined,
   }));
 }

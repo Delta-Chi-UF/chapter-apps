@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, catStyle, cls, ago, fmtStamp } from './lib.js';
-import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton } from './ui.jsx';
+import { Icon, Sheet, Page, Screen, ActionSheet, Toggle, Spinner, useLoad, Avatar, Row, HoldButton, Segmented } from './ui.jsx';
 import { todayKey, addDays, fmtDate, dateKey } from '../../shared/time.js';
 
 const SECTIONS = [
@@ -13,7 +13,11 @@ const SECTIONS = [
   ['groups', 'Groups', 'users'],
   ['history', 'Edit history', 'history'],
   ['school', 'School calendar', 'school'],
+  ['classes', 'Pledge classes', 'list'],
 ];
+
+const MEMBER = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' };
+const isAB = (me) => me.perms.pos.includes('A') || me.perms.pos.includes('B');
 
 export default function Admin() {
   const { me, focus, clearFocus } = useApp();
@@ -43,6 +47,7 @@ export default function Admin() {
           {section === 'groups' && <Groups />}
           {section === 'history' && <History />}
           {section === 'school' && <School />}
+          {section === 'classes' && <PledgeClasses />}
         </Page>
       )}
     </Screen>
@@ -93,6 +98,7 @@ function People() {
       <JoinLinks />
       <SignupApproval />
       <JoinRequests onChanged={users.reload} />
+      <LinkRequests onChanged={users.reload} />
       <RoleRequests onChanged={users.reload} />
       <div className="list-title">Invite one person by email</div>
       <form className="card" onSubmit={invite}>
@@ -131,14 +137,40 @@ function People() {
               <Avatar user={u} size={36} />
               <div className="grow">
                 <div style={u.status !== 'active' ? { color: 'var(--text3)' } : undefined}>{u.name || u.email}{u.status !== 'active' && ' (deactivated)'}</div>
-                <div className="sub">{u.role_ids.map((r) => roleName.get(r)).filter(Boolean).join(', ') || 'Brother'}</div>
+                <div className="sub">{u.role_ids.map((r) => roleName.get(r)).filter(Boolean).join(', ') || 'Brother'}{u.member !== 'active' && ` · ${MEMBER[u.member]}`}</div>
               </div>
               <Icon name="right" className="chev" />
             </button>
           ))}
         </div>
       )}
+      <Graduate onChanged={users.reload} />
       {sel && <UserSheet user={sel} roles={roles.data || []} onClose={() => setOpen(null)} onChanged={users.reload} />}
+    </>
+  );
+}
+
+// A and B move a whole grad year to Alumni at once (the May class).
+function Graduate({ onChanged }) {
+  const { me, toast } = useApp();
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [ask, setAsk] = useState(null);
+  if (!isAB(me)) return null;
+  const preview = () => run(toast, async () => {
+    const r = await api('/api/admin/members/graduate', { method: 'POST', body: { grad_year: year, preview: true } });
+    if (!r.n) throw new Error(`Nobody with grad year ${year} is left to move`);
+    setAsk(r.n);
+  });
+  return (
+    <>
+      <div className="list-title">Graduating class</div>
+      <div className="list">
+        <label className="row"><span className="label">Grad year</span><input value={year} onChange={(e) => setYear(e.target.value)} inputMode="numeric" /></label>
+        <button className="row" onClick={preview}><div className="grow" style={{ color: 'var(--accent)' }}>Move this class to Alumni</div></button>
+      </div>
+      <p className="list-foot">Alumni keep their account and can see members and profiles, but get no calendar or notifications. Undo from Edit history.</p>
+      {ask && <ActionSheet title={`Move ${ask} ${ask === 1 ? 'brother' : 'brothers'} with grad year ${year} to Alumni?`} onClose={() => setAsk(null)}
+        options={[{ label: `Move ${ask} to Alumni`, onClick: () => run(toast, () => api('/api/admin/members/graduate', { method: 'POST', body: { grad_year: year } }), 'Moved to Alumni').then(onChanged) }]} />}
     </>
   );
 }
@@ -148,6 +180,7 @@ function UserSheet({ user: u, roles, onClose, onChanged }) {
   const [ask, setAsk] = useState(false);
   const setRole = (role_id, on) => run(toast, () => api(`/api/admin/users/${u.id}/roles`, { method: 'POST', body: { role_id, on } })).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
   const setStatus = (status) => run(toast, () => api(`/api/admin/users/${u.id}/status`, { method: 'POST', body: { status } }), status === 'active' ? 'Reactivated' : 'Deactivated and signed out everywhere').then(onChanged);
+  const setMember = (member) => run(toast, () => api(`/api/admin/users/${u.id}/member`, { method: 'POST', body: { member } }), `Now ${MEMBER[member]}`).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
   return (
     <Page title={u.name || u.email} back="People" onBack={onClose}>
       <div className="profile-head">
@@ -157,11 +190,19 @@ function UserSheet({ user: u, roles, onClose, onChanged }) {
       </div>
       <div className="list">
         <Row label="Phone"><span className="val">{u.phone || '—'}</span></Row>
-        <Row label="Grad year · Pledge class"><span className="val">{u.grad_year || '—'} · {u.pledge_class || '—'}</span></Row>
+        <Row label="Grad year · Pledge class"><span className="val">{u.grad_year || '—'} · {u.pledge_class || '—'}{u.pledge_class && !u.pledge_class_id ? ' (typed)' : ''}</span></Row>
+        <Row label="Profile setup"><span className="val">{u.setup_round >= (me.setup.round || 0) ? 'Done' : 'Not yet'}</span></Row>
         <Row label="Last opened the app"><span className="val">{u.last_seen_at ? ago(u.last_seen_at) : 'Never'}</span></Row>
         <Row label="Push notifications"><span className="val">{u.push_devices ? `${u.push_devices} device${u.push_devices === 1 ? '' : 's'}` : 'Not set up'}</span></Row>
         <Row label="Joined"><span className="val">{ago(u.created_at)}</span></Row>
       </div>
+      <div className="list-title">Member status</div>
+      <div className="list">
+        <div className="row stack">
+          {isAB(me) ? <Segmented options={Object.entries(MEMBER)} value={u.member} onChange={setMember} /> : <div className="grow">{MEMBER[u.member]}</div>}
+        </div>
+      </div>
+      <p className="list-foot">{isAB(me) ? 'Inactive and Alumni: no calendar, no notifications, not expected at events, no fines. They still see members and profiles.' : 'Only A and B change member status.'}</p>
       <div className="list-title">Roles</div>
       <div className="list">
         {roles.map((r) => (
@@ -703,8 +744,8 @@ function JoinRequests({ onChanged }) {
   const { data, reload } = useLoad(() => api('/api/admin/join-requests'), []);
   const [ask, setAsk] = useState(null);
   if (!data || !data.length) return null;
-  const decide = (q, decision) => run(toast, () => api(`/api/admin/join-requests/${q.id}`, { method: 'POST', body: { decision } }),
-    decision === 'approve' ? `${q.name} can log in now` : 'Request denied').then(() => { reload(); onChanged(); refreshMe(); });
+  const decide = (q, decision, member) => run(toast, () => api(`/api/admin/join-requests/${q.id}`, { method: 'POST', body: { decision, member } }),
+    decision === 'approve' ? `${q.name} can log in now (${MEMBER[member]})` : 'Request denied').then(() => { reload(); onChanged(); refreshMe(); });
   return (
     <>
       <div className="list-title">Asking to join ({data.length})</div>
@@ -718,8 +759,10 @@ function JoinRequests({ onChanged }) {
           </div>
         </div>
       ))}
-      {ask && <ActionSheet title={ask.decision === 'approve' ? `Let ${ask.q.name} in as a brother? Only approve if this is really him.` : `Deny ${ask.q.name}? He can't log in.`}
-        onClose={() => setAsk(null)} options={[{ label: ask.decision === 'approve' ? 'Approve' : 'Deny', destructive: ask.decision === 'deny', onClick: () => decide(ask.q, ask.decision) }]} />}
+      {ask && <ActionSheet title={ask.decision === 'approve' ? `Let ${ask.q.name} in? Only approve if this is really him. Pick his member status.` : `Deny ${ask.q.name}? He can't log in.`}
+        onClose={() => setAsk(null)} options={ask.decision === 'approve'
+          ? Object.entries(MEMBER).map(([m, label]) => ({ label: `Approve as ${label}`, onClick: () => decide(ask.q, 'approve', m) }))
+          : [{ label: 'Deny', destructive: true, onClick: () => decide(ask.q, 'deny') }]} />}
     </>
   );
 }
@@ -746,6 +789,110 @@ function RoleRequests({ onChanged }) {
       ))}
       {ask && <ActionSheet title={ask.decision === 'approve' ? `Make ${ask.q.name} ${ask.q.role_name}? Only approve if this is really him.` : 'Deny? He stays a regular brother.'}
         onClose={() => setAsk(null)} options={[{ label: ask.decision === 'approve' ? 'Approve' : 'Deny', destructive: ask.decision === 'deny', onClick: () => decide(ask.q, ask.decision) }]} />}
+    </>
+  );
+}
+
+// A brother asked to move back to his old account. Show both side by side so it's easy to check it's really him.
+function LinkRequests({ onChanged }) {
+  const { toast, refreshMe } = useApp();
+  const { data, reload } = useLoad(() => api('/api/admin/link-requests'), []);
+  const [ask, setAsk] = useState(null);
+  if (!data || !data.length) return null;
+  const decide = (q, decision) => run(toast, () => api(`/api/admin/link-requests/${q.id}`, { method: 'POST', body: { decision } }),
+    decision === 'approve' ? 'Linked. He keeps his old history.' : 'Request denied').then(() => { reload(); onChanged(); refreshMe(); });
+  const Side = ({ p, label }) => (
+    <div className="link-side">
+      <div className="small muted">{label}</div>
+      <Avatar user={p} size={56} />
+      <b>{p.name || '(no name)'}</b>
+      <div className="sub">{p.email}</div>
+      <div className="sub">{[p.pledge_class, p.grad_year].filter(Boolean).join(' · ') || '—'}</div>
+      <div className="sub">Made {ago(p.created_at)}{p.last_seen_at ? ` · opened ${ago(p.last_seen_at)}` : ''}</div>
+    </div>
+  );
+  return (
+    <>
+      <div className="list-title">Linking an old account ({data.length})</div>
+      {data.map((q) => (
+        <div className="card" key={q.id}>
+          <div className="link-pair"><Side p={q.from} label="New account" /><Side p={q.into} label="Old account (kept)" /></div>
+          <div className="btn-row">
+            <button className="btn sm danger" onClick={() => setAsk({ q, decision: 'deny' })}>Deny</button>
+            <button className="btn sm" onClick={() => setAsk({ q, decision: 'approve' })}>Approve</button>
+          </div>
+        </div>
+      ))}
+      {ask && <ActionSheet title={ask.decision === 'approve'
+        ? `Link them? ${ask.q.from.name || 'He'} moves onto the old account with its history and logs in with ${ask.q.from.email}. The new account closes. Only approve if it's really him.`
+        : 'Deny? Both accounts stay as they are.'}
+        onClose={() => setAsk(null)} options={[{ label: ask.decision === 'approve' ? 'Link accounts' : 'Deny', destructive: ask.decision === 'deny', onClick: () => decide(ask.q, ask.decision) }]} />}
+    </>
+  );
+}
+
+// ---------- pledge classes ----------
+
+function PledgeClasses() {
+  const { toast } = useApp();
+  const classes = useLoad(() => api('/api/admin/pledge-classes/match').then((typed) => api('/api/pledge-classes').then((list) => ({ list, typed }))), []);
+  const [name, setName] = useState('');
+  const [older, setOlder] = useState(false);
+  const [pick, setPick] = useState({});
+  const [del, setDel] = useState(null);
+  const d = classes.data;
+
+  async function add(e) {
+    e.preventDefault();
+    if (await run(toast, () => api('/api/admin/pledge-classes', { method: 'POST', body: { name, older } }), `Added ${name}`)) { setName(''); classes.reload(); }
+  }
+  const apply = (t, id) => run(toast, () => api('/api/admin/pledge-classes/match', { method: 'POST', body: { typed: t.typed, class_id: id } }),
+    `Matched ${t.n} ${t.n === 1 ? 'brother' : 'brothers'}`).then(classes.reload);
+
+  if (!d) return <Spinner />;
+  return (
+    <>
+      <p className="small muted" style={{ margin: '0 16px 14px' }}>The one official list. Profiles and setup pick from it. Newest class first.</p>
+      <div className="list">
+        {d.list.map((c) => (
+          <div className="row" key={c.id}>
+            <div className="grow">{c.name}<div className="sub">{c.members} {c.members === 1 ? 'brother' : 'brothers'}</div></div>
+            {!c.members && <button className="link-btn danger" onClick={() => setDel(c)}>Remove</button>}
+          </div>
+        ))}
+      </div>
+      <form className="card" onSubmit={add}>
+        <input className="text-input" placeholder="Add a class, e.g. Alpha Xi" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={40} />
+        <div className="row" style={{ padding: '10px 0 0' }}><div className="grow small">It's older than every class above (for alumni)</div><Toggle checked={older} onChange={setOlder} label="Older class" /></div>
+        <button className="btn" style={{ marginTop: 12 }}>Add class</button>
+      </form>
+
+      <div className="list-title">Typed before the list ({d.typed.length})</div>
+      {!d.typed.length ? <p className="list-foot">Every brother's pledge class is matched.</p> : (
+        <>
+          <p className="small muted" style={{ margin: '0 16px 10px' }}>What brothers typed by hand. Pick the real class and tap Match. Everyone also picks from the list in setup, so anything left here gets fixed then.</p>
+          <div className="list">
+            {d.typed.map((t) => {
+              const val = pick[t.typed] ?? (t.guess ? String(t.guess.id) : '');
+              return (
+                <div className="row stack" key={t.typed}>
+                  <div><b>"{t.typed}"</b> · {t.n} {t.n === 1 ? 'brother' : 'brothers'}{t.guess && !t.guess.sure && val === String(t.guess.id) ? ' · check this guess' : ''}</div>
+                  <div className="sub">{t.names}</div>
+                  <div className="btn-row" style={{ marginTop: 8 }}>
+                    <select className="text-input" value={val} onChange={(e) => setPick({ ...pick, [t.typed]: e.target.value })}>
+                      <option value="">Pick the class…</option>
+                      {d.list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <button className="btn sm" disabled={!val} onClick={() => apply(t, Number(val))}>Match</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {del && <ActionSheet title={`Remove ${del.name} from the list?`} onClose={() => setDel(null)}
+        options={[{ label: 'Remove', destructive: true, onClick: () => run(toast, () => api(`/api/admin/pledge-classes/${del.id}`, { method: 'DELETE' }), 'Removed').then(classes.reload) }]} />}
     </>
   );
 }

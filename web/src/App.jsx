@@ -46,8 +46,9 @@ export default function App() {
     );
   }
   if (!me) return <Auth onDone={load} />;
-  if (!me.user.name) return <ProfileSetup me={me} onDone={load} />;
-  if (push !== 'on') return <NotifyGate me={me} status={push} recheck={checkPush} />;
+  if (!me.user.name || me.setup.needed) return <ProfileSetup me={me} onDone={load} />;
+  // Inactive and alumni brothers get no notifications, so they aren't asked to turn them on.
+  if (push !== 'on' && me.user.member === 'active') return <NotifyGate me={me} status={push} recheck={checkPush} />;
   return <Main me={me} refreshMe={load} />;
 }
 

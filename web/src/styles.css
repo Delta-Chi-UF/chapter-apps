@@ -439,6 +439,7 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .brand p { margin: 0; color: var(--text2); font-size: 15px; }
 .steps { margin: 8px 0 0; padding-left: 22px; }
 .steps li { margin: 6px 0; }
+.setup-steps { margin: 0 0 24px; }
 .share-ico { display: inline-block; width: 16px; height: 16px; vertical-align: -2px; color: #0a84ff; }
 
 .splash { height: 100%; display: flex; align-items: center; justify-content: center; }
@@ -670,3 +671,7 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .dd-note.empty-note { color: var(--accent); font-weight: 500; }
 .dd-weeknav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px; }
 .dd-weeknav .link-btn { font-size: 26px; padding: 0 12px; }
+
+/* Admin › People: an account link request, the two accounts side by side */
+.link-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.link-side { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }

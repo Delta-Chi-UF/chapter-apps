@@ -70,7 +70,7 @@ async function deleteInvite(ctx) {
 
 async function listUsers(ctx) {
   const { results } = await ctx.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.status, u.grad_year, u.pledge_class, u.phone, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.created_at,
+    `SELECT u.id, u.email, u.name, u.status, u.member, u.setup_round, u.grad_year, u.pledge_class, u.pledge_class_id, u.phone, u.photo_version, (u.photo IS NOT NULL) AS has_photo, u.created_at,
             (SELECT group_concat(role_id) FROM user_roles WHERE user_id = u.id) AS role_ids,
             (SELECT MAX(last_seen_at) FROM sessions WHERE user_id = u.id) AS last_seen_at,
             (SELECT COUNT(*) FROM push_subscriptions WHERE user_id = u.id) AS push_devices
@@ -407,6 +407,8 @@ async function decideJoinRequest(ctx) {
   const db = ctx.env.DB;
   const id = int(ctx.params.id, 'id');
   const approve = ctx.body.decision === 'approve';
+  // Approving also sets his member status (Active unless A, B or C picks Inactive or Alumni).
+  const member = ['active', 'inactive', 'alumni'].includes(ctx.body.member) ? ctx.body.member : 'active';
   const q = await db.prepare("SELECT * FROM join_requests WHERE id = ? AND status = 'pending'").bind(id).first();
   if (!q) throw new HttpError(404, 'That request is no longer pending');
   const t = now();
@@ -426,9 +428,10 @@ async function decideJoinRequest(ctx) {
   const claim = await db.prepare("UPDATE join_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = '' WHERE id = ? AND status = 'pending'")
     .bind(ctx.user.id, t, id).run();
   if (!claim.meta.changes) throw new HttpError(404, 'That request is no longer pending');
-  const user = await db.prepare('INSERT INTO users (email, password_hash, name, created_at) VALUES (?, ?, ?, ?) RETURNING id')
-    .bind(q.email, q.password_hash, q.name, t).first();
-  await auditStmt(ctx, { action: 'join.approve', entity_type: 'user', entity_id: user.id, summary: `${who(ctx)} approved ${q.name} (${q.email}) to join` }).run();
+  const user = await db.prepare('INSERT INTO users (email, password_hash, name, member, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
+    .bind(q.email, q.password_hash, q.name, member, t).first();
+  const label = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' }[member];
+  await auditStmt(ctx, { action: 'join.approve', entity_type: 'user', entity_id: user.id, summary: `${who(ctx)} approved ${q.name} (${q.email}) to join as ${label}` }).run();
   return { ok: true };
 }
 

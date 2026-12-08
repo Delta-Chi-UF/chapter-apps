@@ -14,12 +14,15 @@ import { repairRoutes } from './apps/housing/repairs.js';
 import { cleaningRoutes } from './apps/housing/cleaning.js';
 import { poolRoutes, servePool } from './apps/pool/pool.js';
 import { notifyRoutes, scheduled } from './notify.js';
+import { memberRoutes } from './members.js';
 
-const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
 });
+
+const CALENDAR_RE = /^\/api\/(events|polls|availability|school-days|me\/calendar-link)(\/|$)/;
 
 async function handleApi(req, env, execCtx) {
   const url = new URL(req.url);
@@ -42,6 +45,8 @@ async function handleApi(req, env, execCtx) {
     await loadSession(ctx);
     if (!route.opts.public && !ctx.user) throw new HttpError(401, 'Please log in');
     if (route.opts.admin && !ctx.perms.admin) throw new HttpError(403, 'Only A, B and C can do that');
+    // Inactive and alumni brothers have no calendar (events, polls, availability, calendar sync).
+    if (ctx.user && ctx.user.member !== 'active' && CALENDAR_RE.test(url.pathname)) throw new HttpError(403, 'The calendar is for active brothers.');
 
     const result = await route.handler(ctx);
     const res = result instanceof Response ? result : json(result ?? { ok: true });

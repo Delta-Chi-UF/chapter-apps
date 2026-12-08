@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
+import { LinkOldAccount } from './Auth.jsx';
 import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, useLoad } from './ui.jsx';
 
 export default function Profile() {
   const { me, refreshMe, toast } = useApp();
   const u = me.user;
-  const [f, setF] = useState({ name: u.name, grad_year: u.grad_year || '', pledge_class: u.pledge_class || '', phone: u.phone || '' });
+  const [f, setF] = useState({ name: u.name, grad_year: u.grad_year || '', pledge_class_id: u.pledge_class_id || '', phone: u.phone || '' });
+  const [link, setLink] = useState(false);
+  const { data: classes } = useLoad(() => api('/api/pledge-classes'), []);
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
   const [sync, setSync] = useState(false);
   const [theme, setThemeState] = useState(getTheme);
   const { data: committees } = useLoad(() => loadCommittees().catch(() => []), []);
   const mine = (committees || []).map((c) => ({ ...c, me: c.members.find((m) => m.user_id === u.id) })).filter((c) => c.me);
-  const dirty = f.name !== u.name || String(f.grad_year) !== String(u.grad_year || '') || f.pledge_class !== (u.pledge_class || '') || f.phone !== (u.phone || '');
+  const dirty = f.name !== u.name || String(f.grad_year) !== String(u.grad_year || '') || String(f.pledge_class_id) !== String(u.pledge_class_id || '') || f.phone !== (u.phone || '');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function save() {
@@ -63,10 +66,16 @@ export default function Profile() {
       <div className="list">
         <label className="row"><span className="label">Name</span><input value={f.name} onChange={set('name')} autoComplete="name" /></label>
         <label className="row"><span className="label">Grad year</span><input value={f.grad_year} onChange={set('grad_year')} inputMode="numeric" placeholder="—" /></label>
-        <label className="row"><span className="label">Pledge class</span><input value={f.pledge_class} onChange={set('pledge_class')} placeholder="—" /></label>
-        <label className="row"><span className="label">Phone</span><input value={f.phone} onChange={set('phone')} type="tel" placeholder="Optional" /></label>
+        <label className="row"><span className="label">Pledge class</span>
+          <select value={f.pledge_class_id} onChange={set('pledge_class_id')}>
+            <option value="">Pick one</option>
+            {(classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="row"><span className="label">Phone</span><input value={f.phone} onChange={set('phone')} type="tel" placeholder="Required" /></label>
+        <Row label="Member status"><span className="val">{{ active: 'Active', inactive: 'Inactive', alumni: 'Alumni' }[u.member]}</span></Row>
       </div>
-      <p className="list-foot">Phone is visible to exec only. Roles are set by A, B and C.</p>
+      <p className="list-foot">Phone is visible to exec only. Roles and member status are set by exec.</p>
       {dirty && <button className="btn" style={{ marginBottom: 22 }} onClick={save}>Save changes</button>}
 
       {committees && (mine.length > 0 || me.perms.isExec) && (
@@ -91,6 +100,7 @@ export default function Profile() {
       </div>
       <p className="list-foot">Automatic matches your phone's setting. Saved on this phone.</p>
 
+      {u.member === 'active' && <>
       <div className="list-title">Notifications</div>
       <div className="list">
         <div className="row">
@@ -105,15 +115,23 @@ export default function Profile() {
         <Row label="Add to Google or iPhone Calendar" icon="cal" onClick={() => setSync(true)} chevron />
       </div>
       <p className="list-foot">Chapter events show up next to your own and stay updated.</p>
+      </>}
 
       <div className="list-title">Account</div>
       <div className="list">
         <Row label="Change password" icon="key" onClick={() => setPw(true)} chevron />
+        <Row label="Link an old account" icon="link" onClick={() => setLink(true)} chevron />
         <button className="row" onClick={() => setLogout(true)}><div className="grow" style={{ color: '#ff3b30' }}>Log out</div></button>
       </div>
       <p className="small muted center">Delta Chi · Florida Chapter</p>
 
       {pw && <ChangePassword onClose={() => setPw(false)} />}
+      {link && (
+        <Sheet title="Link an old account" left="Done" onClose={() => setLink(false)}>
+          <p className="small muted" style={{ margin: '0 4px 14px' }}>Made a second account by mistake? Linking moves you back to your old one, with its history. You keep logging in with this account's email and password.</p>
+          <LinkOldAccount inPage onClose={() => setLink(false)} onLinked={() => { setLink(false); refreshMe(); toast('Linked. Welcome back.'); }} />
+        </Sheet>
+      )}
       {sync && <CalendarSync onClose={() => setSync(false)} />}
       {logout && (
         <ActionSheet title="You'll need your password to log back in." onClose={() => setLogout(false)} options={[{

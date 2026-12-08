@@ -13,7 +13,7 @@ export async function adminUserIds(db) {
 async function resolveAudience(db, a) {
   let q;
   switch (a.type) {
-    case 'everyone': q = db.prepare("SELECT id FROM users WHERE status = 'active'"); break;
+    case 'everyone': q = db.prepare("SELECT id FROM users WHERE status = 'active' AND member = 'active'"); break;
     case 'exec': q = db.prepare("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.status = 'active' AND r.is_exec = 1"); break;
     case 'group': q = db.prepare("SELECT u.id FROM users u JOIN group_members g ON g.user_id = u.id WHERE u.status = 'active' AND g.group_id = ?").bind(a.value); break;
     case 'role': q = db.prepare("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE u.status = 'active' AND ur.role_id = ?").bind(a.value); break;
@@ -36,8 +36,20 @@ async function audienceLabel(db, a) {
   return `${a.value.length} ${a.value.length === 1 ? 'person' : 'people'}`;
 }
 
-async function deliver(env, n, userIds) {
+// Inactive and alumni brothers get no notifications at all (no push, nothing in the bell).
+async function onlyActiveMembers(db, ids) {
+  const keep = new Set();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await db.prepare(`SELECT id FROM users WHERE member = 'active' AND id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all();
+    results.forEach((r) => keep.add(r.id));
+  }
+  return ids.filter((id) => keep.has(id));
+}
+
+async function deliver(env, n, allIds) {
   const db = env.DB;
+  const userIds = await onlyActiveMembers(db, allIds);
   for (let i = 0; i < userIds.length; i += 50) {
     const chunk = userIds.slice(i, i + 50);
     await db.prepare(`INSERT OR IGNORE INTO notification_recipients (notification_id, user_id) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`)
@@ -192,7 +204,7 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'rush_pnms', 'rush_photos', 'rush_ratings', 'rush_comments', 'rush_looks', 'rush_roles', 'rush_queue', 'rush_interview_ratings',
   'rush_assignments', 'rush_signup_log', 'housing_roles', 'housing_repairs',
   'pool_players', 'pool_matches', 'pool_meta',
-  'housing_classes', 'housing_rooms', 'housing_assignments', 'housing_postings'];
+  'housing_classes', 'housing_rooms', 'housing_assignments', 'housing_postings', 'pledge_classes', 'link_requests'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

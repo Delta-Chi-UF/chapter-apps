@@ -22,7 +22,8 @@ export default function Home() {
 
   // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.
   const today = todayKey();
-  const { data: events } = useLoad(() => api(`/api/events?from=${today}&to=${addDays(today, 60)}`), [today, dataVersion]);
+  const active = me.user.member === 'active';
+  const { data: events } = useLoad(() => (active ? api(`/api/events?from=${today}&to=${addDays(today, 60)}`) : Promise.resolve([])), [today, dataVersion, active]);
   const now = Date.now();
   const next = (events || []).filter((e) => new Date(e.end_at).getTime() > now)
     .sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 10);
@@ -49,8 +50,8 @@ export default function Home() {
         })}
       </div>
 
-      <div className="list-title">Up next</div>
-      <div className="list">
+      {active && <div className="list-title">Up next</div>}
+      {active && <div className="list">
         {!events ? <div className="row"><div className="grow sub">Loading…</div></div>
           : !next.length ? <div className="row"><div className="grow sub">Nothing on the calendar for the next two months.</div></div>
           : next.map((e) => (
@@ -63,7 +64,7 @@ export default function Home() {
               <Icon name="right" className="chev" />
             </button>
           ))}
-      </div>
+      </div>}
 
       <p className="small muted center">Delta Chi · Florida Chapter</p>
       {folder && (

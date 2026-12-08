@@ -122,7 +122,9 @@ There are 66 tables (counted on production Dec 7; the table below lists the main
 
 | Table | Holds | Owner |
 | --- | --- | --- |
-| `users` | Email, password hash, name, photo, grad year, pledge class, phone, active/deactivated | Main app |
+| `users` | Email, password hash, name, photo, grad year, pledge class (name in `pledge_class`, list id in `pledge_class_id`), phone, `status` (active/deactivated = can log in), `member` (active/inactive/alumni), `setup_round` | Main app |
+| `pledge_classes` | The one official pledge class list (name, `sort`: newest highest) | Main app |
+| `link_requests` | "Link your old account" requests waiting for A, B or C (new account → old account) | Main app |
 | `roles`, `user_roles` | Positions with `is_admin`, `can_poll`, `enabled`, `is_exec`; who holds which | Main app |
 | `sessions` | SHA-256 of each login token, last seen, expiry (1 year, sliding) | Main app |
 | `invites` | Emails invited ahead of time, with pre-approved roles | Main app |
@@ -188,7 +190,7 @@ Settings keys in `settings`:
 
 | Route | Result | Approval |
 | --- | --- | --- |
-| **Create your account** on the login screen | Account with name, no roles, any email | None while **Admin › People › Approve new sign-ups** is off (current). When it's on, the person waits in `join_requests`, and A, B and C get a push and approve or deny. |
+| **Create your account** on the login screen | Account with name, no roles, any email | **Admin › People › Approve new sign-ups** is on in production (since Dec 4, for good): the person waits in `join_requests`, A, B and C get a push and approve (picking Active, Inactive or Alumni) or deny. |
 | Brother join link (`/?join=<token>`, also printed as a QR code) | Account with name, no roles | None |
 | Exec join link | Account plus a requested position | A, B or C approves the position |
 | Email invite (Admin › People) | Account with roles picked in advance | None |
@@ -201,6 +203,12 @@ Join links are 24-character random tokens. Admin › People can share them, make
 1. The brother creates his account in Safari.
 2. The app then has him add it to the Home Screen and log in there. iPhones only allow push from Home Screen apps, and Safari and the Home Screen app keep separate logins.
 3. The app stays locked until notifications are allowed, and locks again if they're turned off.
+
+**Fresh setup:** when `/api/me` says `setup.needed` (his `setup_round` is below the `setup_round` setting, or phone, grad year or pledge class is missing), the app shows setup and stays locked until he finishes: photo (optional), name, phone, grad year, pledge class from the list (`POST /api/me/setup`). The spring 2027 update sets the round to 1, so every brother redoes setup once.
+
+**Member status** (`users.member`): Active, Inactive, Alumni. Only A and B change it (Admin › People › a brother, or **Graduating class** to move a whole grad year to Alumni). Inactive and Alumni can log in and see members and profiles (no phone numbers), but get no calendar (the API refuses `/api/events`, polls, availability, school days and the calendar link; the feed stops), no notifications (nothing is delivered to them, bell included) and skip the notifications screen. Later phases also leave them off expected lists and fines.
+
+**Linking an old account:** a brother who made a second account goes to setup › *Already had an account? Link it* or Profile › Account › *Link an old account*. With the old account's email and password it links at once; otherwise he picks his name and A, B or C approve it in Admin › People (both accounts side by side). `mergeAccounts()` in `worker/members.js` moves every row that points at the new account onto the old one (the list `USER_REFS`; add new user columns there), keeps the old account's history, gives it the new email and password, and closes the new account.
 
 **Sessions:** a random 256-bit token is kept in the `__Secure-dc_session` cookie (HttpOnly, Secure, SameSite=Lax). It lasts a year and renews on use, and only its SHA-256 is stored. Deactivating a user deletes all of his sessions.
 
@@ -216,7 +224,7 @@ Join links are 24-character random tokens. Admin › People can share them, make
 | Social Editor | Social only | None | No |
 | Brother (no role) | Nothing | View, vote, fill in availability, inbox | No |
 
-Exec status decides who sees exec-only events and phone numbers, and who is in the "Exec" notification audience. `loadPerms()` builds `admin` (role `is_admin` AND `enabled`) and `editCats` (categories from enabled roles).
+Exec status decides who sees exec-only events and phone numbers, and who is in the "Exec" notification audience. `loadPerms()` builds `admin` (role `is_admin` AND `enabled`), `editCats` (categories from enabled roles) and `pos` (every position key held, whatever its switch). Rights tied to a position (A and B set member status; later F edits any event, C runs fines, D sees budgets) check `pos` with `holds(ctx, …)` from `worker/members.js`, like Pool moderators, because D's and F's Calendar switches are off in production.
 
 **Security measures**
 
@@ -258,6 +266,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 7 | Spring 2027 update, phase 2a (staging): **member status** (Active, Inactive, Alumni; A and B set it, Graduating class moves a grad year to Alumni; approving a sign-up picks it), **fresh setup** for everyone (phone, grad year and pledge class required), the official **pledge class list** (Admin › Pledge classes, with matching of typed values), and **Link your old account** (old password, or A/B/C approval). Migration `0020_members_setup.sql` | Spring update plan, sections 11, 14 and 22 |
 | Dec 7 | Spring 2027 update, phase 1: plan, build instructions, Rush notes and approved Rush screens added to `docs/update/`; phone checks start in `docs/update/TESTING.md`. Checked production: it already runs `main` with Pool and the iPhone zoom fix. On production: Rush practice ended (12 pretend PNMs deleted) with Rush kept hidden until the new Rush launches; UF spring 2027 school days entered (MLK Day Jan 18, spring break Mar 13–20, reading days Apr 22–23, finals Apr 24–30), also on staging | Start of the spring update |
 | Dec 7 | **Pool**: every brother's account is on the ladder as himself (no more "Join the ladder" or typing your own name); brothers' names come from their profiles and can't be renamed in Pool; removed the typed "Zack Farbstein" test name | Zack wanted everyone linked like Dodgebeer |
 | Dec 7 | **Pool** app live on production (`/pool`, migration 0019): Erik Sandler's pool ladder hooked up to the server with A/B/C/D as moderators, its own nonce-based CSP, and a service worker cache of its own (`dc-shell-v3`). Home now has a **Games** folder (Pool, Dodgebeer, Delta Die) next to **More** (Housing). Also shipped: Resources label inputs at 16px so iPhone no longer zooms in on them | Zack asked for Pool and a Games folder; the zoom fix was waiting in `styles.css` |
