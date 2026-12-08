@@ -1,6 +1,6 @@
 # Delta Chi Main App — Technical Handbook
 
-Nov 10, 2026 · @Zack · Paste this whole file into any Claude chat so it understands the chapter app. Lives in the repo at `docs/handbook.md`; keep it current when the app changes.
+Nov 10, 2026 · updated Dec 7, 2026 · @Zack · Paste this whole file into any Claude chat so it understands the chapter app. Lives in the repo at `docs/handbook.md`; keep it current when the app changes.
 
 ## Summary
 
@@ -13,18 +13,13 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Old calendar addresses | https://dc-calendar.delta-chi-calendar.workers.dev and `dc-calendar-staging`: same build, same database, cron off, kept so early installs keep working |
 | Code | https://github.com/Delta-Chi-UF/chapter-apps (private, branch `main`, pushed as `execdeltachi`) |
 | Hosting | Cloudflare account execdeltachi@gmail.com, ID `027460c7db2b767ed41def2f119c8634`, Workers Paid plan ($5/month, chosen Nov 4) |
-| Local copy | `C:\Users\zfarb\OneDrive\chapter-apps` |
+| Local copy | `C:\Users\Zack\chapter-apps` (desktop, Node installed normally); older copy at `C:\Users\zfarb\OneDrive\chapter-apps` (Florida PC) |
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Nov 10, 2026:** 138 active brothers, 99 phones registered for push, 6 calendar-sync links in use, 15 events. In the Git history, the last commit is `eb5ea74`.
+**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice mode is still on in production (12 pretend PNMs).
 
-**Open problem:** the `deltachi` and `deltachi-staging` Workers don't have the push secret `VAPID_PRIVATE_JWK` yet; only the old `dc-calendar` Worker has it. Until Zack sets it, notifications from the main app land in the bell inbox but never reach lock screens. Fix it from Git Bash in the project folder (Claude's auto mode can't write secrets):
-
-```bash
-node -e "process.stdout.write(require('./vapid-keys.json').privateJwk)" | npx wrangler secret put VAPID_PRIVATE_JWK --env production
-node -e "process.stdout.write(require('./vapid-keys.json').privateJwk)" | npx wrangler secret put VAPID_PRIVATE_JWK --env staging
-```
+**Spring 2027 update:** a large update is being built in phases on staging. The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`. Parts of this handbook (for example "Don't build attendance check-in or announcements" below) change as those phases land.
 
 ## How the chapter uses it alongside Flare
 
@@ -263,6 +258,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 7 | Spring 2027 update, phase 1: plan, build instructions, Rush notes and approved Rush screens added to `docs/update/`; phone checks start in `docs/update/TESTING.md`. Checked production: it already runs `main` with Pool and the iPhone zoom fix | Start of the spring update |
 | Dec 7 | **Pool**: every brother's account is on the ladder as himself (no more "Join the ladder" or typing your own name); brothers' names come from their profiles and can't be renamed in Pool; removed the typed "Zack Farbstein" test name | Zack wanted everyone linked like Dodgebeer |
 | Dec 7 | **Pool** app live on production (`/pool`, migration 0019): Erik Sandler's pool ladder hooked up to the server with A/B/C/D as moderators, its own nonce-based CSP, and a service worker cache of its own (`dc-shell-v3`). Home now has a **Games** folder (Pool, Dodgebeer, Delta Die) next to **More** (Housing). Also shipped: Resources label inputs at 16px so iPhone no longer zooms in on them | Zack asked for Pool and a Games folder; the zoom fix was waiting in `styles.css` |
 | Nov 30 | **Housing** moved into the **More** folder on Home (same address, tabs and access) | Zack asked for it there |

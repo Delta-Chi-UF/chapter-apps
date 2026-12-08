@@ -144,7 +144,9 @@ Erik Sandler's ranked 1v1 pool ladder, live since 2026-12-07. Tile **Pool** in t
 
 ## Commands
 
-Node is portable on Zack's PC. In Git Bash, start with `export PATH="$LOCALAPPDATA/Programs/node-v26.13.0-win-x64:$PATH"`.
+Node: on the desktop (`C:\Users\Zack\chapter-apps`) it is installed normally. On the Florida PC it is portable: in Git Bash, start with `export PATH="$LOCALAPPDATA/Programs/node-v26.13.0-win-x64:$PATH"`.
+
+**Spring 2027 update:** built in phases. Instructions in `docs/update/BUILD-PROMPT.md`, decisions in `docs/update/plan.md` (its Build order is the phase list), Rush in `docs/update/rush-notes.md` and `rush-night-screens.pdf`, phone checks in `docs/update/TESTING.md`.
 
 | Do this | Command |
 | --- | --- |
