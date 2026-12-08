@@ -285,4 +285,4 @@ Easiest way to try every screen alone: make yourself a top admin (Board › Setu
 - **The bell rings by itself at zero**, and the first bell is "Minutes between bells" after rush starts (Rules, 20 by default).
 - **Accepted vs Holding:** Accepted waits in the waiting room until the bell, then becomes Accepted for everyone. Holding has until Saturday of that week.
 - **Undo** puts the PNM back where he was; it doesn't put back a queue spot that was skipped or removed.
-- **Fonts:** the screens use condensed fonts already on the phone until you OK downloading the two fonts from the design (Big Shoulders Display, Barlow Semi Condensed).
+- **Fonts:** the design's two fonts (Big Shoulders Display, Barlow Semi Condensed; free OFL fonts from the @fontsource npm packages, Zack OK'd Dec 7) are served by the app itself, Latin letters only, 8 files, about 157 KB; a phone downloads a file only when a rush screen uses it.

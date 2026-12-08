@@ -2,6 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cls, haptic } from '../../lib.js';
 import { nyParts } from '../../../../shared/time.js';
+// The two fonts from the approved rush screens (self-hosted: Latin letters, only the weights rush.css uses).
+import '@fontsource/big-shoulders-display/latin-700';
+import '@fontsource/big-shoulders-display/latin-800';
+import '@fontsource/big-shoulders-display/latin-900';
+import '@fontsource/barlow-semi-condensed/latin-400';
+import '@fontsource/barlow-semi-condensed/latin-500';
+import '@fontsource/barlow-semi-condensed/latin-600';
+import '@fontsource/barlow-semi-condensed/latin-700';
+import '@fontsource/barlow-semi-condensed/latin-800';
 import './rush.css';
 
 export const thumbUrl = (p) => `/api/rush/pnms/${p.id}/thumb?v=${p.pv}`;

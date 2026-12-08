@@ -1,6 +1,6 @@
 /* ---------- Rush: the dark "scoreboard" look (approved Dec 7) ----------
    Every rush tab is a .screen.rx, so its pages and sheets (rendered in the tab's layer) get these tokens too.
-   Numbers and headings: Big Shoulders Display; text: Barlow Semi Condensed; condensed system fonts until they're added.
+   Numbers and headings: Big Shoulders Display; text: Barlow Semi Condensed (self-hosted from @fontsource, imported in parts.jsx), with condensed system fonts as fallbacks.
    Crimson only for the brand mark and the Schedule button. State colors always come with a word. */
 .screen.rx, .rfull, .rxphoto {
   --bg: #0b0e13; --bg2: #0b0e13; --card: #121720; --elev: #161c26; --text: #eef1f5; --text2: #9aa4b2; --text3: #7c8796;
