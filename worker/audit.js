@@ -20,6 +20,7 @@ const TABLES = {
   fines: { key: ['id'] },
   money_extensions: { key: ['user_id'] },
   budgets: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
+  tree_people: { key: ['id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },

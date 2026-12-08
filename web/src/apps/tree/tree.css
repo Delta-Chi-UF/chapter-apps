@@ -1,0 +1,50 @@
+/* Family tree app: warm walnut lines on paper, like a family bible's front page. */
+.ft { --ft: #7a5230; --ft-soft: #f4ebe0; --ft-line: #b89572; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .ft { --ft: #d9a874; --ft-soft: #2c241c; --ft-line: #7d6347; } }
+:root[data-theme='dark'] .ft { --ft: #d9a874; --ft-soft: #2c241c; --ft-line: #7d6347; }
+
+.ft .seg { margin-bottom: 6px; }
+.ft .row.danger { color: #ff3b30; }
+.ft-foot { margin: 18px 4px 8px; }
+.ft-tree-ic { width: 34px; height: 34px; border-radius: 50%; background: var(--ft-soft); color: var(--ft); display: grid; place-items: center; flex: none; }
+.ft-tree-ic svg { width: 20px; height: 20px; }
+.ft-typed { width: 34px; height: 34px; border-radius: 50%; border: 1.5px dashed var(--ft-line); color: var(--ft); display: grid; place-items: center;
+  font-weight: 700; font-family: Georgia, 'Times New Roman', serif; flex: none; }
+
+.ft-draft { display: block; width: 100%; text-align: left; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px;
+  background: var(--ft-soft); color: var(--text); border: 1px solid var(--ft-line); }
+.ft-draft b { display: block; color: var(--ft); font-size: 16px; }
+.ft-draft span { font-size: 13px; color: var(--text2); }
+
+.ft-pending { margin: 14px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--ft-soft); font-size: 14px; line-height: 1.4; }
+.ft-pending b { display: block; color: var(--ft); font-size: 13px; margin-bottom: 2px; }
+
+/* The drawn family */
+.ft-canvas { overflow: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 0 4px 16px; }
+.ft-draw { position: relative; margin: 0 auto; }
+.ft-lines { position: absolute; left: 0; top: 0; }
+.ft-lines path { fill: none; stroke: var(--ft-line); stroke-width: 2; }
+.ft-node { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; padding: 4px 6px;
+  border-radius: 12px; background: var(--card); border: 1.5px solid var(--ft-line); color: var(--text); text-align: center; overflow: hidden; }
+.ft-node b { font-size: 13px; line-height: 1.15; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ft-node span { font-size: 11px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ft-node.typed { border-style: dashed; }
+.ft-node.me { background: var(--ft-soft); }
+.ft-node.focus { border-color: var(--ft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ft) 30%, transparent); }
+.ft-node:active { transform: scale(0.97); }
+
+/* Sent and review */
+.ft-status { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--fill); color: var(--text2); }
+.ft-status.approved { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+.ft-status.denied { background: rgba(255, 59, 48, 0.14); color: #ff3b30; }
+.ft-status.submitted { background: var(--ft-soft); color: var(--ft); }
+.ft-card { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.ft-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ft-card ul { margin: 8px 0 10px; padding-left: 18px; font-size: 15px; line-height: 1.45; }
+.ft-note { font-style: italic; color: var(--text2); font-size: 14px; margin-top: 4px; }
+.ft-actions { display: flex; gap: 10px; }
+.ft-actions .btn { flex: 1; }
+.ft .btn:not(.secondary) { background: #7a5230; }
+.ft .row > svg:first-child { width: 22px; height: 22px; flex: none; color: var(--ft); }
+.ft .row.danger > svg:first-child { color: #ff3b30; }
+.ft .btn.secondary { color: var(--ft); }

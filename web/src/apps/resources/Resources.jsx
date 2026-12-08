@@ -125,12 +125,14 @@ export default function Resources({ active }) {
         <ItemPage item={open} onClose={() => setOpenId(null)} onEdit={admin ? () => setEditing({ item: open }) : null} onMembers={() => setMembersOf(open)} />
       ) : data && <Page title="Resources" onBack={() => setOpenId(null)}><div className="empty">This entry was removed.</div></Page>)}
       {editing && (
-        <ItemForm item={editing.item} kind={editing.kind} sections={sections.map(([s]) => s).filter(Boolean)}
-          onClose={() => setEditing(null)} onSaved={saved}
+        <ItemForm item={editing.item} kind={editing.kind} seed={editing.seed} sections={sections.map(([s]) => s).filter(Boolean)}
+          onClose={() => setEditing(null)}
+          onSaved={() => { if (editing.seed) api('/api/resources/misses/clear', { method: 'POST', body: { q: editing.seed } }).catch(() => {}); saved(); }}
           onDeleted={() => { setEditing(null); setOpenId(null); reload(); }} />
       )}
       {membersOf && <CommitteeMembers item={membersOf} onClose={() => setMembersOf(null)} onSaved={() => { setMembersOf(null); reload(); }} />}
-      {missesOpen && <Misses onClose={() => setMissesOpen(false)} onPick={(text) => { setMissesOpen(false); setFilter('all'); setQ(text); }} />}
+      {missesOpen && <Misses onClose={() => setMissesOpen(false)} onPick={(text) => { setMissesOpen(false); setFilter('all'); setQ(text); }}
+        onAnswer={(text) => { setMissesOpen(false); setEditing({ kind: 'info', seed: text }); }} />}
     </>
   );
 }
@@ -247,11 +249,12 @@ function ItemPage({ item, onClose, onEdit, onMembers }) {
 
 // ---------- editing (A, B, C) ----------
 
-function ItemForm({ item, kind, sections, onClose, onSaved, onDeleted }) {
+// seed: a missed search being answered ("Answer it"): it starts the title and the search words.
+function ItemForm({ item, kind, seed, sections, onClose, onSaved, onDeleted }) {
   const { toast } = useApp();
   const [f, setF] = useState(() => ({
-    kind: item ? item.kind : kind, title: item ? item.title : '', section: item ? item.section : '',
-    url: item && item.url ? item.url : '', body: item ? item.body : '', keywords: item ? item.keywords : '',
+    kind: item ? item.kind : kind, title: item ? item.title : seed ? seed.charAt(0).toUpperCase() + seed.slice(1) : '', section: item ? item.section : '',
+    url: item && item.url ? item.url : '', body: item ? item.body : '', keywords: item ? item.keywords : seed || '',
     exec_only: item ? !!item.exec_only : false, sort_order: item ? String(item.sort_order) : '0',
     members: item ? item.members.map(({ user_id, name, label, photo_url }) => ({ user_id, name, label, photo_url })) : [],
   }));
@@ -382,7 +385,7 @@ export function PickBrothers({ taken, onClose, onPick }) {
   );
 }
 
-function Misses({ onClose, onPick }) {
+function Misses({ onClose, onPick, onAnswer }) {
   const { toast } = useApp();
   const { data, reload } = useLoad(() => api('/api/resources/misses'), []);
   const [askClear, setAskClear] = useState(false);
@@ -398,7 +401,7 @@ function Misses({ onClose, onPick }) {
     <Page title="Missed Searches" back="Resources" onBack={onClose}
       right={data && data.length > 0 && <button className="link-btn" onClick={() => setAskClear(true)}>Clear</button>}>
       <p className="muted small" style={{ margin: '0 4px 14px' }}>
-        Brothers searched for these and got no results. Add the words to the right entry's Search words, then clear them. Names aren't saved.
+        Brothers searched for these and got no results. <b>Answer it</b> starts a new entry with those words; or tap the words to search and add them to the right entry's Search words. Names aren't saved.
       </p>
       {!data ? <Spinner /> : !data.length ? <div className="empty">Nothing missed. Every search found something.</div> : (
         <div className="list">
@@ -408,6 +411,7 @@ function Misses({ onClose, onPick }) {
                 <div>“{m.q}”</div>
                 <div className="sub">{m.count} {m.count === 1 ? 'time' : 'times'} · {ago(m.last_at)}</div>
               </button>
+              <button className="link-btn res-answer" onClick={() => onAnswer(m.q)}>Answer it</button>
               <button className="icon-btn" onClick={() => clear(m.q)} aria-label="Dismiss"><Icon name="x" /></button>
             </div>
           ))}

@@ -14,6 +14,7 @@ import { bannersFor } from './apps/calendar/extras.js';
 import { moneyMe } from './fines.js';
 import { requestsMe } from './apps/requests/requests.js';
 import { concernsMe } from './apps/requests/concerns.js';
+import { treeMe } from './apps/tree/tree.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -304,7 +305,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money, reqs, concerns] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money, reqs, concerns, tree] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -326,6 +327,7 @@ async function me(ctx) {
     moneyMe(ctx),
     requestsMe(ctx),
     concernsMe(ctx),
+    treeMe(ctx),
   ]);
   return {
     user: {
@@ -333,8 +335,8 @@ async function me(ctx) {
       pledge_class: u.pledge_class, pledge_class_id: u.pledge_class_id, phone: u.phone, member: u.member, created_at: u.created_at,
     },
     setup,
-    // receipts = receipts waiting on his approval plus reimbursements to pay (D); concerns = new forms for the G.
-    badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin, receipts: reqs.todo, concerns },
+    // receipts = receipts waiting on his approval plus reimbursements to pay (D); concerns = new forms for the G; tree = family tree changes for A/B/C to review.
+    badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin, receipts: reqs.todo, concerns, tree },
     perms: {
       roles: p.roles, pos: [...p.pos], isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),

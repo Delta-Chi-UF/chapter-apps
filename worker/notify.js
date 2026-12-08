@@ -214,7 +214,7 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'class_schedules', 'linked_calendars', 'busy_blocks', 'exams',
   'event_runners', 'attendance', 'cleaning_months', 'cleaning_days', 'cleaning_signups',
   'fines', 'fine_batches', 'excuses', 'fine_appeals', 'money_reports', 'money_payments', 'money_balances', 'money_extensions', 'money_deadlines',
-  'budgets', 'receipts', 'receipt_photos', 'receipt_approvals', 'concerns', 'housing_repair_photos'];
+  'budgets', 'receipts', 'receipt_photos', 'receipt_approvals', 'concerns', 'housing_repair_photos', 'tree_people', 'tree_changes'];
 // Photo tables are read a few rows at a time so a night's backup never holds them all in memory.
 const PHOTO_TABLES = new Set(['rush_photos', 'deltadie_photos', 'post_photos', 'event_photos', 'receipt_photos', 'housing_repair_photos']);
 

@@ -360,3 +360,25 @@ New tile **Requests** (after Housing). Two tabs: **Receipts** and **Concerns**. 
 - **Who's paid back:** only receipts paid with the brother's own money show in To pay back. The chapter card needs no payback.
 - **Concern forms are named, not anonymous**, go to the G only (not A or B), are kept out of Edit history, and the pushes never carry the text. 5 forms an hour.
 - **Repair photos are optional**, one before and one after per repair.
+
+## Phase 10 — Family tree (staging, Dec 8)
+
+New tile **Family tree** on Home (after Requests). Empty to start: brothers fill it in.
+
+**Every brother**
+1. **Families**: each family (named after the brother at the top) with its size. Tap one: the family drawn top-down, bigs above littles, lines between. Swipe sideways when it's wide. Your own box is shaded; dashed boxes are typed names.
+2. **Pledge classes**: every brother by pledge class (newest first) with his big, or "No big yet". **Find a brother** searches everyone.
+3. Tap any brother: his pledge class, big, littles, **See his family**, and **Suggest a change**: Add or Change his big, Add a little, He has no big. For typed names: Fix the name or pledge class, Take this name off the tree.
+4. Picking a big or little: type a name. If he isn't in the app, **Add "name", not in the app** with an optional pledge class.
+5. Changes don't show on the tree. A brown **Your changes** card appears: look them over, remove any, add a note, **Send for review**. Changes you sent show at the bottom (Waiting, Approved, Not approved with the reason); **Take back to change it** while it waits.
+
+**A, B and C**
+6. Push "Family tree changes to review" and a count on the tab. **Changes to review** at the top: who sent them, the note, each change in plain words (with what it was before). **Approve** puts it on the tree; **Deny** with an optional reason. The brother gets a push either way.
+7. Your own changes need another of A, B or C. An approval can be undone in Admin › History.
+
+**Choices Claude made on its own**
+- One big per brother; any number of littles. A change that would make someone his own big's big is refused.
+- The tree starts empty (no data to import). Brothers with accounts show with their profile name and pledge class; typed names are for older brothers and alumni not in the app, and only typed names can be renamed or removed.
+- Alumni and inactive brothers show only once they're part of a line, so the Pledge classes list stays mostly active brothers.
+- Reviewing is A, B and C; the reason for a denial is optional. Approving writes one Edit history entry that undo reverses.
+- Anyone with an account can suggest changes, alumni included. 10 sends an hour.

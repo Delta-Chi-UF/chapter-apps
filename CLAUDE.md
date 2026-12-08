@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 4, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush**, **Housing** (cleaning and repairs) and **Requests** (receipts and budgets, concern forms to the G). Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). The More folder was removed in the spring update. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 4, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush**, **Housing** (cleaning and repairs) **Requests** (receipts and budgets, concern forms to the G) and **Family tree**. Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). The More folder was removed in the spring update. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -40,6 +40,7 @@ web/src/
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
   apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
+  apps/tree/          Tree.jsx (families drawn top-down, pledge classes, person sheet, picker, draft, review), tree.css
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
@@ -64,12 +65,14 @@ worker/
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
   apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
   apps/requests/      requests.js (receipts, approvals, payback, budgets, CSV; needsFor(), budgetTotals()), concerns.js (forms only the G reads)
+  apps/tree/          tree.js (tree data, drafts, submit, review and apply; treeMe() for the badge)
   apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
+shared/tree.js        Family tree draft items: applyItems, findLoop, describe, withBig (used by app and Worker)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0029 (0020–0029 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0030 (0020–0030 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -129,6 +132,14 @@ Tile **Requests** (`/requests`, active members), tabs `requests` (Receipts, badg
 - **Concerns** (`concerns`, kind brotherhood|exec): only the G reads (`isG`, not A or B), named not anonymous, no audit rows on purpose, pushes never carry the text, refused (409) while nobody holds G, 5 an hour. G: seen, reply (push), close/reopen.
 - **Repair photos** (`housing_repair_photos`, kind before|after): optional photo on a new repair and on Done (Done pushes the reporter "Fixed: …"); `GET /api/housing/repairs/:id/photo/:kind`.
 - **Checks:** the phase 9 block of `scripts/smoke.mjs`.
+
+## Family tree app, phase 10 (web/src/apps/tree/, worker/apps/tree/tree.js, shared/tree.js, migration 0030)
+
+Tile **Family tree** (`/family`, short "Family"), one tab `tree` (badge = changes waiting for A/B/C).
+- **Data:** `tree_people` = everyone placed on the tree: an account (`user_id`; name and pledge class from his profile) or a typed name (`name`, `pledge_class`); `big_id` = his big (one each). An account gets a row the first time an approved change mentions him. `GET /api/tree` lists every active named account plus anyone on the tree, keyed `u:<user id>` / `p:<tree_people id>`.
+- **Changes** (`tree_changes`): one `draft` per brother (`PUT /api/tree/draft {items}`, the whole list; empty deletes it), then `POST /api/tree/draft/submit {note}` → `submitted` (push to A, B, C). Items: `new` (typed name, ref `n:<n>`), `big` (who, big or null), `edit`/`delete` (typed names only). `check()` validates refs and refuses loops (`findLoop`). `POST /api/tree/changes/:id/back` returns a submitted change to his draft.
+- **Review** (`holds(ctx,'A','B','C')`, never his own): `GET /api/tree/review`, `POST /api/tree/changes/:id/decide {approve, note}`. Approve claims the row (`approving`), re-checks against today's tree and applies it in one batch (new typed names found by `src` = `c<id>:n:<n>`), then writes one undoable audit row over the touched `tree_people` rows. Pushes to the sender either way.
+- **Checks:** the phase 10 block of `scripts/smoke.mjs`.
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js + core.js + night.js, shared/rush.js, migrations 0014, 0015, 0027)
 

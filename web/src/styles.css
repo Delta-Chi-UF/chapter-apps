@@ -896,3 +896,4 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .row.stack select { text-align: left; padding: 6px 0; }
 a.money-link { display: inline-flex; align-items: center; text-decoration: none; }
 a.row { color: inherit; text-decoration: none; }
+.res-answer { flex: none; font-size: 15px; white-space: nowrap; margin-right: 2px; }

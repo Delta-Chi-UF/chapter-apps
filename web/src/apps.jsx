@@ -13,6 +13,7 @@ import Repairs from './apps/housing/Repairs.jsx';
 import { Important, Bulletin } from './apps/announce/Announce.jsx';
 import Receipts from './apps/requests/Receipts.jsx';
 import Concerns from './apps/requests/Concerns.jsx';
+import Tree from './apps/tree/Tree.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
@@ -103,6 +104,19 @@ export const APPS = [
       { id: 'concerns', label: 'Concerns', icon: 'flag', render: (active) => <Concerns active={active} />, badge: (me) => me.badges.concerns },
     ],
     badge: (me) => (me.badges.receipts || 0) + (me.badges.concerns || 0),
+  },
+  {
+    // Big/little families. Anyone suggests changes; A, B or C approve them (worker/apps/tree/tree.js).
+    id: 'tree',
+    name: 'Family tree',
+    short: 'Family',
+    blurb: 'Bigs, littles and families',
+    icon: '/icons/app-tree.png',
+    path: '/family',
+    tabs: [
+      { id: 'tree', label: 'Family tree', icon: 'users', render: (active) => <Tree active={active} />, badge: (me) => me.badges.tree },
+    ],
+    badge: (me) => me.badges.tree,
   },
   {
     // Erik Sandler's ranked pool ladder: one self-contained page served by the Worker at /pool (worker/apps/pool/).

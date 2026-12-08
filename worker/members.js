@@ -211,6 +211,7 @@ const USER_REFS = [
   ['money_extensions', 'granted_by'], ['money_deadlines', 'created_by'],
   ['budgets', 'created_by'], ['budgets', 'updated_by'], ['receipts', 'user_id'], ['receipts', 'paid_by'], ['receipt_approvals', 'user_id'],
   ['concerns', 'user_id'], ['concerns', 'seen_by'], ['concerns', 'closed_by'], ['concerns', 'replied_by'], ['housing_repair_photos', 'created_by'],
+  ['tree_people', 'user_id'], ['tree_people', 'created_by'], ['tree_changes', 'user_id'], ['tree_changes', 'decided_by'],
 ];
 
 // Moves everything from the new account (fromId) onto the old one (intoId), which keeps its history.
