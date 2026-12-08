@@ -4,6 +4,16 @@ import { HttpError, now, str, int, bool, auditStmt, firstName, isLimited, bump }
 import { photoUrl } from '../../auth.js';
 
 const KINDS = ['people', 'form', 'info'];
+
+// Committees are people entries in a section named like "Committees". Every member is a brother's account.
+export const isCommittee = (item) => item && item.kind === 'people' && /committee/i.test(item.section || '');
+// A committee's chair: a member labeled Chair / Chairman / presides / lead, or labeled with a position he holds ("H").
+export function isChairOf(ctx, members) {
+  const mine = members.find((m) => m.user_id === ctx.user.id);
+  if (!mine) return false;
+  const label = String(mine.label || '').trim();
+  return /chair|presid|\blead/i.test(label) || ctx.perms.pos.has(label.toUpperCase()) || ctx.perms.pos.has(label);
+}
 const KIND_NAME = { people: 'people entry', form: 'form', info: 'info entry' };
 
 // Members are hidden with their item (one query with a join: D1 allows at most 100 bound values per query),
@@ -34,7 +44,10 @@ async function list(ctx) {
      FROM resources_items WHERE (exec_only = 0 OR ?) ORDER BY sort_order, title COLLATE NOCASE`
   ).bind(ctx.perms.isExec ? 1 : 0).all();
   const members = await loadMembers(db, ctx.perms.isExec);
-  return results.map((r) => ({ ...r, members: members.get(r.id) || [] }));
+  return results.map((r) => {
+    const m = members.get(r.id) || [];
+    return { ...r, members: m, committee: isCommittee(r), can_edit_members: isCommittee(r) && (ctx.perms.admin || isChairOf(ctx, m)) };
+  });
 }
 
 // ---------- editing (A, B, C) ----------
@@ -69,6 +82,7 @@ async function readItem(ctx) {
     label: str(m.label, 'Label', { max: 60 }),
     sort_order: i,
   })).filter((m) => m.user_id || m.name);
+  if (isCommittee(item) && members.some((m) => !m.user_id)) throw new HttpError(400, 'Committee members must be brothers with accounts. Use Add brothers.');
   const ids = [...new Set(members.filter((m) => m.user_id).map((m) => m.user_id))];
   if (ids.length) {
     const { results } = await ctx.env.DB.prepare(
@@ -158,6 +172,82 @@ async function remove(ctx) {
   return { ok: true };
 }
 
+// ---------- committee members (A, B, C, or that committee's chair) ----------
+
+// Search, tap to add, drag to reorder. Labels (Chair, …) stay as A, B or C set them; new members get none.
+async function setCommitteeMembers(ctx) {
+  const db = ctx.env.DB;
+  const id = int(ctx.params.id, 'id');
+  const before = await snapshot(db, id);
+  if (!before.item || !isCommittee(before.item)) throw new HttpError(404, 'That committee was removed');
+  const withUser = before.members.map((m) => ({ ...m }));
+  const admin = ctx.perms.admin;
+  if (!admin && !isChairOf(ctx, withUser)) throw new HttpError(403, "Only the committee's chair, A, B and C can change its members");
+  const raw = Array.isArray(ctx.body.members) ? ctx.body.members : [];
+  if (raw.length > 80) throw new HttpError(400, 'Too many people (max 80)');
+  const ids = [...new Set(raw.map((m) => int(m.user_id ?? m, 'Brother', { min: 1 })))];
+  if (!admin && !ids.includes(ctx.user.id)) throw new HttpError(400, "You can't take yourself off your own committee. Ask A or B.");
+  if (ids.length) {
+    const { results } = await db.prepare(`SELECT id FROM users WHERE status = 'active' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+    if (results.length !== ids.length) throw new HttpError(400, 'One of those brothers is no longer active');
+  }
+  const old = new Map(before.members.filter((m) => m.user_id).map((m) => [m.user_id, m]));
+  const members = ids.map((uid, i) => ({ user_id: uid, name: old.has(uid) ? old.get(uid).name : null, label: old.has(uid) ? old.get(uid).label : '', sort_order: i }));
+  await db.batch([
+    db.prepare('DELETE FROM resources_members WHERE item_id = ?').bind(id),
+    ...memberStmts(db, id, members),
+    db.prepare('UPDATE resources_items SET updated_by = ?, updated_at = ? WHERE id = ?').bind(ctx.user.id, now(), id),
+  ]);
+  const ch = changes(id, before, await snapshot(db, id));
+  const added = ids.filter((u) => !old.has(u)).length, removed = [...old.keys()].filter((u) => !ids.includes(u)).length;
+  const what = [added && `added ${added}`, removed && `removed ${removed}`].filter(Boolean).join(' and ') || 'reordered the members';
+  await auditStmt(ctx, {
+    action: 'committee.members', entity_type: 'resource', entity_id: id, before: ch.before, after: ch.after, undoable: true,
+    summary: `${firstName(ctx.user.name)} ${what}${added || removed ? ` ${added + removed === 1 ? 'brother' : 'brothers'}` : ''} on ${before.item.title}`,
+  }).run();
+  return { ok: true };
+}
+
+// One-time cleanup: committee members typed as names, with the account that looks like them.
+async function unlinked(ctx) {
+  const db = ctx.env.DB;
+  const [{ results: rows }, { results: users }] = await db.batch([
+    db.prepare(`SELECT m.id, m.name, m.label, i.id AS item_id, i.title, i.section, i.kind FROM resources_members m JOIN resources_items i ON i.id = m.item_id
+                WHERE m.user_id IS NULL ORDER BY i.sort_order, m.sort_order`),
+    db.prepare("SELECT id, name FROM users WHERE status = 'active' AND name != ''"),
+  ]);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+  return rows.filter((r) => isCommittee(r)).map((r) => {
+    const n = norm(r.name), [first, ...rest] = n.split(' '), last = rest.pop();
+    const exact = users.filter((u) => norm(u.name) === n);
+    const close = exact.length ? exact : !(first && last) ? [] : users.filter((u) => { const p = norm(u.name).split(' '); return p.length > 1 && p[p.length - 1] === last && p[0][0] === first[0]; });
+    return { id: r.id, name: r.name, label: r.label, committee: r.title, guess: close.length === 1 ? { id: close[0].id, name: close[0].name } : null };
+  });
+}
+
+async function linkMember(ctx) {
+  const db = ctx.env.DB;
+  const id = int(ctx.body.member_id, 'Member');
+  const userId = int(ctx.body.user_id, 'Brother');
+  const row = await db.prepare('SELECT * FROM resources_members WHERE id = ? AND user_id IS NULL').bind(id).first();
+  if (!row) throw new HttpError(404, 'That name is already linked or was removed');
+  const u = await db.prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active'").bind(userId).first();
+  if (!u) throw new HttpError(400, 'Pick an active brother');
+  if (await db.prepare('SELECT 1 FROM resources_members WHERE item_id = ? AND user_id = ?').bind(row.item_id, userId).first()) {
+    throw new HttpError(409, `${u.name} is already on this committee. Remove the typed name instead.`);
+  }
+  const after = { ...row, user_id: userId, name: null };
+  await db.batch([
+    db.prepare('UPDATE resources_members SET user_id = ?, name = NULL WHERE id = ?').bind(userId, id),
+    auditStmt(ctx, {
+      action: 'committee.link', entity_type: 'resource', entity_id: row.item_id, undoable: true,
+      before: [{ t: 'resources_members', k: { id }, r: row }], after: [{ t: 'resources_members', k: { id }, r: after }],
+      summary: `${firstName(ctx.user.name)} linked "${row.name}" to ${u.name}'s account`,
+    }),
+  ]);
+  return { ok: true };
+}
+
 // ---------- searches that found nothing ----------
 
 async function miss(ctx) {
@@ -191,6 +281,9 @@ export const resourceRoutes = [
   ['POST', '/api/resources', create, { admin: true }],
   ['PUT', '/api/resources/:id', update, { admin: true }],
   ['DELETE', '/api/resources/:id', remove, { admin: true }],
+  ['PUT', '/api/resources/:id/members', setCommitteeMembers],
+  ['GET', '/api/admin/committees/unlinked', unlinked, { admin: true }],
+  ['POST', '/api/admin/committees/link', linkMember, { admin: true }],
   ['POST', '/api/resources/miss', miss],
   ['GET', '/api/resources/misses', misses, { admin: true }],
   ['POST', '/api/resources/misses/clear', clearMisses, { admin: true }],

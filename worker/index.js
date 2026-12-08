@@ -77,6 +77,12 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname.startsWith('/api/')) return withHeaders(await handleApi(req, env, execCtx));
+    // Old calendar address: once A, B or C turns on Admin › Old address › Send everyone to the new app,
+    // page loads (not files) go to the main app with the same path and query. The API keeps answering.
+    if (env.LEGACY === '1' && env.MAIN_URL && req.method === 'GET' && !url.pathname.split('/').pop().includes('.')) {
+      const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'legacy_redirect'").first();
+      if (r && r.value === '1') return withHeaders(Response.redirect(env.MAIN_URL + url.pathname + url.search, 302));
+    }
     // The pool app is its own page with its own CSP (servePool sets every header on it); see worker/apps/pool/pool.js.
     if (url.pathname === '/pool' || url.pathname === '/pool/') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return withHeaders(new Response('Method not allowed', { status: 405 }));

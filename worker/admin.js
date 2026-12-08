@@ -310,7 +310,21 @@ async function setSchoolDays(ctx) {
 const SWITCHES = {
   exec_can_start_availability: (on) => `${on ? 'let' : 'stopped'} exec editors ${on ? '' : 'from '}start${on ? '' : 'ing'} availability requests`,
   signup_needs_approval: (on) => on ? 'turned on approval for new sign-ups' : 'let new sign-ups in without approval',
+  legacy_redirect: (on) => on ? 'started sending the old calendar address to the main app' : 'stopped sending the old calendar address to the main app',
 };
+
+// ---------- the old calendar address ----------
+
+// Who opened the app on the old address in the last 14 days, and whether it already sends everyone to the new one.
+async function legacyStatus(ctx) {
+  const db = ctx.env.DB;
+  const since = new Date(Date.now() - 14 * 86400000).toISOString();
+  const [{ results }, redirect] = await Promise.all([
+    db.prepare("SELECT id, name, email, legacy_seen_at FROM users WHERE status = 'active' AND legacy_seen_at > ? ORDER BY legacy_seen_at DESC").bind(since).all(),
+    db.prepare("SELECT value FROM settings WHERE key = 'legacy_redirect'").first(),
+  ]);
+  return { people: results, redirect: !!redirect && redirect.value === '1' };
+}
 
 async function setSettings(ctx) {
   const db = ctx.env.DB;
@@ -460,4 +474,5 @@ export const adminRoutes = [
   ['POST', '/api/admin/groups/:id/members', setGroupMember, A],
   ['PUT', '/api/admin/school-days', setSchoolDays, A],
   ['PUT', '/api/admin/settings', setSettings, A],
+  ['GET', '/api/admin/legacy', legacyStatus, A],
 ];

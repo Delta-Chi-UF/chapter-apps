@@ -310,7 +310,7 @@ check('Resources links must be web links', (await admin.post('/api/resources', {
 const resForm = await admin.post('/api/resources', formBody);
 check('A/B/C can add a form', resForm.status === 200 && resForm.data.id > 0, JSON.stringify(resForm.data));
 const resExec = await admin.post('/api/resources', { kind: 'info', section: 'Exec', title: 'Exec meeting agenda', exec_only: true });
-const resPeople = await admin.post('/api/resources', { kind: 'people', section: 'Committees', title: 'Social Committee',
+const resPeople = await admin.post('/api/resources', { kind: 'people', section: 'Officers', title: 'Social Committee',
   members: [{ user_id: broMe.user.id, label: 'Chair' }, { name: 'Pat Pending', label: '' }] });
 check('A/B/C can add a committee with people', resPeople.status === 200);
 const broRes = (await bro2.get('/api/resources')).data;
@@ -318,11 +318,11 @@ const comm = broRes.find((i) => i.id === resPeople.data.id);
 check('committee shows its people (account and typed name)', comm && comm.members.length === 2 && comm.members[0].name === 'Ryan Ramirez' && comm.members[0].label === 'Chair' && comm.members[1].name === 'Pat Pending', JSON.stringify(comm));
 check('brother does not get exec-only Resources', broRes.some((i) => i.id === resForm.data.id) && !broRes.some((i) => i.id === resExec.data.id));
 check('exec gets exec-only Resources', (await social.get('/api/resources')).data.some((i) => i.id === resExec.data.id));
-await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
-const fullName = await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ user_id: broMe.user.id, name: 'Ryan Q. Ramirez', label: 'Chair' }] });
+await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Officers', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
+const fullName = await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Officers', title: 'Social Committee', members: [{ user_id: broMe.user.id, name: 'Ryan Q. Ramirez', label: 'Chair' }] });
 const fn = (await bro2.get('/api/resources')).data.find((i) => i.id === resPeople.data.id).members[0];
 check('a linked brother can show a full name', fullName.status === 200 && fn.name === 'Ryan Q. Ramirez' && fn.user_id === broMe.user.id && fn.account_name === 'Ryan Ramirez', JSON.stringify(fn));
-await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Committees', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
+await admin.put(`/api/resources/${resPeople.data.id}`, { kind: 'people', section: 'Officers', title: 'Social Committee', members: [{ name: 'Pat Pending', label: 'Chair' }] });
 check('editing replaces the people list', (await bro2.get('/api/resources')).data.find((i) => i.id === resPeople.data.id).members.length === 1);
 check('brother cannot delete from Resources', (await bro2.del(`/api/resources/${resForm.data.id}`)).status === 403);
 check('A/B/C can delete from Resources', (await admin.del(`/api/resources/${resPeople.data.id}`)).status === 200
@@ -613,6 +613,45 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('linking with the old password works right away', (await dup2.post('/api/me/link', { email: email('dup'), password: PW })).status === 200
     && (await dup2.get('/api/me')).data.user.id === fid);
   sql("DELETE FROM settings WHERE key = 'signup_needs_approval'");
+}
+
+// ---- phase 2b: committees, F rights, old address ----
+{
+  const openId = (await open1.get('/api/me')).data.user.id;
+  const socialId = (await social.get('/api/me')).data.user.id;
+  const CT = `Brotherhood Committee ${run}`;
+  check('committees take accounts only, no typed names', (await admin.post('/api/resources', { kind: 'people', section: 'Committees', title: 'Typed', members: [{ name: 'Pat Pending' }] })).status === 400);
+  const cm = await admin.post('/api/resources', { kind: 'people', section: 'Committees', title: CT, members: [{ user_id: broMe.user.id, label: 'Chair' }] });
+  const item = (await bro2.get('/api/resources')).data.find((i) => i.id === cm.data.id);
+  check('the chair can edit his committee', item && item.committee && item.can_edit_members, JSON.stringify(item));
+  const put = await bro2.put(`/api/resources/${cm.data.id}/members`, { members: [broMe.user.id, socialId] });
+  const after = (await bro2.get('/api/resources')).data.find((i) => i.id === cm.data.id).members;
+  check('the chair adds a member and keeps his label', put.status === 200 && after.length === 2 && after[0].label === 'Chair' && after[1].user_id === socialId, JSON.stringify(after));
+  check('a member who is not the chair cannot change it', (await social.put(`/api/resources/${cm.data.id}/members`, { members: [broMe.user.id] })).status === 403
+    && !(await social.get('/api/resources')).data.find((i) => i.id === cm.data.id).can_edit_members);
+  check('the chair cannot take himself off', (await bro2.put(`/api/resources/${cm.data.id}/members`, { members: [socialId] })).status === 400);
+  const cn = await admin.post('/api/admin/notifications', { title: `Committee note ${run}`, body: '', audience: { type: 'committee', value: cm.data.id } });
+  check('a notification can go to one committee', cn.status === 200
+    && (await social.get('/api/inbox')).data.some((n) => n.title === `Committee note ${run}`)
+    && !(await open1.get('/api/inbox')).data.some((n) => n.title === `Committee note ${run}`), JSON.stringify(cn.data));
+
+  sql(`INSERT INTO resources_members (item_id, name, label, sort_order) VALUES (${cm.data.id}, 'Owen Open', '', 9)`);
+  check('brothers cannot see the committee cleanup', (await bro2.get('/api/admin/committees/unlinked')).status === 403);
+  const ul = (await admin.get('/api/admin/committees/unlinked')).data.find((r) => r.committee === CT);
+  check('typed committee names are listed for cleanup', ul && ul.name === 'Owen Open', JSON.stringify(ul));
+  check('linking a name already on the committee is refused', (await admin.post('/api/admin/committees/link', { member_id: ul.id, user_id: socialId })).status === 409);
+  check('linking a typed name to an account', (await admin.post('/api/admin/committees/link', { member_id: ul.id, user_id: openId })).status === 200
+    && (await bro2.get('/api/resources')).data.find((i) => i.id === cm.data.id).members.some((m) => m.user_id === openId));
+
+  await admin.post(`/api/admin/users/${socialId}/roles`, { role_id: roleId('F'), on: true });
+  const fMe = (await social.get('/api/me')).data;
+  check('F can edit events in every category', fMe.perms.editCats.length === fMe.categories.length && fMe.perms.pos.includes('F'), JSON.stringify(fMe.perms));
+  await admin.post(`/api/admin/users/${socialId}/roles`, { role_id: roleId('F'), on: false });
+
+  const lg = await admin.get('/api/admin/legacy');
+  check('admins see who still uses the old address', lg.status === 200 && Array.isArray(lg.data.people) && typeof lg.data.redirect === 'boolean', JSON.stringify(lg.data));
+  check('brothers cannot', (await bro2.get('/api/admin/legacy')).status === 403);
+  check('the main address has no move banner', (await bro2.get('/api/me')).data.legacy === null);
 }
 
 // ---- deactivation ----

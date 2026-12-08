@@ -14,6 +14,8 @@ const SECTIONS = [
   ['history', 'Edit history', 'history'],
   ['school', 'School calendar', 'school'],
   ['classes', 'Pledge classes', 'list'],
+  ['committees', 'Committee cleanup', 'users'],
+  ['legacy', 'Old calendar address', 'link'],
 ];
 
 const MEMBER = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' };
@@ -48,6 +50,8 @@ export default function Admin() {
           {section === 'history' && <History />}
           {section === 'school' && <School />}
           {section === 'classes' && <PledgeClasses />}
+          {section === 'committees' && <CommitteeCleanup />}
+          {section === 'legacy' && <OldAddress />}
         </Page>
       )}
     </Screen>
@@ -91,7 +95,15 @@ function People() {
     }
   }
 
-  const list = (users.data || []).filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
+  const [filter, setFilter] = useState('all');
+  const [cls_, setCls] = useState('');
+  const { me } = useApp();
+  const active = (users.data || []).filter((u) => u.status === 'active');
+  const counts = Object.fromEntries(Object.entries(FILTERS).map(([k, f]) => [k, active.filter(f.test).length]));
+  const classes = [...new Set(active.map((u) => u.pledge_class).filter(Boolean))].sort();
+  const list = (filter === 'all' && !cls_ ? users.data || [] : active)
+    .filter((u) => (filter === 'all' || FILTERS[filter].test(u)) && (!cls_ || u.pledge_class === cls_))
+    .filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
   const sel = open && (users.data || []).find((u) => u.id === open);
   return (
     <>
@@ -130,6 +142,18 @@ function People() {
 
       <div className="list-title">Brothers ({(users.data || []).filter((u) => u.status === 'active').length})</div>
       <input className="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+      {isAB(me) && users.data && (
+        <div className="chips" style={{ margin: '0 0 12px' }}>
+          <button className={cls('chip', filter === 'all' && 'on')} onClick={() => setFilter('all')}>All</button>
+          {Object.entries(FILTERS).map(([k, f]) => (
+            <button key={k} className={cls('chip', filter === k && 'on')} onClick={() => setFilter(filter === k ? 'all' : k)}>{f.label} · {counts[k]}</button>
+          ))}
+          <select className="chip" value={cls_} onChange={(e) => setCls(e.target.value)} aria-label="Pledge class">
+            <option value="">Any pledge class</option>
+            {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+      )}
       {!users.data ? <Spinner /> : (
         <div className="list">
           {list.map((u) => (
@@ -151,6 +175,16 @@ function People() {
 }
 
 // A and B move a whole grad year to Alumni at once (the May class).
+// People filters for A and B. Counts and lists only cover accounts that can log in.
+const FILTERS = {
+  nopush: { label: 'No notifications', test: (u) => u.member === 'active' && !u.push_devices },
+  idle: { label: 'Not opened in 14 days', test: (u) => !u.last_seen_at || Date.now() - Date.parse(u.last_seen_at) > 14 * 86400000 },
+  incomplete: { label: 'Incomplete profile', test: (u) => !u.phone || !u.grad_year || !u.pledge_class_id },
+  active: { label: 'Active', test: (u) => u.member === 'active' },
+  inactive: { label: 'Inactive', test: (u) => u.member === 'inactive' },
+  alumni: { label: 'Alumni', test: (u) => u.member === 'alumni' },
+};
+
 function Graduate({ onChanged }) {
   const { me, toast } = useApp();
   const [year, setYear] = useState(String(new Date().getFullYear()));
@@ -322,6 +356,7 @@ function Compose({ onSent }) {
   const { toast } = useApp();
   const roles = useRoles();
   const groups = useLoad(() => api('/api/admin/groups'), []);
+  const committees = useLoad(() => api('/api/resources').then((r) => r.filter((i) => i.committee && i.members.some((m) => m.user_id))), []);
   const users = useLoad(() => api('/api/admin/users'), []);
   const today = todayKey();
   const events = useLoad(() => api(`/api/events?from=${today}&to=${addDays(today, 90)}`), []);
@@ -343,6 +378,7 @@ function Compose({ onSent }) {
     if (type === 'exec') return 'exec';
     if (type === 'group') return ((groups.data || []).find((g) => g.id === Number(value)) || {}).name;
     if (type === 'role') return `the ${((roles.data || []).find((r) => r.id === Number(value)) || {}).name}`;
+    if (type === 'committee') return ((committees.data || []).find((c) => c.id === Number(value)) || {}).title;
     return `${f.people.length} ${f.people.length === 1 ? 'person' : 'people'}`;
   };
 
@@ -381,6 +417,7 @@ function Compose({ onSent }) {
             <option value="everyone">Everyone</option>
             <option value="exec">Exec</option>
             {(groups.data || []).map((g) => <option key={g.id} value={`group:${g.id}`}>{g.name}</option>)}
+            {(committees.data || []).length > 0 && <optgroup label="A committee">{committees.data.map((c) => <option key={c.id} value={`committee:${c.id}`}>{c.title}</option>)}</optgroup>}
             <optgroup label="A specific role">{(roles.data || []).map((r) => <option key={r.id} value={`role:${r.id}`}>{r.name}</option>)}</optgroup>
             <option value="people">Pick people…</option>
           </select>
@@ -893,6 +930,76 @@ function PledgeClasses() {
       )}
       {del && <ActionSheet title={`Remove ${del.name} from the list?`} onClose={() => setDel(null)}
         options={[{ label: 'Remove', destructive: true, onClick: () => run(toast, () => api(`/api/admin/pledge-classes/${del.id}`, { method: 'DELETE' }), 'Removed').then(classes.reload) }]} />}
+    </>
+  );
+}
+
+// ---------- committee cleanup ----------
+
+// Committee members typed as plain names (from before committees were tied to accounts). Link each to his account.
+function CommitteeCleanup() {
+  const { toast } = useApp();
+  const rows = useLoad(() => api('/api/admin/committees/unlinked'), []);
+  const users = useLoad(() => api('/api/users'), []);
+  const [pick, setPick] = useState({});
+  if (!rows.data || !users.data) return <Spinner />;
+  if (!rows.data.length) return <div className="empty">Every committee member is linked to an account.</div>;
+  const link = (r, userId) => run(toast, () => api('/api/admin/committees/link', { method: 'POST', body: { member_id: r.id, user_id: userId } }), 'Linked').then(rows.reload);
+  return (
+    <>
+      <p className="small muted" style={{ margin: '0 16px 10px' }}>These committee members are typed names, not accounts. Pick the right brother and tap Link. Undo from Edit history.</p>
+      <div className="list">
+        {rows.data.map((r) => {
+          const val = pick[r.id] ?? (r.guess ? String(r.guess.id) : '');
+          return (
+            <div className="row stack" key={r.id}>
+              <div><b>{r.name}</b>{r.label ? ` · ${r.label}` : ''}</div>
+              <div className="sub">{r.committee}{r.guess ? ` · looks like ${r.guess.name}` : ' · no match found'}</div>
+              <div className="btn-row" style={{ marginTop: 8 }}>
+                <select className="text-input" value={val} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}>
+                  <option value="">Pick the brother…</option>
+                  {users.data.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+                <button className="btn sm" disabled={!val} onClick={() => link(r, Number(val))}>Link</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+// ---------- the old calendar address ----------
+
+function OldAddress() {
+  const { toast } = useApp();
+  const { data, reload } = useLoad(() => api('/api/admin/legacy'), []);
+  const [ask, setAsk] = useState(false);
+  if (!data) return <Spinner />;
+  const set = (on) => run(toast, () => api('/api/admin/settings', { method: 'PUT', body: { legacy_redirect: on } }), on ? 'The old address now sends everyone here' : 'Turned off').then(reload);
+  return (
+    <>
+      <p className="small muted" style={{ margin: '0 16px 14px' }}>
+        Early installs still open the old address (dc-calendar…workers.dev). Those phones see a red “Move to the new app” banner.
+        After a week or two, turn on the switch below: the old address then opens this app instead.
+      </p>
+      <div className="list-title">Opened the old address in the last 14 days ({data.people.length})</div>
+      <div className="list">
+        {!data.people.length && <div className="row"><div className="grow sub">Nobody. Everyone has moved.</div></div>}
+        {data.people.map((p) => (
+          <div className="row" key={p.id}><div className="grow">{p.name || p.email}<div className="sub">Last there {ago(p.legacy_seen_at)}</div></div></div>
+        ))}
+      </div>
+      <div className="list">
+        <div className="row">
+          <div className="grow">Send everyone to the new app<div className="sub">{data.redirect ? 'On: the old address opens this app.' : 'Off: the old address still works, with the banner.'}</div></div>
+          <Toggle checked={data.redirect} label="Send everyone to the new app" onChange={(v) => (v ? setAsk(true) : set(false))} />
+        </div>
+      </div>
+      <p className="list-foot">Accounts and history live in the shared database, so nobody loses anything. On the new address each brother logs in once and allows notifications again.</p>
+      {ask && <ActionSheet title="Send the old address to the new app? Brothers still on it will have to log in again there." onClose={() => setAsk(false)}
+        options={[{ label: 'Send everyone over', onClick: () => set(true) }]} />}
     </>
   );
 }

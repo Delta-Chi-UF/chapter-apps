@@ -675,3 +675,11 @@ button.row:active, .row.tap:active { background: var(--fill); }
 /* Admin › People: an account link request, the two accounts side by side */
 .link-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .link-side { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+
+/* Drag to reorder (committee members) */
+.drag-handle { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -8px 0 -8px -12px; color: var(--text3); touch-action: none; cursor: grab; }
+.row.dragging { background: var(--fill); }
+
+/* Old calendar address: a bar above the tab bar telling this phone to move */
+.legacy-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar-h, 50px) + var(--safe-bottom) + 10px); z-index: 40; min-height: 44px;
+  padding: 10px 14px; border-radius: 14px; background: #b3122e; color: #fff; font-weight: 600; font-size: 15px; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.25); }

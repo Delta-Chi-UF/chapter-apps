@@ -17,6 +17,9 @@ async function resolveAudience(db, a) {
     case 'exec': q = db.prepare("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.status = 'active' AND r.is_exec = 1"); break;
     case 'group': q = db.prepare("SELECT u.id FROM users u JOIN group_members g ON g.user_id = u.id WHERE u.status = 'active' AND g.group_id = ?").bind(a.value); break;
     case 'role': q = db.prepare("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE u.status = 'active' AND ur.role_id = ?").bind(a.value); break;
+    case 'committee': q = db.prepare(
+      `SELECT DISTINCT u.id FROM users u JOIN resources_members m ON m.user_id = u.id JOIN resources_items i ON i.id = m.item_id
+       WHERE u.status = 'active' AND i.id = ? AND i.kind = 'people' AND i.section LIKE '%committee%'`).bind(a.value); break;
     case 'people': {
       const ids = a.value.slice(0, 500);
       if (!ids.length) return [];
@@ -33,6 +36,7 @@ async function audienceLabel(db, a) {
   if (a.type === 'exec') return 'Exec';
   if (a.type === 'group') return (await db.prepare('SELECT name FROM groups WHERE id = ?').bind(a.value).first() || { name: 'Group' }).name;
   if (a.type === 'role') return (await db.prepare('SELECT name FROM roles WHERE id = ?').bind(a.value).first() || { name: 'Role' }).name;
+  if (a.type === 'committee') return (await db.prepare('SELECT title FROM resources_items WHERE id = ?').bind(a.value).first() || { title: 'Committee' }).title;
   return `${a.value.length} ${a.value.length === 1 ? 'person' : 'people'}`;
 }
 
@@ -95,7 +99,7 @@ async function compose(ctx) {
   if (link && !LINK_RE.test(link)) throw new HttpError(400, 'Link must point to an event, poll or availability request');
   const a = b.audience || {};
   const audience = { type: a.type };
-  if (a.type === 'group' || a.type === 'role') audience.value = int(a.value, 'Audience');
+  if (a.type === 'group' || a.type === 'role' || a.type === 'committee') audience.value = int(a.value, 'Audience');
   if (a.type === 'people') audience.value = [...new Set((Array.isArray(a.value) ? a.value : []).map((v) => int(v, 'Person')))];
   audience.label = await audienceLabel(db, audience);
   let scheduled = null;

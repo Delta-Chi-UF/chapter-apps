@@ -169,6 +169,7 @@ function Main({ me, refreshMe }) {
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
+        {me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
         <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
           <TabScreen key={`${a.id}:${t.id}`} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
@@ -191,6 +192,29 @@ function Main({ me, refreshMe }) {
       {inboxOpen && <Inbox onClose={() => { setInboxOpen(false); refreshMe(); }} follow={(l) => { setInboxOpen(false); follow(l); }} />}
       <Toast toast={toast} />
     </AppCtx.Provider>
+  );
+}
+
+// Shown only on the old calendar address: this phone should move to the main app's address.
+function LegacyBar({ mainUrl }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="legacy-bar" onClick={() => setOpen(true)}>This app moved. Tap to switch to the new one.</button>
+      {open && (
+        <Sheet title="Move to the new app" left="Done" onClose={() => setOpen(false)}>
+          <p style={{ margin: '0 4px 14px' }}>You're on the old address. It stops working soon. Your account, history and everything else come with you.</p>
+          <ol className="steps" style={{ marginBottom: 18 }}>
+            <li>Tap <b>Open the new app</b> below (on iPhone it opens in Safari)</li>
+            <li>Log in with the same email and password</li>
+            <li>iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open it from there</li>
+            <li>Allow notifications</li>
+            <li>Delete this old icon from your Home Screen</li>
+          </ol>
+          {mainUrl && <a className="btn" href={mainUrl} target="_blank" rel="noopener noreferrer">Open the new app</a>}
+        </Sheet>
+      )}
+    </>
   );
 }
 

@@ -18,6 +18,7 @@ export default function Resources({ active }) {
   const [openId, setOpenId] = useState(null);
   const [editing, setEditing] = useState(null); // null | { item } | { kind }
   const [missesOpen, setMissesOpen] = useState(false);
+  const [membersOf, setMembersOf] = useState(null);
   const inputRef = useRef();
 
   useEffect(() => { if (active) reload(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,13 +122,14 @@ export default function Resources({ active }) {
       </Screen>
 
       {openId && (open ? (
-        <ItemPage item={open} onClose={() => setOpenId(null)} onEdit={admin ? () => setEditing({ item: open }) : null} />
+        <ItemPage item={open} onClose={() => setOpenId(null)} onEdit={admin ? () => setEditing({ item: open }) : null} onMembers={() => setMembersOf(open)} />
       ) : data && <Page title="Resources" onBack={() => setOpenId(null)}><div className="empty">This entry was removed.</div></Page>)}
       {editing && (
         <ItemForm item={editing.item} kind={editing.kind} sections={sections.map(([s]) => s).filter(Boolean)}
           onClose={() => setEditing(null)} onSaved={saved}
           onDeleted={() => { setEditing(null); setOpenId(null); reload(); }} />
       )}
+      {membersOf && <CommitteeMembers item={membersOf} onClose={() => setMembersOf(null)} onSaved={() => { setMembersOf(null); reload(); }} />}
       {missesOpen && <Misses onClose={() => setMissesOpen(false)} onPick={(text) => { setMissesOpen(false); setFilter('all'); setQ(text); }} />}
     </>
   );
@@ -213,7 +215,7 @@ function Body({ text }) {
   });
 }
 
-function ItemPage({ item, onClose, onEdit }) {
+function ItemPage({ item, onClose, onEdit, onMembers }) {
   return (
     <Page title={KINDS.find(([k]) => k === item.kind)[1]} back="Resources" onBack={onClose}
       right={onEdit && <button className="link-btn" onClick={onEdit}>Edit</button>}>
@@ -233,8 +235,10 @@ function ItemPage({ item, onClose, onEdit }) {
               <div className="grow">{m.name}{m.label && <div className="sub">{m.label}</div>}</div>
             </div>
           ))}
+          {item.can_edit_members && <button className="row" onClick={onMembers}><Icon name="users" className="ico" /><div className="grow link-btn">Edit members</div><Icon name="right" className="chev" /></button>}
         </div>
       )}
+      {!item.members.length && item.can_edit_members && <div className="list"><button className="row" onClick={onMembers}><Icon name="plus" className="ico" /><div className="grow link-btn">Add members</div></button></div>}
       {item.body && <div className="note desc res-body"><Body text={item.body} /></div>}
       {!item.url && !item.members.length && !item.body && <div className="empty">No details yet.</div>}
     </Page>
@@ -313,10 +317,13 @@ function ItemForm({ item, kind, sections, onClose, onSaved, onDeleted }) {
               </div>
             ))}
             <button type="button" className="row" onClick={() => setPicking(true)}><Icon name="plus" className="ico" /><div className="grow link-btn">Add brothers</div></button>
-            <button type="button" className="row" onClick={() => set({ members: [...f.members, { user_id: null, name: '', label: '' }] })}>
-              <Icon name="plus" className="ico" /><div className="grow link-btn">Add a name (no account)</div>
-            </button>
+            {/committee/i.test(f.section) ? null : (
+              <button type="button" className="row" onClick={() => set({ members: [...f.members, { user_id: null, name: '', label: '' }] })}>
+                <Icon name="plus" className="ico" /><div className="grow link-btn">Add a name (no account)</div>
+              </button>
+            )}
           </div>
+          {/committee/i.test(f.section) && <div className="list-foot">Committee members must be brothers with accounts, so committees work in events, notifications and profiles.</div>}
         </>
       )}
 
@@ -408,5 +415,72 @@ function Misses({ onClose, onPick }) {
       )}
       {askClear && <ActionSheet title="Clear every missed search?" onClose={() => setAskClear(false)} options={[{ label: 'Clear All', destructive: true, onClick: () => clear() }]} />}
     </Page>
+  );
+}
+
+// A committee's members, edited by its chair (or A, B, C): search and tap to add, drag the handle to reorder,
+// x to remove. Labels like "Chair" stay as A, B or C set them in the full editor.
+function CommitteeMembers({ item, onClose, onSaved }) {
+  const { me, toast } = useApp();
+  const [list, setList] = useState(() => item.members.filter((m) => m.user_id));
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(null); // { from, over }
+  const rows = useRef([]);
+
+  // Drag by the handle: pointer events work for touch and mouse alike.
+  const start = (i) => (e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); haptic(); setDrag({ from: i, over: i }); };
+  const move = (e) => {
+    if (!drag) return;
+    const y = e.clientY;
+    let over = rows.current.findIndex((el) => el && y < el.getBoundingClientRect().bottom);
+    if (over < 0) over = list.length - 1;
+    if (over !== drag.over) setDrag({ ...drag, over });
+  };
+  const end = () => {
+    if (!drag) return;
+    if (drag.over !== drag.from) {
+      const next = [...list];
+      const [m] = next.splice(drag.from, 1);
+      next.splice(drag.over, 0, m);
+      setList(next);
+      haptic();
+    }
+    setDrag(null);
+  };
+  const shown = drag && drag.over !== drag.from
+    ? (() => { const n = [...list]; const [m] = n.splice(drag.from, 1); n.splice(drag.over, 0, m); return n; })() : list;
+
+  async function save() {
+    setBusy(true);
+    try {
+      await api(`/api/resources/${item.id}/members`, { method: 'PUT', body: { members: list.map((m) => m.user_id) } });
+      toast('Saved');
+      onSaved();
+    } catch (e) {
+      toast(e.message, 'error');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet full title={item.title} onClose={onClose} right={busy ? 'Saving' : 'Save'} onRight={save} rightDisabled={busy}>
+      <div className="list" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+        {shown.map((m, i) => (
+          <div key={m.user_id} ref={(el) => { rows.current[i] = el; }} className={cls('row', drag && shown[drag.over] === m && 'dragging')}>
+            <span className="drag-handle" onPointerDown={start(list.indexOf(m))} aria-label="Drag to reorder"><Icon name="list" /></span>
+            <Avatar user={m} size={32} />
+            <div className="grow">{m.name}{m.label && <div className="sub">{m.label}</div>}</div>
+            {(me.perms.admin || m.user_id !== me.user.id) && (
+              <button className="icon-btn" onClick={() => setList(list.filter((x) => x.user_id !== m.user_id))} aria-label={`Remove ${m.name}`}><Icon name="x" /></button>
+            )}
+          </div>
+        ))}
+        <button className="row" onClick={() => setPicking(true)}><Icon name="plus" className="ico" /><div className="grow link-btn">Add brothers</div></button>
+      </div>
+      <p className="list-foot">Drag ☰ to change the order. Only brothers with accounts can be on a committee.</p>
+      {picking && <PickBrothers taken={new Set(list.map((m) => m.user_id))} onClose={() => setPicking(false)}
+        onPick={(users) => { setPicking(false); setList([...list, ...users.map((u) => ({ user_id: u.id, name: u.name, label: '', photo_url: u.photo_url }))]); }} />}
+    </Sheet>
   );
 }

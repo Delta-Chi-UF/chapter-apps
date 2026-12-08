@@ -34,6 +34,10 @@ export async function loadPerms(db, userId) {
   ).bind(userId).all();
   const editCats = new Set();
   for (const r of results) if (r.enabled && r.cats) r.cats.split(',').forEach((c) => editCats.add(Number(c)));
+  // The F (Risk Manager) can edit any event. It's his own right, separate from his Calendar category switch.
+  if (results.some((r) => r.key === 'F')) {
+    (await db.prepare('SELECT id FROM categories').all()).results.forEach((c) => editCats.add(c.id));
+  }
   return {
     roles: results.map((r) => ({ id: r.id, key: r.key, name: r.name, enabled: !!r.enabled })),
     // Positions held, whatever their Calendar edit switch says. Rights tied to a position (A and B set member status,
@@ -63,6 +67,11 @@ export async function loadSession(ctx) {
   const { last_seen_at, ...user } = row;
   ctx.user = user;
   ctx.perms = await loadPerms(db, user.id);
+  // On the old calendar address: note that he's still here (at most once an hour), so Admin can see who has to move.
+  if (ctx.env.LEGACY === '1') {
+    await db.prepare('UPDATE users SET legacy_seen_at = ? WHERE id = ? AND (legacy_seen_at IS NULL OR legacy_seen_at < ?)')
+      .bind(now(), user.id, new Date(Date.now() - 3600000).toISOString()).run();
+  }
   // Sliding expiry: every time the app is opened the year restarts.
   if (Date.now() - Date.parse(last_seen_at) > RENEW_AFTER_MS) {
     const expires = new Date(Date.now() + YEAR * 1000).toISOString();
@@ -320,6 +329,8 @@ async function me(ctx) {
     categories: cats.results,
     settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
+    // Set on the old calendar address only: the app shows a "Move to the new app" banner.
+    legacy: ctx.env.LEGACY === '1' ? { mainUrl: ctx.env.MAIN_URL || null } : null,
     unread: unread.n,
     pendingResets: resets ? resets.n : 0,
     pendingRoles: (roleReqs ? roleReqs.n : 0) + (joinReqs ? joinReqs.n : 0) + (linkReqs ? linkReqs.n : 0),

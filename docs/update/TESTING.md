@@ -22,7 +22,7 @@ Nothing new to test on staging: phase 1 changed no app code. Production already 
 
 ## Phase 2a — Member status, fresh setup, pledge classes, linking an old account (staging, Dec 7)
 
-Phase 2 was split in two because it got big. 2a is on staging; 2b (committees, F/C/D rights, admin filters, old address) comes next.
+Phase 2 was split in two because it got big. Both halves are on staging.
 
 **Fresh setup (any phone)**
 1. Open the staging app and log in. You land on **Welcome back** (everyone redoes setup once). Tap **Start**.
@@ -52,3 +52,33 @@ Phase 2 was split in two because it got big. 2a is on staging; 2b (committees, F
 - Linking keeps the **old** account (it has the history) and gives it the **new** account's email and password; the new account closes. Profile details he just entered win over old ones.
 - Approving a sign-up asks for the member status right in the approve menu (Approve as Active / Inactive / Alumni).
 - The setup screen isn't the final look yet: shared screens get the Home mockup look in phase 3.
+
+## Phase 2b — Committees tied to accounts, F rights, admin filters, the old address (staging, Dec 7)
+
+**Committees (2 phones: a chair and another brother)**
+1. On phone 1 (A/B/C), Resources › Committees › open a committee, Edit: **Add a name (no account)** is gone for committees. Make the brother on phone 2 a member with the label **Chair**, Save.
+2. On phone 2, open that committee: **Edit members** shows. Add a brother, drag one by the handle to reorder, Save. Try removing himself: it refuses.
+3. A brother on the committee without the Chair label sees no Edit members.
+4. Admin › Send notification › Audience: pick the committee (under **A committee**). Only its members get it.
+5. Admin › **Committee cleanup**: on staging and production it says every member is linked (production had no typed names left). Nothing to do unless one shows up.
+
+**F rights**
+6. Give a test account the F position in Admin › People (the F switch in Admin › Roles can stay off). On his phone he can add and edit events in every category.
+
+**People filters (A or B)**
+7. Admin › People & invites: the chips under the search box (No notifications, Not opened in 14 days, Incomplete profile, Active, Inactive, Alumni) and the pledge class list each narrow the list, with counts. A C doesn't see them.
+
+**The old address**
+8. Open https://dc-calendar-staging.delta-chi-calendar.workers.dev in Safari, log in: a red bar above the tab bar says **This app moved**. Tap it: steps and **Open the new app**.
+9. Admin › **Old calendar address** (on the main staging address) lists you as seen there. Turn on **Send everyone to the new app**, confirm, reload the old address: it opens the main staging app. Turn it off again.
+
+**Choices Claude made on its own**
+- A committee's **chair** is a member whose label says Chair, President or Lead (or the position key he holds, like "H" on the house committee). He and A/B/C edit its members; only A/B/C rename or delete the committee. A chair can't take himself off.
+- Committee members must be accounts now. On production every committee was already linked, so Committee cleanup is there only in case a typed name comes back (e.g. from an undo).
+- **F** gets every calendar category from his position, whatever his Admin › Roles switch says (the switch stays off in production, so D and F stay view-only elsewhere). **C** (fines) and **D** (budgets) rights come with phases 8 and 9, when fines and budgets exist.
+- People filters count only accounts that can log in. "No notifications" counts only active members (inactive and alumni get none on purpose); "Not opened in 14 days" uses the last time any of his phones opened the app.
+- The old address shows a red bar on every screen instead of blocking the app, so nobody is stuck. Turn on the redirect after a week or two, once Admin › Old calendar address is nearly empty. The redirect only moves page loads; once on, brothers still there log in again at the main address (Safari and the Home Screen app keep separate logins).
+
+**Zack's own to-dos from phase 2**
+- Retire deltadie.netlify.app whenever you're ready (Netlify dashboard; nothing in this app depends on it).
+- Jan 1 handoff: in Admin › People, move each position to the new holder (A, B, C, D, F, H and the chairs). Housing follows the H automatically; committee chairs follow the Chair label in Resources.

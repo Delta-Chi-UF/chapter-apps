@@ -42,8 +42,12 @@
     "legacy-staging": {
       "name": "dc-calendar-staging",
       "triggers": { "crons": [] },
+      // Every request reaches the Worker first, so it can send page loads to the main app (Admin › Old address).
+      "assets": { "directory": "web/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
       "vars": {
         "APP_ENV": "staging",
+        "LEGACY": "1",
+        "MAIN_URL": "https://deltachi-staging.delta-chi-calendar.workers.dev",
         "VAPID_PUBLIC_KEY": "BO1hf6nrBvq4UFp0lJnAHnV4cA7PLlAHFjfs2Kreh38G7zK8TXj1VQEGCYGzPJUsya9Vq6akFaJO1MfEaIBCFD4",
         "VAPID_SUBJECT": "https://github.com/Delta-Chi-UF/chapter-apps"
       },
@@ -55,8 +59,11 @@
     "legacy-production": {
       "name": "dc-calendar",
       "triggers": { "crons": [] },
+      "assets": { "directory": "web/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
       "vars": {
         "APP_ENV": "production",
+        "LEGACY": "1",
+        "MAIN_URL": "https://deltachi.delta-chi-calendar.workers.dev",
         "VAPID_PUBLIC_KEY": "BO1hf6nrBvq4UFp0lJnAHnV4cA7PLlAHFjfs2Kreh38G7zK8TXj1VQEGCYGzPJUsya9Vq6akFaJO1MfEaIBCFD4",
         "VAPID_SUBJECT": "https://github.com/Delta-Chi-UF/chapter-apps"
       },

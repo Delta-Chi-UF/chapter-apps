@@ -1,5 +1,5 @@
 // Service worker: offline app shell + Web Push. API responses are never cached.
-const CACHE = 'dc-shell-v3';
+const CACHE = 'dc-shell-v4';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -24,8 +24,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate') {
     // Network first so updates show up; fall back to the cached shell offline.
     e.respondWith(fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put('/', copy));
+      // Only a real page becomes the offline shell (never a redirect, e.g. the old address sending you to the new one).
+      if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
       return res;
     }).catch(() => caches.match('/')));
     return;
