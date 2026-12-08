@@ -11,10 +11,6 @@
 .ft-typed { width: 34px; height: 34px; border-radius: 50%; border: 1.5px dashed var(--ft-line); color: var(--ft); display: grid; place-items: center;
   font-weight: 700; font-family: Georgia, 'Times New Roman', serif; flex: none; }
 
-.ft-draft { display: block; width: 100%; text-align: left; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px;
-  background: var(--ft-soft); color: var(--text); border: 1px solid var(--ft-line); }
-.ft-draft b { display: block; color: var(--ft); font-size: 16px; }
-.ft-draft span { font-size: 13px; color: var(--text2); }
 
 .ft-pending { margin: 14px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--ft-soft); font-size: 14px; line-height: 1.4; }
 .ft-pending b { display: block; color: var(--ft); font-size: 13px; margin-bottom: 2px; }
@@ -48,3 +44,20 @@
 .ft .row > svg:first-child { width: 22px; height: 22px; flex: none; color: var(--ft); }
 .ft .row.danger > svg:first-child { color: #ff3b30; }
 .ft .btn.secondary { color: var(--ft); }
+
+/* Round 2: his draft drawn on the tree (only he sees it) and the Your changes bar. */
+.ft-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: 700; vertical-align: 1px;
+  background: var(--ft-soft); color: var(--ft); border: 1px dashed var(--ft-line); }
+.ft-lines path.pending { stroke: var(--ft); stroke-dasharray: 5 4; }
+.ft-node.pending { border-style: dashed; border-color: var(--ft); }
+.ft-node-tag { position: absolute; top: -9px; right: 6px; font-style: normal; font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 7px;
+  background: var(--ft); color: #fff; line-height: 16px; }
+.ft-node { overflow: visible; }
+.ft-bar { position: sticky; bottom: 10px; z-index: 6; display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 16px; padding: 10px 12px;
+  border-radius: 16px; background: var(--elev, var(--card)); border: 1.5px solid var(--ft); color: var(--text); text-align: left;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18); }
+.ft-bar .grow { display: flex; flex-direction: column; min-width: 0; }
+.ft-bar b { color: var(--ft); font-size: 15px; }
+.ft-bar .grow span { font-size: 12.5px; color: var(--text2); }
+.ft-bar-n { flex: none; min-width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: var(--ft); color: #fff; font-weight: 700; font-size: 14px; }
+.ft-bar .chev { color: var(--text3); }

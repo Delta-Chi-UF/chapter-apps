@@ -1,6 +1,8 @@
-// Family tree app (spring update phase 10, migration 0030).
-// Big/little lines drawn from tree_people. Anyone may suggest changes: they wait in his draft until he
-// taps Submit, then A, B or C approve or deny them in the app. Nothing changes on the tree until approved.
+// Family tree app (spring update phase 10, migration 0030; round 2).
+// Big/little lines drawn from tree_people. Anyone may suggest changes: they wait in his draft (the app draws
+// it on his own tree as a preview) until he taps Send, then A, B or C approve or deny them. A, B and C tap
+// Save to tree instead, which applies their own draft at once. Pushes: sending tells only A, B and C (never
+// the sender); a decision tells only the sender. Nothing else in the tree sends a push.
 import { HttpError, now, str, int, auditStmt, firstName, isLimited, bump } from '../../lib.js';
 import { holds } from '../../members.js';
 import { sendSystemNotification } from '../../notify.js';
@@ -8,7 +10,8 @@ import { holderIds } from '../../fines.js';
 import { REF, applyItems, findLoop, describe } from '../../../shared/tree.js';
 
 const LINK = '/?tab=tree';
-const MAX_ITEMS = 200;
+const MAX_ITEMS = 1000;         // a whole line at once; no real cap
+const SENDS_PER_HOUR = 30;
 const canReview = (ctx) => holds(ctx, 'A', 'B', 'C');
 const keyOf = (r) => (r.user_id ? `u:${r.user_id}` : `p:${r.id}`);
 const photoUrl = (u) => (u.has_photo ? `/api/users/${u.id}/photo?v=${u.photo_version}` : null);
@@ -79,7 +82,7 @@ function check(items, st) {
 
 const changeOut = (c, st) => ({
   id: c.id, status: c.status === 'approving' ? 'submitted' : c.status, note: c.note, created_at: c.created_at, submitted_at: c.submitted_at,
-  decided_at: c.decided_at, decision_note: c.decision_note, user_name: c.user_name, user_id: c.user_id,
+  decided_at: c.decided_at, decision_note: c.decision_note, user_name: c.user_name, user_id: c.user_id, own_save: c.decided_by === c.user_id,
   lines: describe(JSON.parse(c.items), nameFn(st), (k) => (st.people.has(k) ? st.bigOf[k] : undefined)),
 });
 
@@ -88,7 +91,7 @@ async function home(ctx) {
   const [draft, { results: mine }, waiting] = await Promise.all([
     db.prepare("SELECT id, items, updated_at FROM tree_changes WHERE user_id = ? AND status = 'draft'").bind(ctx.user.id).first(),
     db.prepare("SELECT * FROM tree_changes WHERE user_id = ? AND status != 'draft' ORDER BY id DESC LIMIT 10").bind(ctx.user.id).all(),
-    rev ? db.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status IN ('submitted', 'approving') AND user_id != ?").bind(ctx.user.id).first() : { n: 0 },
+    rev ? db.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status IN ('submitted', 'approving')").first() : { n: 0 },
   ]);
   return {
     people: [...st.people.values()].map((p) => ({ ...p, big: st.bigOf[p.key] || null })),
@@ -119,7 +122,7 @@ async function saveDraft(ctx) {
 async function submit(ctx) {
   const db = ctx.env.DB;
   const key = `tree:u:${ctx.user.id}`;
-  if (await isLimited(db, key, 10, 3600)) throw new HttpError(429, 'Too many submits this hour. Try again later.');
+  if (await isLimited(db, key, SENDS_PER_HOUR, 3600)) throw new HttpError(429, 'Too many sends this hour. Try again later.');
   const d = await db.prepare("SELECT * FROM tree_changes WHERE user_id = ? AND status = 'draft'").bind(ctx.user.id).first();
   if (!d) throw new HttpError(400, 'You have no changes to send');
   const st = await load(db);
@@ -167,35 +170,14 @@ async function review(ctx) {
   };
 }
 
-async function decide(ctx) {
-  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C review family tree changes');
-  const db = ctx.env.DB, id = int(ctx.params.id, 'Change');
-  const approve = !!ctx.body.approve;
-  const note = str(ctx.body.note, 'Reason', { max: 300, required: false }) || null;
-  const c = await db.prepare('SELECT * FROM tree_changes WHERE id = ?').bind(id).first();
-  if (!c || c.status === 'draft') throw new HttpError(404, 'Not found');
-  if (c.status !== 'submitted') throw new HttpError(409, 'Someone already reviewed these changes');
-  if (c.user_id === ctx.user.id) throw new HttpError(403, 'Someone else has to review your own changes');
-  const t = now();
-  const sender = await db.prepare('SELECT name FROM users WHERE id = ?').bind(c.user_id).first();
-  const who = firstName(sender && sender.name);
-
-  if (!approve) {
-    const r = await db.batch([
-      db.prepare("UPDATE tree_changes SET status = 'denied', decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ? AND status = 'submitted'").bind(t, ctx.user.id, note, id),
-      auditStmt(ctx, { action: 'tree.deny', entity_type: 'tree_change', entity_id: id, summary: `${firstName(ctx.user.name)} denied ${who}'s family tree changes${note ? `: ${note}` : ''}` }),
-    ]);
-    if (!r[0].meta.changes) throw new HttpError(409, 'Someone already reviewed these changes');
-    await sendSystemNotification(ctx.env, { title: 'Family tree changes not approved', body: note || 'Open Family tree to see them.', link: LINK, userIds: [c.user_id], label: 'Family tree' });
-    return { ok: true };
-  }
-
-  // Claim it first so two reviewers can't apply it twice.
-  const claim = await db.prepare("UPDATE tree_changes SET status = 'approving' WHERE id = ? AND status = 'submitted'").bind(id).run();
-  if (!claim.meta.changes) throw new HttpError(409, 'Someone already reviewed these changes');
+// Puts a change on the tree. The row is already claimed (status 'approving'); on any error `undo` puts it back.
+// One undoable Edit history row covers every tree_people row it touched.
+async function applyChange(ctx, c, { note, action, summary, undo }) {
+  const db = ctx.env.DB, id = c.id, t = now();
   try {
     const st = await load(db);
     const items = check(JSON.parse(c.items), st);
+    if (!items.length) throw new HttpError(400, 'There are no changes to save');
     const src = (ref) => `c${id}:${ref}`;
     const uRefs = new Set(), pRefs = new Set(), gone = [];
     for (const it of items) for (const k of [it.who, it.big]) {
@@ -236,20 +218,73 @@ async function decide(ctx) {
     const b = new Map(before.map((r) => [r.id, r])), a = new Map(afterRows.map((r) => [r.id, r]));
     const lines = describe(items, nameFn(st));
     await auditStmt(ctx, {
-      action: 'tree.approve', entity_type: 'tree_change', entity_id: id, undoable: true,
+      action, entity_type: 'tree_change', entity_id: id, undoable: true,
       before: [...ids].map((i) => ({ t: 'tree_people', k: { id: i }, r: b.get(i) || null })),
       after: [...ids].map((i) => ({ t: 'tree_people', k: { id: i }, r: a.get(i) || null })),
-      summary: `${firstName(ctx.user.name)} approved ${who}'s family tree changes: ${lines.join('; ').slice(0, 400)}`,
+      summary: `${summary}: ${lines.join('; ').slice(0, 400)}`,
     }).run();
+    return items;
   } catch (e) {
-    await db.prepare("UPDATE tree_changes SET status = 'submitted' WHERE id = ? AND status = 'approving'").bind(id).run();
+    await undo.run();
     throw e;
   }
-  await sendSystemNotification(ctx.env, { title: 'Family tree updated', body: 'Your changes were approved and are on the tree.', link: LINK, userIds: [c.user_id], label: 'Family tree' });
+}
+
+async function decide(ctx) {
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C review family tree changes');
+  const db = ctx.env.DB, id = int(ctx.params.id, 'Change');
+  const approve = !!ctx.body.approve;
+  const note = str(ctx.body.note, 'Reason', { max: 300, required: false }) || null;
+  const c = await db.prepare('SELECT * FROM tree_changes WHERE id = ?').bind(id).first();
+  if (!c || c.status === 'draft') throw new HttpError(404, 'Not found');
+  if (c.status !== 'submitted') throw new HttpError(409, 'Someone already reviewed these changes');
+  // A, B and C may decide their own batches too (round 2). Nobody gets a push about his own decision.
+  const own = c.user_id === ctx.user.id;
+  const t = now();
+  const sender = await db.prepare('SELECT name FROM users WHERE id = ?').bind(c.user_id).first();
+  const who = own ? 'his own' : `${firstName(sender && sender.name)}'s`;
+
+  if (!approve) {
+    const r = await db.batch([
+      db.prepare("UPDATE tree_changes SET status = 'denied', decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ? AND status = 'submitted'").bind(t, ctx.user.id, note, id),
+      auditStmt(ctx, { action: 'tree.deny', entity_type: 'tree_change', entity_id: id, summary: `${firstName(ctx.user.name)} denied ${who} family tree changes${note ? `: ${note}` : ''}` }),
+    ]);
+    if (!r[0].meta.changes) throw new HttpError(409, 'Someone already reviewed these changes');
+    if (!own) await sendSystemNotification(ctx.env, { title: 'Family tree changes not approved', body: note || 'Open Family tree to see them.', link: LINK, userIds: [c.user_id], label: 'Family tree' });
+    return { ok: true };
+  }
+
+  // Claim it first so two reviewers can't apply it twice.
+  const claim = await db.prepare("UPDATE tree_changes SET status = 'approving' WHERE id = ? AND status = 'submitted'").bind(id).run();
+  if (!claim.meta.changes) throw new HttpError(409, 'Someone already reviewed these changes');
+  await applyChange(ctx, c, {
+    note, action: 'tree.approve', summary: `${firstName(ctx.user.name)} approved ${who} family tree changes`,
+    undo: db.prepare("UPDATE tree_changes SET status = 'submitted' WHERE id = ? AND status = 'approving'").bind(id),
+  });
+  if (!own) await sendSystemNotification(ctx.env, { title: 'Family tree updated', body: 'Your changes were approved and are on the tree.', link: LINK, userIds: [c.user_id], label: 'Family tree' });
   return { ok: true };
 }
 
-// For /api/me: changes waiting for A, B or C (not counting his own).
+// A, B and C: Save to tree. His own draft goes straight on the tree, logged and undoable like an approval. No push.
+async function saveOwn(ctx) {
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C save straight to the tree. Send yours for review.');
+  const db = ctx.env.DB;
+  const key = `tree:u:${ctx.user.id}`;
+  if (await isLimited(db, key, SENDS_PER_HOUR, 3600)) throw new HttpError(429, 'Too many saves this hour. Try again later.');
+  const d = await db.prepare("SELECT * FROM tree_changes WHERE user_id = ? AND status = 'draft'").bind(ctx.user.id).first();
+  if (!d) throw new HttpError(400, 'You have no changes to save');
+  const t = now();
+  const claim = await db.prepare("UPDATE tree_changes SET status = 'approving', submitted_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(t, t, d.id).run();
+  if (!claim.meta.changes) throw new HttpError(409, 'Those changes were already saved');
+  const items = await applyChange(ctx, d, {
+    note: null, action: 'tree.save', summary: `${firstName(ctx.user.name)} saved family tree changes`,
+    undo: db.prepare("UPDATE tree_changes SET status = 'draft', submitted_at = NULL WHERE id = ? AND status = 'approving'").bind(d.id),
+  });
+  await bump(db, key, 3600);
+  return { ok: true, id: d.id, n: items.length };
+}
+
+// For /api/me: changes waiting for A, B or C (not counting his own). Clears for all three once one decides.
 export async function treeMe(ctx) {
   if (!canReview(ctx)) return 0;
   const r = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM tree_changes WHERE status = 'submitted' AND user_id != ?").bind(ctx.user.id).first();
@@ -260,6 +295,7 @@ export const treeRoutes = [
   ['GET', '/api/tree', home],
   ['PUT', '/api/tree/draft', saveDraft],
   ['POST', '/api/tree/draft/submit', submit],
+  ['POST', '/api/tree/draft/save', saveOwn],
   ['POST', '/api/tree/changes/:id/back', takeBack],
   ['GET', '/api/tree/review', review],
   ['POST', '/api/tree/changes/:id/decide', decide],

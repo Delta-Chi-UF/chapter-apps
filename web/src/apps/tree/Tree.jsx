@@ -3,11 +3,13 @@ import { useApp, BellButton } from '../../App.jsx';
 import { api, ago } from '../../lib.js';
 import { ActionSheet, Avatar, Icon, Page, Screen, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
 import { describe, withBig, nextNew } from '../../../../shared/tree.js';
+import { preview, shownItems, dropNew } from './preview.js';
 import './tree.css';
 
-// Family tree app (spring update phase 10; worker/apps/tree/tree.js).
-// Families are drawn from big/little lines. Anyone suggests changes: they sit in his draft until he taps
-// Send for review, and A, B or C approve or deny them. The tree only shows approved lines.
+// Family tree app (spring update phase 10, round 2; worker/apps/tree/tree.js).
+// Families are drawn from big/little lines. Anyone suggests changes: they sit in his draft, drawn on his own
+// tree as a preview (dashed lines, Pending tags), until he taps Send for review and A, B or C approve or deny
+// them. A, B and C tap Save to tree instead and their changes apply at once.
 
 const surname = (n) => { const w = (n || '').trim().split(/\s+/); return w.length > 1 ? w[w.length - 1] : w[0]; };
 
@@ -23,18 +25,19 @@ export default function Tree({ active }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   useEffect(() => { if (d) setItems(d.draft); }, [d]);
 
+  const people = useMemo(() => (d ? preview(d.people, items) : []), [d, items]);
   const t = useMemo(() => {
     if (!d) return null;
-    const byKey = new Map(d.people.map((p) => [p.key, p]));
+    const byKey = new Map(people.map((p) => [p.key, p]));
     const kids = new Map();
-    for (const p of d.people) if (p.big) { if (!kids.has(p.big)) kids.set(p.big, []); kids.get(p.big).push(p.key); }
+    for (const p of people) if (p.big) { if (!kids.has(p.big)) kids.set(p.big, []); kids.get(p.big).push(p.key); }
     for (const list of kids.values()) list.sort((a, b) => byKey.get(a).name.localeCompare(byKey.get(b).name));
     const rootOf = (k) => { let x = k; const seen = new Set(); while (byKey.get(x) && byKey.get(x).big && !seen.has(x)) { seen.add(x); x = byKey.get(x).big; } return x; };
     const size = (k) => 1 + (kids.get(k) || []).reduce((s, c) => s + size(c), 0);
-    const families = d.people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: size(p.key) }))
+    const families = people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: size(p.key) }))
       .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
     return { byKey, kids, rootOf, families };
-  }, [d]);
+  }, [d, people]);
 
   // Names for keys, including new typed names in his draft.
   const nameOf = (k) => {
@@ -43,6 +46,8 @@ export default function Tree({ active }) {
     const n = items.find((it) => it.op === 'new' && it.ref === k);
     return n ? n.name : '';
   };
+  const n = shownItems(items).length;
+  const bar = n > 0 && <DraftBar n={n} review={d && d.can_review} onClick={() => setDraftOpen(true)} />;
 
   const save = async (next) => {
     const prev = items;
@@ -68,15 +73,9 @@ export default function Tree({ active }) {
                 </button>
               </div>
             )}
-            {items.length > 0 && (
-              <button className="ft-draft" onClick={() => setDraftOpen(true)}>
-                <b>Your changes ({describe(items, nameOf).length})</b>
-                <span>Not on the tree yet. Tap to look them over and send them to A, B and C.</span>
-              </button>
-            )}
             <input className="search" placeholder="Find a brother" value={q} onChange={(e) => setQ(e.target.value)} />
             {q.trim() ? (
-              <Results people={d.people} q={q} nameOf={nameOf} onPick={open} />
+              <Results people={people} q={q} onPick={open} />
             ) : (
               <>
                 <Segmented options={[['families', 'Families'], ['classes', 'Pledge classes']]} value={view} onChange={setView} />
@@ -94,11 +93,12 @@ export default function Tree({ active }) {
                       ))}
                     </div>
                   </>
-                ) : <Classes d={d} t={t} onPick={open} />}
+                ) : <Classes d={d} people={people} t={t} onPick={open} />}
               </>
             )}
             {d.mine.length > 0 && <Sent mine={d.mine} onChange={refresh} />}
-            <p className="muted small ft-foot">Anyone can suggest a change. A, B or C approve it before it shows on the tree.</p>
+            <p className="muted small ft-foot">{d.can_review ? 'Your changes go on the tree when you tap Save to tree. Everyone else\'s wait for A, B or C.' : 'Anyone can suggest a change. A, B or C approve it before it shows on the tree for everyone.'}</p>
+            {bar}
           </>
         )}
       </div>
@@ -109,10 +109,13 @@ export default function Tree({ active }) {
           onPick={(mode) => setSheet({ type: 'pick', key: sheet.key, mode })}
           onEdit={() => setSheet({ type: 'edit', key: sheet.key })}
           onNoBig={async () => { if (await save(withBig(items, sheet.key, null))) { toast('Added to your changes'); setSheet(null); } }}
-          onDelete={async () => { if (await save([...items, { op: 'delete', who: sheet.key }])) { toast('Added to your changes'); setSheet(null); } }} />
+          onDelete={async () => {
+            const next = sheet.key.startsWith('n:') ? dropNew(items, sheet.key) : [...items, { op: 'delete', who: sheet.key }];
+            if (await save(next)) { toast(sheet.key.startsWith('n:') ? 'Taken out of your changes' : 'Added to your changes'); setSheet(null); }
+          }} />
       )}
       {sheet && sheet.type === 'pick' && (
-        <PickSheet k={sheet.key} mode={sheet.mode} d={d} items={items} nameOf={nameOf} onClose={() => setSheet({ type: 'person', key: sheet.key })}
+        <PickSheet k={sheet.key} mode={sheet.mode} d={d} people={people} items={items} nameOf={nameOf} onClose={() => setSheet({ type: 'person', key: sheet.key })}
           onDone={async (picked, added) => {
             const base = added ? [...items, added] : items;
             const next = sheet.mode === 'big' ? withBig(base, sheet.key, picked) : withBig(base, picked, sheet.key);
@@ -122,14 +125,27 @@ export default function Tree({ active }) {
       {sheet && sheet.type === 'edit' && (
         <EditSheet p={t.byKey.get(sheet.key)} classes={d.classes} onClose={() => setSheet({ type: 'person', key: sheet.key })}
           onDone={async (name, pc) => {
-            const next = [...items.filter((it) => !(it.op === 'edit' && it.who === sheet.key)), { op: 'edit', who: sheet.key, name, pc }];
+            const next = sheet.key.startsWith('n:')
+              ? items.map((it) => (it.op === 'new' && it.ref === sheet.key ? { ...it, name, pc } : it))
+              : [...items.filter((it) => !(it.op === 'edit' && it.who === sheet.key)), { op: 'edit', who: sheet.key, name, pc }];
             if (await save(next)) { toast('Added to your changes'); setSheet({ type: 'person', key: sheet.key }); }
           }} />
       )}
-      {family && <FamilyPage root={family.root} focus={family.focus} t={t} me={d.me} onBack={() => setFamily(null)} onPick={open} />}
-      {draftOpen && <DraftPage items={items} nameOf={nameOf} save={save} onBack={() => setDraftOpen(false)} onSent={() => { setDraftOpen(false); refresh(); }} />}
+      {family && <FamilyPage root={family.root} focus={family.focus} t={t} me={d.me} bar={bar} onBack={() => setFamily(null)} onPick={open} />}
+      {draftOpen && <DraftPage items={items} nameOf={nameOf} save={save} review={d.can_review} onBack={() => setDraftOpen(false)} onSent={() => { setDraftOpen(false); refresh(); }} />}
       {reviewOpen && <ReviewPage onBack={() => { setReviewOpen(false); refresh(); }} />}
     </Screen>
+  );
+}
+
+// Stays at the bottom of the Family tree (and a drawn family) while he has a draft.
+function DraftBar({ n, review, onClick }) {
+  return (
+    <button className="ft-bar" onClick={onClick}>
+      <span className="ft-bar-n">{n}</span>
+      <span className="grow"><b>Your changes ({n})</b><span>{review ? 'Dashed on the tree. Tap to save them.' : 'Only you see these. Tap to send them.'}</span></span>
+      <Icon name="right" className="chev" />
+    </button>
   );
 }
 
@@ -137,7 +153,7 @@ function PersonRow({ p, sub, onClick }) {
   return (
     <button className="row" onClick={onClick}>
       {p.user_id ? <Avatar user={p} size={34} /> : <span className="ft-typed">{(p.name || '?')[0]}</span>}
-      <div className="grow"><div>{p.name}</div>{sub && <div className="sub">{sub}</div>}</div>
+      <div className="grow"><div>{p.name}{p.pending && <span className="ft-tag">Pending</span>}</div>{sub && <div className="sub">{sub}</div>}</div>
       <Icon name="right" className="chev" />
     </button>
   );
@@ -155,10 +171,10 @@ function Results({ people, q, onPick }) {
   );
 }
 
-function Classes({ d, t, onPick }) {
+function Classes({ d, people, t, onPick }) {
   const groups = useMemo(() => {
     const m = new Map();
-    for (const p of d.people) {
+    for (const p of people) {
       if (p.member && p.member !== 'active' && !p.big && !t.kids.has(p.key)) continue; // alumni without lines stay off this list
       const k = p.pc || '';
       if (!m.has(k)) m.set(k, []);
@@ -166,7 +182,7 @@ function Classes({ d, t, onPick }) {
     }
     const order = [...d.classes, ...[...m.keys()].filter((k) => k && !d.classes.includes(k)).sort(), ''];
     return order.filter((k) => m.has(k)).map((k) => ({ name: k || 'No pledge class', people: m.get(k).sort((a, b) => a.name.localeCompare(b.name)) }));
-  }, [d, t]);
+  }, [d, people, t]);
   return groups.map((g) => (
     <React.Fragment key={g.name}>
       <div className="list-title">{g.name}</div>
@@ -192,7 +208,7 @@ function PersonSheet({ k, d, t, items, nameOf, onClose, onOpen, onFamily, onPick
           <div className="row"><div className="grow">Pledge class</div><span className="val">{p.pc || '—'}</span></div>
           {p.big ? <PersonRow p={t.byKey.get(p.big)} sub="Big" onClick={() => onOpen(p.big)} />
             : <div className="row"><div className="grow">Big</div><span className="val">None yet</span></div>}
-          {!p.user_id && <div className="row"><div className="grow sub">Typed name (not in the app)</div></div>}
+          {!p.user_id && <div className="row"><div className="grow sub">{p.draft ? 'Typed name, only in your changes so far' : 'Typed name (not in the app)'}</div></div>}
         </div>
         {littles.length > 0 && (
           <>
@@ -213,24 +229,25 @@ function PersonSheet({ k, d, t, items, nameOf, onClose, onOpen, onFamily, onPick
           <button className="row" onClick={() => onPick('little')}><Icon name="plus" /><div className="grow">Add a little</div><Icon name="right" className="chev" /></button>
           {p.big && <button className="row" onClick={onNoBig}><Icon name="x" /><div className="grow">{self ? 'You have' : 'He has'} no big</div></button>}
           {!p.user_id && <button className="row" onClick={onEdit}><Icon name="edit" /><div className="grow">Fix the name or pledge class</div><Icon name="right" className="chev" /></button>}
-          {!p.user_id && <button className="row danger" onClick={() => setAskDelete(true)}><Icon name="trash" /><div className="grow">Take this name off the tree</div></button>}
+          {!p.user_id && <button className="row danger" onClick={() => setAskDelete(true)}><Icon name="trash" /><div className="grow">{p.draft ? 'Take this name out of my changes' : 'Take this name off the tree'}</div></button>}
         </div>
       </div>
-      {askDelete && <ActionSheet title={`Take ${p.name} off the tree? His littles will have no big.`} onClose={() => setAskDelete(false)} options={[{ label: 'Add to my changes', destructive: true, onClick: onDelete }]} />}
+      {askDelete && (p.draft
+        ? <ActionSheet title={`Take ${p.name} out of your changes? Lines to him come out too.`} onClose={() => setAskDelete(false)} options={[{ label: 'Take him out', destructive: true, onClick: onDelete }]} />
+        : <ActionSheet title={`Take ${p.name} off the tree? His littles will have no big.`} onClose={() => setAskDelete(false)} options={[{ label: 'Add to my changes', destructive: true, onClick: onDelete }]} />)}
     </Sheet>
   );
 }
 
 // Pick a brother (or type a new name) to be his big or his little.
-function PickSheet({ k, mode, d, items, nameOf, onClose, onDone }) {
+function PickSheet({ k, mode, d, people, items, nameOf, onClose, onDone }) {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [pc, setPc] = useState('');
   const ref = useRef();
   useEffect(() => { const id = setTimeout(() => ref.current && ref.current.focus(), 350); return () => clearTimeout(id); }, []);
   const s = q.trim().toLowerCase();
-  const fresh = items.filter((it) => it.op === 'new').map((it) => ({ key: it.ref, name: it.name, pc: it.pc, draft: true }));
-  const pool = [...d.people, ...fresh].filter((p) => p.key !== k);
+  const pool = people.filter((p) => p.key !== k);
   const hits = s ? pool.filter((p) => p.name.toLowerCase().includes(s)).slice(0, 30) : [];
   const exact = pool.some((p) => p.name.toLowerCase() === s);
   const who = nameOf(k);
@@ -293,7 +310,7 @@ function EditSheet({ p, classes, onClose, onDone }) {
 
 // The family drawn top-down: each big above his littles, lines between them. Scrolls sideways when wide.
 const W = 128, H = 54, GX = 12, GY = 40;
-function FamilyPage({ root, focus, t, me, onBack, onPick }) {
+function FamilyPage({ root, focus, t, me, bar, onBack, onPick }) {
   const box = useRef();
   const lay = useMemo(() => {
     const pos = new Map();
@@ -319,39 +336,40 @@ function FamilyPage({ root, focus, t, me, onBack, onPick }) {
   for (const [k, p] of lay.pos) for (const c of t.kids.get(k) || []) {
     const q = lay.pos.get(c);
     const x1 = px(p) + W / 2, y1 = py(p) + H, x2 = px(q) + W / 2, y2 = py(q), ym = y1 + GY / 2;
-    lines.push(<path key={`${k}-${c}`} d={`M${x1} ${y1}V${ym}H${x2}V${y2}`} />);
+    lines.push(<path key={`${k}-${c}`} className={t.byKey.get(c).pendingLine ? 'pending' : undefined} d={`M${x1} ${y1}V${ym}H${x2}V${y2}`} />);
   }
   return (
     <Page title={`The ${name} family`} back="Family tree" onBack={onBack}>
       <div className="ft">
-        <p className="muted small" style={{ margin: '0 4px 10px' }}>{lay.pos.size} brothers. Bigs sit above their littles. Tap a name for more.</p>
+        <p className="muted small" style={{ margin: '0 4px 10px' }}>{lay.pos.size} brothers. Bigs sit above their littles. Tap a name to add his big or littles.</p>
         <div className="ft-canvas" ref={box}>
           <div className="ft-draw" style={{ width: lay.width, height: lay.height }}>
             <svg width={lay.width} height={lay.height} className="ft-lines">{lines}</svg>
             {[...lay.pos].map(([k, p]) => {
               const per = t.byKey.get(k);
               return (
-                <button key={k} className={`ft-node${k === focus ? ' focus' : ''}${k === me ? ' me' : ''}${per.user_id ? '' : ' typed'}`}
+                <button key={k} className={`ft-node${k === focus ? ' focus' : ''}${k === me ? ' me' : ''}${per.user_id ? '' : ' typed'}${per.pending ? ' pending' : ''}`}
                   style={{ left: px(p), top: py(p), width: W, height: H }} onClick={() => onPick(k)}>
+                  {per.pending && <i className="ft-node-tag">Pending</i>}
                   <b>{per.name}</b><span>{per.pc || ' '}</span>
                 </button>
               );
             })}
           </div>
         </div>
+        {bar}
       </div>
     </Page>
   );
 }
 
-function DraftPage({ items, nameOf, save, onBack, onSent }) {
+function DraftPage({ items, nameOf, save, review, onBack, onSent }) {
   const { toast } = useApp();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [askClear, setAskClear] = useState(false);
   // One line per item, except new names that another line already uses.
-  const used = new Set(items.flatMap((it) => (it.op === 'big' ? [it.who, it.big] : [])));
-  const shown = items.map((it, i) => ({ it, i })).filter(({ it }) => !(it.op === 'new' && used.has(it.ref)));
+  const shown = shownItems(items);
   const remove = (i) => {
     const it = items[i];
     let next = items.filter((_, j) => j !== i);
@@ -362,13 +380,17 @@ function DraftPage({ items, nameOf, save, onBack, onSent }) {
   };
   const send = async () => {
     setBusy(true);
-    try { await api('/api/tree/draft/submit', { method: 'POST', body: { note } }); toast('Sent to A, B and C'); onSent(); }
+    try {
+      if (review) { await api('/api/tree/draft/save', { method: 'POST' }); toast('Saved. The tree is updated.'); }
+      else { await api('/api/tree/draft/submit', { method: 'POST', body: { note } }); toast('Sent to A, B and C'); }
+      onSent();
+    }
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
     <Page title="Your changes" back="Family tree" onBack={onBack}>
       <div className="ft">
-        <p className="muted small" style={{ margin: '0 4px 10px' }}>Nothing here is on the tree yet. Send them and A, B or C will approve or deny them.</p>
+        <p className="muted small" style={{ margin: '0 4px 10px' }}>{review ? 'Only you see these so far (dashed on the tree). Save to tree puts them on for everyone. Undo is in Admin › History.' : 'Only you see these so far (dashed on the tree). Send them and A, B or C will approve or deny them. Keep adding as many as you like first.'}</p>
         <div className="list">
           {shown.map(({ it, i }) => (
             <div key={i} className="row">
@@ -377,11 +399,13 @@ function DraftPage({ items, nameOf, save, onBack, onSent }) {
             </div>
           ))}
         </div>
-        <div className="list">
-          <label className="row stack"><span className="sub">Note for A, B and C (optional)</span>
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="How you know, like: I'm his little." /></label>
-        </div>
-        <button className="btn" onClick={send} disabled={busy || !items.length}>{busy ? 'Sending…' : 'Send for review'}</button>
+        {!review && (
+          <div className="list">
+            <label className="row stack"><span className="sub">Note for A, B and C (optional)</span>
+              <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="How you know, like: I'm his little." /></label>
+          </div>
+        )}
+        <button className="btn" onClick={send} disabled={busy || !items.length}>{busy ? (review ? 'Saving…' : 'Sending…') : review ? 'Save to tree' : 'Send for review'}</button>
         <button className="btn secondary" style={{ marginTop: 10 }} onClick={() => setAskClear(true)}>Clear all</button>
       </div>
       {askClear && <ActionSheet title="Clear all your changes?" onClose={() => setAskClear(false)} options={[{ label: 'Clear all', destructive: true, onClick: () => save([]).then((ok) => ok && onBack()) }]} />}
@@ -402,7 +426,7 @@ function Sent({ mine, onChange }) {
       <div className="list">
         {mine.map((c) => (
           <div key={c.id} className="row stack">
-            <div><span className={`ft-status ${c.status}`}>{STATUS[c.status]}</span> <span className="sub">{ago(c.submitted_at || c.created_at)}</span></div>
+            <div><span className={`ft-status ${c.status}`}>{c.own_save && c.status === 'approved' ? 'Saved' : STATUS[c.status]}</span> <span className="sub">{ago(c.submitted_at || c.created_at)}</span></div>
             {c.lines.map((l, i) => <div key={i} className="small">{l}</div>)}
             {c.decision_note && <div className="small muted">Reason: {c.decision_note}</div>}
             {c.status === 'submitted' && <button className="link-btn" onClick={() => back(c)}>Take back to change it</button>}
@@ -430,15 +454,14 @@ function ReviewPage({ onBack }) {
             {!data.waiting.length && <div className="empty">Nothing waiting.</div>}
             {data.waiting.map((c) => (
               <div key={c.id} className="ft-card">
-                <div className="ft-card-head"><b>{c.user_name}</b><span className="sub">{ago(c.submitted_at)}</span></div>
+                <div className="ft-card-head"><b>{c.own ? 'You' : c.user_name}</b><span className="sub">{ago(c.submitted_at)}</span></div>
                 {c.note && <div className="ft-note">“{c.note}”</div>}
                 <ul>{c.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-                {c.own ? <div className="sub">Your own changes. Someone else reviews them.</div> : (
-                  <div className="ft-actions">
-                    <button className="btn" onClick={() => decide(c, true)}>Approve</button>
-                    <button className="btn secondary" onClick={() => { setWhy(''); setDeny(c); }}>Deny</button>
-                  </div>
-                )}
+                {c.own && <div className="sub" style={{ marginBottom: 8 }}>Your own changes. You can approve them yourself.</div>}
+                <div className="ft-actions">
+                  <button className="btn" onClick={() => decide(c, true)}>Approve</button>
+                  <button className="btn secondary" onClick={() => (c.own ? decide(c, false) : (setWhy(''), setDeny(c)))}>{c.own ? 'Drop them' : 'Deny'}</button>
+                </div>
               </div>
             ))}
             {data.done.length > 0 && (

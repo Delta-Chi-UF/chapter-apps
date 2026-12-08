@@ -1306,13 +1306,61 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const redo = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'undo' && h.undoable === 1);
   check('and redone', redo && (await admin.post(`/api/admin/audit/${redo.id}/revert`, { confirm: true })).status === 200 && bigOf(await tree(), U(broId)) === oldKey);
 
-  // Own changes need someone else; deny with a reason; take back.
+  // Round 2: A, B and C may approve their own batches (no push to anyone); others deny with a reason; take back.
+  const pushes = async (c, title) => (await c.get('/api/inbox')).data.filter((n) => n.title === title).length;
   await admin.put('/api/tree/draft', { items: [{ op: 'big', who: U(socialId), big: U(askerId) }] });
   await admin.post('/api/tree/draft/submit', {});
   const own = (await admin.get('/api/tree/review')).data.waiting.find((c) => c.own);
-  check('a reviewer cannot approve his own changes', own && (await admin.post(`/api/tree/changes/${own.id}/decide`, { approve: true })).status === 403);
-  check('another reviewer denies with a reason', (await cee.post(`/api/tree/changes/${own.id}/decide`, { approve: false, note: 'Wrong big' })).status === 200
-    && !bigOf(await tree(), U(socialId)) && (await admin.get('/api/inbox')).data.some((n) => n.title === 'Family tree changes not approved' && n.body === 'Wrong big'));
+  const aUpd = await pushes(admin, 'Family tree updated');
+  check('a reviewer approves his own changes (round 2), with no push to himself', own && (await admin.post(`/api/tree/changes/${own.id}/decide`, { approve: true })).status === 200
+    && bigOf(await tree(), U(socialId)) === U(askerId) && (await pushes(admin, 'Family tree updated')) === aUpd);
+  await admin.put('/api/tree/draft', { items: [{ op: 'big', who: U(socialId), big: null }] });
+  await admin.post('/api/tree/draft/submit', {});
+  const own2 = (await admin.get('/api/tree/review')).data.waiting.find((c) => c.own);
+  check('another reviewer denies with a reason', (await cee.post(`/api/tree/changes/${own2.id}/decide`, { approve: false, note: 'Wrong big' })).status === 200
+    && bigOf(await tree(), U(socialId)) === U(askerId) && (await admin.get('/api/inbox')).data.some((n) => n.title === 'Family tree changes not approved' && n.body === 'Wrong big'));
+
+  // Save to tree: A, B and C apply their own draft at once. Logged, undoable, no push to anyone.
+  const cRev = await pushes(cee, 'Family tree changes to review');
+  check('a brother cannot Save to tree', (await bro2.put('/api/tree/draft', { items: [{ op: 'big', who: U(askerId), big: U(broId) }] })).status === 200
+    && (await bro2.post('/api/tree/draft/save', {})).status === 403);
+  await bro2.put('/api/tree/draft', { items: [] });
+  const line = [{ op: 'new', ref: 'n:1', name: `Saved Big ${run}`, pc: '' }, { op: 'new', ref: 'n:2', name: `Saved Grand ${run}`, pc: '' },
+    { op: 'big', who: 'n:1', big: 'n:2' }, { op: 'big', who: U(socialId), big: 'n:1' }];
+  await admin.put('/api/tree/draft', { items: line });
+  const sav = await admin.post('/api/tree/draft/save', {});
+  const ts = await tree();
+  const sBig = bigOf(ts, U(socialId));
+  check('A saves his own changes to the tree at once', sav.status === 200 && sBig && ts.people.find((p) => p.key === sBig).name === `Saved Big ${run}`
+    && !(await tree(admin)).draft.length && (await tree(admin)).mine[0].own_save === true, JSON.stringify(sav.data));
+  check('saving pushes nobody', (await pushes(cee, 'Family tree changes to review')) === cRev);
+  const sh = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'tree.save' && String(h.entity_id) === String(sav.data.id));
+  check('a save is in edit history and can be undone', sh && sh.undoable === 1 && (await admin.post(`/api/admin/audit/${sh.id}/revert`, { confirm: true })).status === 200
+    && bigOf(await tree(), U(socialId)) === U(askerId) && !(await tree()).people.some((p) => p.name === `Saved Big ${run}`));
+
+  // No cap on a draft: a long line in one go; and more than 10 sends an hour.
+  const long = [];
+  for (let i = 1; i <= 40; i++) long.push({ op: 'new', ref: `n:${i}`, name: `Line ${i} ${run}`, pc: '' });
+  for (let i = 1; i < 40; i++) long.push({ op: 'big', who: `n:${i}`, big: `n:${i + 1}` });
+  check('a draft takes a whole line (79 changes)', (await bro2.put('/api/tree/draft', { items: long })).data.items.length === 79);
+  let sends = 0;
+  for (let i = 0; i < 12; i++) {
+    if ((await bro2.post('/api/tree/draft/submit', {})).status === 200) sends++;
+    const back = (await tree()).mine.find((c) => c.status === 'submitted');
+    await bro2.post(`/api/tree/changes/${back.id}/back`);
+  }
+  check('more than 10 sends an hour are fine (limit is 30)', sends === 12, String(sends));
+  await bro2.put('/api/tree/draft', { items: [] });
+
+  // When one reviewer decides, the badge clears for the others with no push.
+  await bro2.put('/api/tree/draft', { items: [{ op: 'big', who: U(askerId), big: U(broId) }] });
+  await bro2.post('/api/tree/draft/submit', {});
+  const cRev2 = await pushes(cee, 'Family tree changes to review');
+  const before = (await cee.get('/api/me')).data.badges.tree;
+  const pend = (await admin.get('/api/tree/review')).data.waiting.find((c) => c.user_id === broId);
+  await admin.post(`/api/tree/changes/${pend.id}/decide`, { approve: false, note: 'Not sure' });
+  check("C's badge clears when A decides, and C gets no push", before >= 1 && (await cee.get('/api/me')).data.badges.tree === before - 1
+    && (await pushes(cee, 'Family tree changes to review')) === cRev2);
   await social.put('/api/tree/draft', { items: [{ op: 'big', who: U(socialId), big: U(askerId) }] });
   await social.post('/api/tree/draft/submit', {});
   const mineS = (await tree(social)).mine[0];
