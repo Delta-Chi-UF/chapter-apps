@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 4, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush** and **Housing** (cleaning and repairs). Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). The More folder was removed in the spring update. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 4, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush**, **Housing** (cleaning and repairs) and **Requests** (receipts and budgets, concern forms to the G). Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). The More folder was removed in the spring update. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -39,6 +39,7 @@ web/src/
   lib.js              api() client, push helpers, haptics, formatting
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
+  apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor), search.js (search engine), synonyms.js ("same idea" word groups)
   apps/dodgebeer/     Rankings.jsx, Games.jsx, parts.jsx (game/brother pages, log-a-game sheet), data.js
@@ -59,15 +60,16 @@ worker/
   apps/calendar/      events.js, extras.js (event types, checklist, sober monitors, Can you make it, photos, My events, eventsCron, banners), polls.js, feed.js (Google/iPhone calendar subscription .ics, My events only, alerts, one-event .ics)
   apps/resources/     resources.js (list for everyone; add/edit/delete for A/B/C; missed searches)
   apps/dodgebeer/     dodgebeer.js (roster + account links, games with each brother's stats incl. shoeys/miles, player pushes)
-  apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests), cleaning.js (cleaning lists and postings)
+  apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests, before/after photos), cleaning.js (cleaning lists and postings)
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
   apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
+  apps/requests/      requests.js (receipts, approvals, payback, budgets, CSV; needsFor(), budgetTotals()), concerns.js (forms only the G reads)
   apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0028 (0020–0028 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0029 (0020–0029 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -118,6 +120,15 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Reminders** (`remindersCron`, 10 AM NY hour): Monday fines nudge (claimed via `fines_nudged_day`); `money_deadlines` push `days_before` and on the day (`audience` all or house).
 - **Brother side:** `GET /api/money/me`; `/api/me` returns `money: {owed, manage, todo}`; Your week returns `fines`; deep links `?money=1` (his page) and `?money=manage`. Settings: `fines_from`, `mygreek_url` (default https://app.mygreek.us).
 - **Checks:** the phase 8 block of `scripts/smoke.mjs`.
+
+## Requests app, phase 9 (web/src/apps/requests/, worker/apps/requests/, migration 0029)
+
+Tile **Requests** (`/requests`, active members), tabs `requests` (Receipts, badge = receipts waiting on him or to pay back) and `concerns` (Concerns, badge = new forms for the G). Link `?tab=requests` / `?tab=concerns`.
+- **Receipts** (`receipts`, photo in `receipt_photos`, required): `needsFor(cost, held)` = B + D, plus A over $100 (`OVER`); a position the sender holds is replaced by A (dropped if A is already there). `POST /api/receipts/:id/decide {approve, note}` approves every outstanding key he holds at once (`receipt_approvals`, PK receipt+key); a denial needs a note and ends it; nobody decides his own. Approved + `method` personal → the D's To pay back (`POST …/paid`, D only). Pending ones can be taken back by the sender (soft delete). Pushes at every step. 20 an hour.
+- **Budgets** (`budgets`, per `term` from `termOf()` in fines.js: Jan–Jul = S, Aug–Dec = F): A/B/D see them and add, change, archive, `/api/budgets/copy` last semester. `budgetTotals(db, term)`: spent = approved + paid; pending separate. Undo works (audit TABLES). `GET /api/requests/all?term=` and `/csv` for A/B/D.
+- **Concerns** (`concerns`, kind brotherhood|exec): only the G reads (`isG`, not A or B), named not anonymous, no audit rows on purpose, pushes never carry the text, refused (409) while nobody holds G, 5 an hour. G: seen, reply (push), close/reopen.
+- **Repair photos** (`housing_repair_photos`, kind before|after): optional photo on a new repair and on Done (Done pushes the reporter "Fixed: …"); `GET /api/housing/repairs/:id/photo/:kind`.
+- **Checks:** the phase 9 block of `scripts/smoke.mjs`.
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js + core.js + night.js, shared/rush.js, migrations 0014, 0015, 0027)
 

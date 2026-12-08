@@ -325,3 +325,38 @@ Fines are only drafted for events on or after **Jan 18, 2027** (Manage › More 
 - **Flags:** red = a fine unpaid more than 30 days, or anything past due in MyGreek; yellow = owes anything; an extension turns red to yellow.
 - **MyGreek has no file import and no API** (checked in MyGreek on Dec 8), so the app makes the "who to charge" list per amount and reads MyGreek's exports. Name fines with "Fine" in MyGreek so the report can tell them apart. A $0 balance marks fines paid only if they were posted before the report's day (they may not be charged in MyGreek yet). With the Member Charges export, his oldest fines are marked paid until what's left matches his open fine charges. Leftover payment credit doesn't carry to later fines.
 - **Pay in MyGreek** links to app.mygreek.us; the C or D can change it in More › Settings.
+
+## Phase 9 — Requests: receipts, reimbursements, budgets, concern forms, repair photos (staging, Dec 8)
+
+New tile **Requests** (after Housing). Two tabs: **Receipts** and **Concerns**. Someone has to hold B, D and G (and A for big receipts) for the flows to finish.
+
+**Every brother (Receipts)**
+1. **Send a receipt**: take a photo of it (required), what you bought, the cost, the budget, how you paid (chapter card, my own money, other), the day, a note. Send. The approvers get a push "Receipt to approve".
+2. Your receipts show who still has to approve (B and D; A too over $100). **Take back** while nobody has decided yet.
+3. Approved and paid with your own money: the D gets "Reimbursement to pay". When the D taps **Paid back** you get a push.
+
+**Approvers (B, D, and A over $100)**
+4. **Waiting on you**: tap one, see the photo, the budget and how much is left (a warning if it goes over), **Approve** or **Deny** (a reason is required; the brother gets a push with it).
+5. If you hold two of the needed spots you approve for both at once. You can't approve your own receipt: your spot goes to the A.
+
+**Budgets and payback (A, B, D)**
+6. Budgets for this semester with a bar each (spent, waiting, left). **Add a budget**, tap one to change the name or amount, or Remove it (archived; old receipts keep it). **Copy last semester** starts a new semester from the last one.
+7. **To pay back** (D): approved personal receipts, **Paid back** with an optional note (like "Venmo").
+8. **Every receipt** for the semester, and **Download CSV**.
+
+**Concerns (every brother)**
+9. Two forms: **Brotherhood concern** and **Exec complaint**. What it's about and what happened. Send. Only the G can read them; your name goes with it. If nobody holds G yet the app says so.
+10. **Your forms** shows each one and the G's answer; you get a push "The G answered your form".
+
+**The G (Concerns)**
+11. Push "New brotherhood concern" or "New exec complaint" (the push never shows the text). **Forms sent to you**: opening one marks it seen; **Reply**, **Close**, **Reopen**. The red count on the tab is new forms.
+
+**Housing repairs**
+12. Sending a repair can include a photo of what broke. Whoever taps **Done** can add an after photo; the brother who reported it gets a push "Fixed: …".
+
+**Choices Claude made on its own**
+- **Approvals:** every receipt needs the B and the D; over $100 also the A. If the brother holds one of those spots himself, the A approves in his place (or it's skipped if the A is already needed). One person holding two spots approves both with one tap. A denial needs a reason. The receipt photo is required.
+- **Budgets** are per semester (spring = Jan–Jul, fall = Aug–Dec). Spent = approved + paid back; waiting receipts show separately. Going over a budget only warns.
+- **Who's paid back:** only receipts paid with the brother's own money show in To pay back. The chapter card needs no payback.
+- **Concern forms are named, not anonymous**, go to the G only (not A or B), are kept out of Edit history, and the pushes never carry the text. 5 forms an hour.
+- **Repair photos are optional**, one before and one after per repair.

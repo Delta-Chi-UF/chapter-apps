@@ -1,0 +1,59 @@
+/* Requests app (receipts, budgets, concern forms): a "ledger" look. Deep green ink, numbers in tabular figures,
+   budget meters like a bank statement. Works in light and dark. */
+.rq { --rq: #1d6b55; --rq-soft: color-mix(in srgb, var(--rq) 12%, var(--card)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rq { --rq: #4cc49c; } }
+:root[data-theme="dark"] .rq { --rq: #4cc49c; }
+
+.rq .btn.rq-send { background: var(--rq); margin-bottom: 18px; }
+.rq .btn:not(.secondary):not(.danger) { background: var(--rq); }
+.rq-link { color: var(--rq); font-weight: 500; }
+.rq-row { align-items: flex-start; }
+.rq-item { font-weight: 600; }
+.rq-item.big { font-size: 20px; }
+.rq-amt { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; font-feature-settings: "tnum"; }
+.rq-amt.big { font-size: 28px; letter-spacing: -0.5px; }
+.rq-amt.near { color: var(--warn); }
+.rq-amt.over { color: #ff3b30; }
+.rq-chip { display: inline-block; margin-top: 5px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--fill); color: var(--text2); }
+.rq-chip.approved, .rq-chip.paid { background: var(--rq-soft); color: var(--rq); }
+.rq-chip.denied { background: color-mix(in srgb, #ff3b30 14%, var(--card)); color: #ff3b30; }
+.rq-chip.pending { background: color-mix(in srgb, #ff9500 16%, var(--card)); color: var(--warn); }
+.rq-wait { font-size: 12px; }
+.rq-budget .grow { display: flex; flex-direction: column; gap: 5px; }
+.rq-bhead { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+.rq-meter { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.rq-meter i { display: block; height: 100%; background: var(--rq); border-radius: 4px; }
+.rq-meter i.near { background: #ff9500; }
+.rq-meter i.over { background: #ff3b30; }
+.rq-photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 150px; border-radius: 14px;
+  border: 2px dashed color-mix(in srgb, var(--rq) 50%, transparent); background: var(--rq-soft, var(--fill)); color: var(--rq, var(--accent)); font-weight: 600;
+  margin-bottom: 18px; overflow: hidden; cursor: pointer; }
+.sheet .rq-photo { --rq: #1d6b55; }
+.rq-photo.on { border-style: solid; min-height: 0; }
+.rq-photo img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+.rq-full { display: block; width: 100%; max-height: 360px; object-fit: contain; border-radius: 14px; background: var(--fill); margin-bottom: 16px; }
+.rq-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 4px 16px; }
+.rq-key { width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none;
+  background: var(--fill); color: var(--text2); }
+.rq-key.approve { background: var(--rq); color: #fff; }
+.rq-key.deny { background: #ff3b30; color: #fff; }
+.rq-warn { margin: 0 4px 14px; padding: 10px 12px; border-radius: 12px; background: var(--rq-soft, var(--fill)); font-size: 14px; }
+.rq-warn.near { background: color-mix(in srgb, #ff9500 16%, var(--card)); }
+.rq-warn.over { background: color-mix(in srgb, #ff3b30 14%, var(--card)); }
+.rq-intro { margin: 0 4px 14px; color: var(--text2); font-size: 15px; }
+.rq-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+.rq-form { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px; border-radius: 16px; background: var(--card); color: var(--text); min-height: 150px; }
+.rq-form svg { color: var(--rq); }
+.rq-form b { font-size: 16px; }
+.rq-form span { font-size: 13px; color: var(--text2); }
+.rq-form:active { opacity: 0.8; }
+.rq-form:disabled { opacity: 0.45; }
+.rq-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rq); flex: none; }
+.rq-reply { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--rq-soft, var(--fill)); font-size: 15px; }
+.rq-body { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 22px; white-space: pre-wrap; font-size: 16px; line-height: 1.4; }
+
+/* Repairs (Housing): before and after photos */
+.repair-photos { display: flex; gap: 8px; margin-top: 6px; }
+.repair-photos button { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--fill); padding: 0; }
+.repair-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.repair-photos span { position: absolute; left: 4px; bottom: 4px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 6px; padding: 1px 5px; }

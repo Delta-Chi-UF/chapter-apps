@@ -11,6 +11,8 @@ import RushJob, { jobLabel } from './apps/rush/Job.jsx';
 import Housing from './apps/housing/Housing.jsx';
 import Repairs from './apps/housing/Repairs.jsx';
 import { Important, Bulletin } from './apps/announce/Announce.jsx';
+import Receipts from './apps/requests/Receipts.jsx';
+import Concerns from './apps/requests/Concerns.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
@@ -87,6 +89,20 @@ export const APPS = [
       { id: 'housing', label: 'Cleaning', icon: 'broom', render: (active) => <Housing active={active} /> },
       { id: 'housing-repairs', label: 'Repairs', icon: 'wrench', render: (active) => <Repairs active={active} /> },
     ],
+  },
+  {
+    // Receipts and reimbursements (B and D approve, A too over $100; budgets for A, B, D) and the concern forms to the G.
+    id: 'requests',
+    name: 'Requests',
+    blurb: 'Receipts, budgets and concern forms',
+    icon: '/icons/app-requests.png',
+    path: '/requests',
+    show: (me) => me.user.member === 'active',
+    tabs: [
+      { id: 'requests', label: 'Receipts', icon: 'doc', render: (active) => <Receipts active={active} />, badge: (me) => me.badges.receipts },
+      { id: 'concerns', label: 'Concerns', icon: 'flag', render: (active) => <Concerns active={active} />, badge: (me) => me.badges.concerns },
+    ],
+    badge: (me) => (me.badges.receipts || 0) + (me.badges.concerns || 0),
   },
   {
     // Erik Sandler's ranked pool ladder: one self-contained page served by the Worker at /pool (worker/apps/pool/).

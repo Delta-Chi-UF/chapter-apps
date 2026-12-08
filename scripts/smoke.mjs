@@ -1169,6 +1169,102 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   sql(`UPDATE settings SET value = '2027-01-18' WHERE key = 'fines_from';`);
 }
 
+// ---- phase 9: Requests (receipts, budgets, reimbursements, concern forms) and repair photos ----
+{
+  sql('DELETE FROM rate_limits;');
+  const idOf = async (c) => (await c.get('/api/me')).data.user.id;
+  const [broId, askerId, socialId] = await Promise.all([idOf(bro2), idOf(asker), idOf(social)]);
+  await admin.post(`/api/admin/users/${askerId}/roles`, { role_id: roleId('B'), on: true });
+  await admin.post(`/api/admin/users/${socialId}/roles`, { role_id: roleId('G'), on: true });
+  const pic = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+  // Budgets: A, B and D only.
+  check('brothers cannot add budgets', (await bro2.post('/api/budgets', { name: 'Mine', allocated_cents: 100 })).status === 403);
+  const bud = await dee.post('/api/budgets', { name: `Social ${run}`, allocated_cents: 20000 });
+  check('the D adds a budget', bud.status === 200 && bud.data.id > 0, JSON.stringify(bud.data));
+  check('A changes its amount', (await admin.put(`/api/budgets/${bud.data.id}`, { allocated_cents: 25000 })).status === 200);
+  const rb = (await bro2.get('/api/requests')).data;
+  check('brothers see budget names but no totals', rb.budget_names.some((b) => b.id === bud.data.id) && rb.budgets === null && rb.me.keys.length === 0);
+
+  // A receipt under $100: B and D approve; paid with his own money, the D pays him back.
+  const day = new Date().toISOString().slice(0, 10);
+  check('a receipt needs a photo', (await bro2.post('/api/receipts', { item: 'Cups', cost_cents: 5000, method: 'card', purchased_on: day })).status === 400);
+  const r1 = await bro2.post('/api/receipts', { item: `Ice and cups ${run}`, cost_cents: 5000, method: 'personal', purchased_on: day, budget_id: bud.data.id, photo: pic });
+  check('a brother sends a receipt; B and D must approve', r1.status === 200 && JSON.stringify(r1.data.needs) === '["B","D"]', JSON.stringify(r1.data));
+  check('B gets a push', (await asker.get('/api/inbox')).data.some((n) => n.title === 'Receipt to approve'));
+  check('it waits on B', (await asker.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id) && (await asker.get('/api/me')).data.badges.receipts >= 1);
+  check("A isn't needed under $100", (await admin.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  check('a brother cannot approve', (await social.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  const a1 = await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: true });
+  check('B approves; it still waits on D', a1.status === 200 && a1.data.status === 'pending');
+  check('B cannot approve twice', (await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  const a2 = await dee.post(`/api/receipts/${r1.data.id}/decide`, { approve: true });
+  check('D approves: approved, and he is told', a2.status === 200 && a2.data.status === 'approved' && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Receipt approved'));
+  check('it is on the pay-back list', (await dee.get('/api/requests')).data.reimburse.some((r) => r.id === r1.data.id));
+  check('only the D marks it paid', (await asker.post(`/api/receipts/${r1.data.id}/paid`, {})).status === 403);
+  check('the D pays him back and he is told', (await dee.post(`/api/receipts/${r1.data.id}/paid`, { note: 'Venmo' })).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Paid back'));
+  check('a decided receipt cannot be taken back', (await bro2.del(`/api/receipts/${r1.data.id}`)).status === 409);
+
+  // Over $100: A, B and D. A denial needs a reason and ends it.
+  const r2 = await bro2.post('/api/receipts', { item: `Speaker ${run}`, cost_cents: 15000, method: 'card', purchased_on: day, budget_id: bud.data.id, photo: pic });
+  check('over $100 needs A, B and D', JSON.stringify(r2.data.needs) === '["A","B","D"]');
+  check('a denial needs a reason', (await admin.post(`/api/receipts/${r2.data.id}/decide`, { approve: false })).status === 400);
+  check('A denies it and he is told why', (await admin.post(`/api/receipts/${r2.data.id}/decide`, { approve: false, note: 'Not in the budget' })).data.status === 'denied'
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Receipt denied' && /Not in the budget/.test(n.body)));
+  // Nobody approves his own: when the D sends one, A stands in for D.
+  const r3 = await dee.post('/api/receipts', { item: `Stamps ${run}`, cost_cents: 2000, method: 'card', purchased_on: day, photo: pic });
+  check('the D can’t approve his own receipt; A stands in', JSON.stringify(r3.data.needs) === '["A","B"]'
+    && (await dee.post(`/api/receipts/${r3.data.id}/decide`, { approve: true })).status === 403);
+  const r4 = await bro2.post('/api/receipts', { item: `Oops ${run}`, cost_cents: 100, method: 'other', purchased_on: day, photo: pic });
+  check('he takes back a waiting receipt', (await bro2.del(`/api/receipts/${r4.data.id}`)).status === 200
+    && !(await bro2.get('/api/requests')).data.mine.some((r) => r.id === r4.data.id));
+
+  // Totals, every receipt, CSV, photos.
+  const all = (await admin.get('/api/requests/all')).data;
+  const b = all.budgets.find((x) => x.id === bud.data.id);
+  check('budget totals count approved and paid receipts', b && b.spent_cents === 5000 && b.allocated_cents === 25000 && b.pct === 20, JSON.stringify(b));
+  check('brothers cannot see every receipt', (await bro2.get('/api/requests/all')).status === 403);
+  const rc = await fetch(`${BASE}/api/requests/csv`, { headers: { cookie: dee.cookie } });
+  check('the D downloads the CSV', rc.status === 200 && /^Date,Brother,Budget/.test(await rc.text()));
+  check('B sees the receipt photo; other brothers do not', (await fetch(`${BASE}/api/receipts/${r1.data.id}/photo`, { headers: { cookie: asker.cookie } })).status === 200
+    && (await social.get(`/api/receipts/${r1.data.id}/photo`)).status === 403);
+  check('budget changes go in edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'budget.edit'));
+  check('A removes the budget; receipts keep it', (await admin.del(`/api/budgets/${bud.data.id}`)).status === 200
+    && (await bro2.get('/api/requests')).data.mine.find((r) => r.id === r1.data.id).budget_name === `Social ${run}`);
+
+  // Concern forms: only the G reads them.
+  check('a form needs some detail', (await bro2.post('/api/concerns', { kind: 'brotherhood', body: 'short' })).status === 400);
+  const c1 = await bro2.post('/api/concerns', { kind: 'exec', about: 'The G', body: `Something about exec ${run} that should change.` });
+  check('a brother sends an exec complaint', c1.status === 200);
+  check('the G gets a push without the text', (await social.get('/api/inbox')).data.some((n) => n.title === 'New exec complaint' && !n.body.includes(run)));
+  const gv = (await social.get('/api/concerns')).data;
+  check('the G sees it with the sender', gv.is_g && gv.inbox.some((c) => c.id === c1.data.id && c.user_id === broId));
+  const av = (await admin.get('/api/concerns')).data;
+  check('A does not see it', !av.is_g && av.inbox.length === 0);
+  check('only the G answers', (await admin.post(`/api/concerns/${c1.data.id}/reply`, { reply: 'Hi' })).status === 403);
+  check('the G answers and he is told', (await social.post(`/api/concerns/${c1.data.id}/reply`, { reply: "Thanks. Let's talk Monday." })).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'The G answered your form'));
+  const mineC = (await bro2.get('/api/concerns')).data.mine.find((c) => c.id === c1.data.id);
+  check('he sees the answer and that it was read', mineC.reply === "Thanks. Let's talk Monday." && mineC.status === 'seen' && !('user_name' in mineC));
+  check('the G closes it', (await social.post(`/api/concerns/${c1.data.id}/close`, {})).status === 200
+    && (await bro2.get('/api/concerns')).data.mine.find((c) => c.id === c1.data.id).status === 'closed');
+  check('forms stay out of edit history', !(await admin.get('/api/admin/audit')).data.some((h) => /concern|complaint/i.test(h.summary || '')));
+
+  // Repairs: a photo with the request, an after photo when done, and the reporter is told.
+  const rp = await bro2.post('/api/housing/repairs', { body: `Broken light ${run}`, photo: pic });
+  check('a repair request takes a photo', rp.status === 200 && (await bro2.get('/api/housing/repairs')).data.pending.find((r) => r.id === rp.data.id).photos === 'before');
+  check('he sees his photo', (await fetch(`${BASE}/api/housing/repairs/${rp.data.id}/photo/before`, { headers: { cookie: bro2.cookie } })).status === 200);
+  check("others can't see a pending request's photo", (await social.get(`/api/housing/repairs/${rp.data.id}/photo/before`)).status === 403);
+  await admin.post(`/api/housing/repairs/${rp.data.id}/approve`);
+  check('done with an after photo; the reporter is told', (await admin.post(`/api/housing/repairs/${rp.data.id}/done`, { photo: pic })).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Repairs' && n.body.startsWith('Fixed:'))
+    && (await social.get(`/api/housing/repairs/${rp.data.id}/photo/after`)).status !== 403);
+
+  await admin.post(`/api/admin/users/${askerId}/roles`, { role_id: roleId('B'), on: false });
+  await admin.post(`/api/admin/users/${socialId}/roles`, { role_id: roleId('G'), on: false });
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

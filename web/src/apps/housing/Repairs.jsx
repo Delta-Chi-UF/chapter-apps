@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, BellButton } from '../../App.jsx';
-import { api, ago } from '../../lib.js';
-import { Screen, Page, Sheet, ActionSheet, Avatar, Spinner, useLoad } from '../../ui.jsx';
+import { api, ago, resizePhoto } from '../../lib.js';
+import { Screen, Page, Sheet, ActionSheet, Avatar, Spinner, Icon, useLoad } from '../../ui.jsx';
 import { REPAIR_MAX, HISTORY_DAYS, levelName } from '../../../../shared/housing.js';
 
 // Housing app › Repairs. What each person sees comes from the server (worker/apps/housing/repairs.js):
@@ -12,6 +12,7 @@ export default function Repairs({ active }) {
   const { data, error, reload } = useLoad(() => api('/api/housing/repairs'), [active]);
   const [sheet, setSheet] = useState(null); // 'new' | {assign: repair} | {confirm: {...}}
   const [history, setHistory] = useState(false);
+  const [done, setDone] = useState(null);
 
   const act = (path, method, okMsg, body) =>
     api(path, { method, body }).then(() => { if (okMsg) toast(okMsg); reload(); }).catch((e) => { toast(e.message, 'error'); reload(); });
@@ -35,6 +36,7 @@ export default function Repairs({ active }) {
                   return (
                     <div key={r.id} className="row stack">
                       <div>{r.body}</div>
+                      <Photos r={r} />
                       <div className="sub">{me.team ? `From ${mine ? 'you' : r.created_name} · ` : 'Only you and the housing team see this · '}{ago(r.created_at)}</div>
                       {(me.team || mine) && (
                         <div className="btn-row" style={{ marginTop: 6 }}>
@@ -55,11 +57,12 @@ export default function Repairs({ active }) {
             {data.open.length ? data.open.map((r) => (
               <div key={r.id} className="row stack">
                 <div>{r.body}</div>
+                <Photos r={r} />
                 <div className="sub">{r.assigned_name ? `Assigned to ${r.assigned_to === me.id ? 'you' : r.assigned_name}` : 'Not assigned'} · {ago(r.created_at)}</div>
                 {me.team && (
                   <div className="btn-row" style={{ marginTop: 6 }}>
                     {me.full && <button className="btn sm secondary" onClick={() => setSheet({ assign: r })}>Assign</button>}
-                    <button className="btn sm" onClick={() => setSheet({ confirm: { title: 'Mark this as done?', label: 'Done', safe: true, run: () => act(`/api/housing/repairs/${r.id}/done`, 'POST', 'Marked as done') } })}>Done</button>
+                    <button className="btn sm" onClick={() => setDone(r)}>Done</button>
                   </div>
                 )}
               </div>
@@ -73,6 +76,7 @@ export default function Repairs({ active }) {
         onPick={(id, name) => { setSheet(null); act(`/api/housing/repairs/${sheet.assign.id}/assign`, 'PUT', id ? `Assigned to ${name}` : 'Unassigned', { user_id: id }); }} />}
       {sheet && sheet.confirm && <ActionSheet title={sheet.confirm.title} onClose={() => setSheet(null)}
         options={[{ label: sheet.confirm.label, destructive: !sheet.confirm.safe, onClick: sheet.confirm.run }]} />}
+      {done && <DoneSheet r={done} onClose={() => setDone(null)} onDone={(photo) => { setDone(null); act(`/api/housing/repairs/${done.id}/done`, 'POST', 'Marked as done. The brother who reported it was told.', photo ? { photo } : {}); }} />}
       {history && <History onBack={() => { setHistory(false); reload(); }} items={data ? data.history : []} act={act} />}
     </Screen>
   );
@@ -80,13 +84,52 @@ export default function Repairs({ active }) {
 
 const firstOf = (name) => (name || '').split(' ')[0];
 
+// Before and after photos (spring update phase 9). Tap one to see it big.
+function Photos({ r }) {
+  const [big, setBig] = useState(null);
+  const kinds = (r.photos || '').split(',').filter(Boolean).sort((a) => (a === 'before' ? -1 : 1));
+  if (!kinds.length) return null;
+  return (
+    <div className="repair-photos">
+      {kinds.map((k) => (
+        <button key={k} onClick={() => setBig(k)}><img src={`/api/housing/repairs/${r.id}/photo/${k}`} alt={k} loading="lazy" /><span>{k === 'after' ? 'After' : 'Photo'}</span></button>
+      ))}
+      {big && <Sheet title={big === 'after' ? 'After' : 'Photo'} left="Done" onClose={() => setBig(null)}><img className="money-proof" src={`/api/housing/repairs/${r.id}/photo/${big}`} alt="" /></Sheet>}
+    </div>
+  );
+}
+
+function PhotoPick({ photo, setPhoto, label }) {
+  const { toast } = useApp();
+  return (
+    <>
+      <label className="btn secondary" style={{ marginTop: 4 }}>
+        <Icon name="camera" size={18} />{photo ? 'Photo added · change it' : label}
+        <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && resizePhoto(e.target.files[0], 1200).then(setPhoto, () => toast("Couldn't read that photo", 'error'))} />
+      </label>
+      {photo && <img src={photo} alt="" className="money-proof" />}
+    </>
+  );
+}
+
+function DoneSheet({ r, onClose, onDone }) {
+  const [photo, setPhoto] = useState(null);
+  return (
+    <Sheet title="Mark as done" onClose={onClose} right="Done" onRight={() => onDone(photo)}>
+      <p className="muted small" style={{ margin: '0 4px 12px' }}>{r.body}. The brother who reported it gets a notification.</p>
+      <PhotoPick photo={photo} setPhoto={setPhoto} label="Add an after photo (optional)" />
+    </Sheet>
+  );
+}
+
 function NewRequest({ onClose, onSent, team }) {
   const { toast } = useApp();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [photo, setPhoto] = useState(null);
   const send = () => {
     setSaving(true);
-    api('/api/housing/repairs', { method: 'POST', body: { body: text } })
+    api('/api/housing/repairs', { method: 'POST', body: { body: text, ...(photo ? { photo } : {}) } })
       .then(() => { toast(team ? 'Request sent' : 'Request sent. The housing team will review it.'); onSent(); })
       .catch((e) => { toast(e.message, 'error'); setSaving(false); });
   };
@@ -100,6 +143,7 @@ function NewRequest({ onClose, onSent, team }) {
         </div>
       </div>
       <div className="list-foot">{text.length}/{REPAIR_MAX}</div>
+      <PhotoPick photo={photo} setPhoto={setPhoto} label="Add a photo (optional)" />
     </Sheet>
   );
 }

@@ -24,9 +24,11 @@ import { homeRoutes } from './home.js';
 import { alarmRoutes } from './alarm.js';
 import { scheduleRoutes, calendarsCron } from './schedules.js';
 import { fineRoutes } from './fines.js';
+import { requestRoutes } from './apps/requests/requests.js';
+import { concernRoutes } from './apps/requests/concerns.js';
 import { moneyRoutes, moneyCron } from './money.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };

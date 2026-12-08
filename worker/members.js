@@ -209,6 +209,8 @@ const USER_REFS = [
   ['fine_batches', 'posted_by'], ['excuses', 'user_id', 1], ['excuses', 'decided_by'], ['fine_appeals', 'user_id'], ['fine_appeals', 'decided_by'],
   ['money_reports', 'uploaded_by'], ['money_payments', 'user_id'], ['money_balances', 'user_id', 1], ['money_extensions', 'user_id', 1],
   ['money_extensions', 'granted_by'], ['money_deadlines', 'created_by'],
+  ['budgets', 'created_by'], ['budgets', 'updated_by'], ['receipts', 'user_id'], ['receipts', 'paid_by'], ['receipt_approvals', 'user_id'],
+  ['concerns', 'user_id'], ['concerns', 'seen_by'], ['concerns', 'closed_by'], ['concerns', 'replied_by'], ['housing_repair_photos', 'created_by'],
 ];
 
 // Moves everything from the new account (fromId) onto the old one (intoId), which keeps its history.

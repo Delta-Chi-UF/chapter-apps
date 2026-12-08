@@ -55,6 +55,8 @@ const poolArt = `<rect x="300" y="60" width="26" height="250" rx="13" fill="#F3D
 const housingArt = `<path d="M256 96L90 236h42v176h248V236h42z" fill="#fff" stroke="#fff" stroke-width="20" stroke-linejoin="round"/><rect x="218" y="300" width="76" height="112" rx="10" fill="#7A0A1C"/><rect x="306" y="120" width="40" height="80" fill="#fff"/><rect x="164" y="264" width="44" height="44" rx="6" fill="#F3D9A4"/><rect x="304" y="264" width="44" height="44" rx="6" fill="#F3D9A4"/>`;
 // Announcements tile: a megaphone with sound lines.
 const announceArt = `<path d="M118 220h60l150-88v248l-150-88h-60a24 24 0 0 1-24-24v-24a24 24 0 0 1 24-24z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><path d="M150 300l24 92h44l-18-92z" fill="#F3D9A4"/><path d="M372 206q34 50 0 100M404 170q62 86 0 172" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round"/>`;
+// Requests tile: a receipt with a check mark.
+const requestsArt = `<path d="M150 84h212v344l-35-24-35 24-36-24-35 24-36-24-35 24z" fill="#fff"/><rect x="190" y="140" width="132" height="20" rx="10" fill="#F3D9A4"/><rect x="190" y="186" width="96" height="20" rx="10" fill="#F3D9A4"/><path d="M200 290l40 40 80-86" fill="none" stroke="#7A0A1C" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`;
 const icon = (scale = 1, inner = hubArt) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9213F"/><stop offset="1" stop-color="#A50C25"/></linearGradient></defs>
   <rect width="512" height="512" fill="url(#g)"/>
@@ -78,5 +80,6 @@ await Promise.all([
   sharp(icon(1, housingArt)).resize(180).png().toFile(`${out}/app-housing.png`),
   sharp(icon(1, poolArt)).resize(180).png().toFile(`${out}/app-pool.png`),
   sharp(icon(1, announceArt)).resize(180).png().toFile(`${out}/app-announce.png`),
+  sharp(icon(1, requestsArt)).resize(180).png().toFile(`${out}/app-requests.png`),
 ]);
 console.log('Icons written to', out);

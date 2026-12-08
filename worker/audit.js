@@ -19,6 +19,7 @@ const TABLES = {
   cleaning_signups: { key: ['day_id', 'user_id'] },
   fines: { key: ['id'] },
   money_extensions: { key: ['user_id'] },
+  budgets: { key: ['id'], ignore: ['updated_by', 'updated_at'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },

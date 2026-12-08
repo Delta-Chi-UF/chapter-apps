@@ -287,7 +287,7 @@ Everything ships as one planned update, run by Claude Code in phases. **Claude C
 6. **On staging Dec 7**. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
 7. **On staging Dec 7** (7a: rush night server; 7b: the dark screens per the approved designs). Rush (pre-rush mode + rush night, per the Rush notes and approved screens); live by the first rush night
 8. **On staging Dec 8**. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
-9. Requests: receipts and reimbursements; concern and complaint forms to the G
+9. **On staging Dec 8**. Requests: receipts and reimbursements; concern and complaint forms to the G
 10. Family tree (Games folder and Pool are already done)
 11. A's dashboard
 12. Rush in-app outreach (summer 2027)
