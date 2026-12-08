@@ -9,6 +9,7 @@ import { openPollCount } from './apps/calendar/polls.js';
 import { deltadieBadge } from './apps/deltadie/deltadie.js';
 import { setupState, profileFields } from './members.js';
 import { announceBadges, canBulletin } from './apps/announce/announce.js';
+import { currentAlarm, alarmView } from './alarm.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -298,7 +299,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -315,6 +316,7 @@ async function me(ctx) {
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM link_requests WHERE status = 'pending'").first() : null,
     u.member === 'active' ? announceBadges(db, u) : { important: 0, bulletin: 0 },
     u.member === 'active' ? canBulletin(ctx) : false,
+    currentAlarm(db),
   ]);
   return {
     user: {
@@ -329,6 +331,9 @@ async function me(ctx) {
       canBulletin: bulletinPoster,
     },
     rush,
+    // An emergency alarm in progress: every screen shows a red banner.
+    alarm: alarmView(ctx, alarm),
+    canAlarm: p.pos.has('A') || p.pos.has('B') || p.pos.has('F'),
     housing: { level: housing },
     categories: cats.results,
     settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },

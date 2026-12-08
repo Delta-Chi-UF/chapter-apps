@@ -17,8 +17,7 @@ import { Important, Bulletin } from './apps/announce/Announce.jsx';
 // iOS allows 5 tabs, so an app can have at most 2 of its own.
 // href: a link-only app (opens another site in a new tab; no path or tabs here).
 // link: an app that is its own page on this site (e.g. /pool); opening it loads that page in the same window.
-// folder: puts the tile in a folder at the end of the Home icon row instead of its own icon: 'games' or 'more' (FOLDERS in Home.jsx).
-// more: true is the same as folder: 'more'.
+// folder: puts the tile in a folder at the end of the Home icons instead of its own icon: 'games' (FOLDERS in Home.jsx).
 export const APPS = [
   {
     id: 'calendar',
@@ -38,6 +37,7 @@ export const APPS = [
     // Important (A and B; every post pushes everyone) and the Bulletin (positions plus brothers A or B add). Polls attach to posts.
     id: 'announce',
     name: 'Announcements',
+    short: 'Announce', // Home tile label
     blurb: 'Important posts and the Bulletin',
     icon: '/icons/app-announce.png',
     path: '/announcements',
@@ -80,7 +80,6 @@ export const APPS = [
     blurb: 'Cleaning and repairs',
     icon: '/icons/app-housing.png',
     path: '/housing',
-    more: true,
     tabs: [
       { id: 'housing', label: 'Cleaning', icon: 'broom', render: (active) => <Housing active={active} /> },
       { id: 'housing-repairs', label: 'Repairs', icon: 'wrench', render: (active) => <Repairs active={active} /> },

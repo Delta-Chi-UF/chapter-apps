@@ -1,17 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
-import { api, catStyle } from './lib.js';
-import { Icon, Screen, Sheet, useLoad } from './ui.jsx';
+import { api, ago, cls, haptic, store } from './lib.js';
+import { Icon, Screen, Sheet, Spinner, useLoad } from './ui.jsx';
 import { APPS } from './apps.jsx';
-import { todayKey, addDays, dateKey, fmtDate, fmtTime } from '../../shared/time.js';
+import { WeekCard, YourWeek } from './Week.jsx';
+import { buildIndex, search } from './apps/resources/search.js';
+import { todayKey, addDays, startOfWeek, dateKey, dayOfWeek, fmtDate, fmtTime } from '../../shared/time.js';
+
+// The main app's Home (the Home mockup look): search, app icons in rows of 4, the emergency alarm,
+// Important and Bulletin, Your week, then one week of events with ‹ › to move between weeks.
+// The last week and announcements it loaded stay on the phone, so Home still works without signal.
 
 export default function Home() {
-  const { me, openApp, openEvent, dataVersion } = useApp();
-  const first = (me.user.name || '').split(' ')[0];
+  const { me, openApp, openEvent, dataVersion, go } = useApp();
+  const active = me.user.member === 'active';
+  const [q, setQ] = useState('');
   const [openFolder, setOpenFolder] = useState(null);
+  const [weekOpen, setWeekOpen] = useState(false);
+
   const visible = APPS.filter((a) => !a.show || a.show(me));
-  const main = visible.filter((a) => !folderOf(a));
-  const folders = FOLDERS.map((f) => ({ ...f, apps: visible.filter((a) => folderOf(a) === f.id) })).filter((f) => f.apps.length);
+  const main = visible.filter((a) => !a.folder);
+  const folders = FOLDERS.map((f) => ({ ...f, apps: visible.filter((a) => a.folder === f.id) })).filter((f) => f.apps.length);
   const folder = folders.find((f) => f.id === openFolder);
   const open = (a) => {
     setOpenFolder(null);
@@ -20,53 +29,57 @@ export default function Home() {
     else openApp(a.id);
   };
 
-  // Next 10 events (looking up to two months ahead), so Home is useful before you even open the calendar.
-  const today = todayKey();
-  const active = me.user.member === 'active';
-  const { data: events } = useLoad(() => (active ? api(`/api/events?from=${today}&to=${addDays(today, 60)}`) : Promise.resolve([])), [today, dataVersion, active]);
-  const now = Date.now();
-  const next = (events || []).filter((e) => new Date(e.end_at).getTime() > now)
-    .sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 10);
+  // Announcements and Your week, kept on the phone for offline use.
+  const [home, setHome] = useState(() => (active ? store('dc-home') : null));
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true;
+    api('/api/home').then((h) => { if (live) { setHome(h); store('dc-home', h); } }).catch(() => {});
+    return () => { live = false; };
+  }, [active, dataVersion, me.badges.important, me.badges.bulletin]);
 
+  const searching = q.trim().length > 0;
   return (
     <Screen title="Delta Chi" right={<BellButton />}>
-      <p className="home-hi">{first ? `Hey ${first}.` : 'Welcome.'}</p>
+      <label className="hm-search">
+        <Icon name="search" size={18} />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={active ? 'Search events, forms, bylaws' : 'Search forms, bylaws, exec'}
+          aria-label="Search" autoComplete="off" enterKeyHint="search" />
+        {searching && <button className="hm-search-x" aria-label="Clear search" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
+      </label>
 
-      {/* Apps take one row of small icons, like an iPhone home screen, so "Up next" sits near the top.
-          Other apps live in folders (Games, More) at the end of the row. */}
-      <div className="app-row">
-        {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
-        {folders.map((f) => {
-          const n = f.apps.reduce((sum, a) => sum + badgeOf(a, me), 0);
-          return (
-            <button key={f.id} className="app-btn" onClick={() => setOpenFolder(f.id)}>
-              <span className="app-icon folder">
-                {f.apps.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
-                {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
-              </span>
-              <span className="app-label">{f.name}</span>
-            </button>
-          );
-        })}
-      </div>
+      {searching ? <SearchResults q={q} active={active} /> : (
+        <>
+          <div className="hm-card hm-apps">
+            {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
+            {folders.map((f) => {
+              const n = f.apps.reduce((sum, a) => sum + badgeOf(a, me), 0);
+              return (
+                <button key={f.id} className="app-btn" onClick={() => setOpenFolder(f.id)}>
+                  <span className="app-icon folder">
+                    {f.apps.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
+                    {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
+                  </span>
+                  <span className="app-label">{f.name}</span>
+                </button>
+              );
+            })}
+          </div>
 
-      {active && <div className="list-title">Up next</div>}
-      {active && <div className="list">
-        {!events ? <div className="row"><div className="grow sub">Loading…</div></div>
-          : !next.length ? <div className="row"><div className="grow sub">Nothing on the calendar for the next two months.</div></div>
-          : next.map((e) => (
-            <button key={e.id} className="row" onClick={() => { openApp('calendar'); openEvent(e.id); }}>
-              <span className="up-dot" style={catStyle(e.category_id)} />
-              <div className="grow">
-                <div style={{ fontWeight: 600 }}>{e.title}</div>
-                <div className="sub">{fmtDate(dateKey(e.start_at))}{e.all_day ? '' : ` · ${fmtTime(e.start_at)}`}{e.location ? ` · ${e.location}` : ''}</div>
-              </div>
-              <Icon name="right" className="chev" />
-            </button>
-          ))}
-      </div>}
+          {me.alarm && <AlarmCard alarm={me.alarm} />}
 
-      <p className="small muted center">Delta Chi · Florida Chapter</p>
+          {active && home && <Important posts={home.important} onAll={() => go('important')} onOpen={(id) => go('important', { post: id })} />}
+          {active && home && home.bulletin && home.bulletin.items.length > 0 && (
+            <BulletinRow b={home.bulletin} onOpen={(id) => go('bulletin', id ? { post: id } : undefined)} />
+          )}
+          {active && <WeekCard week={home && home.week} onOpen={() => setWeekOpen(true)} />}
+          {active && <Week onEvent={(id) => { openApp('calendar'); openEvent(id); }} />}
+
+          <p className="small muted center" style={{ marginTop: 18 }}>Delta Chi · Florida Chapter</p>
+        </>
+      )}
+
+      {weekOpen && <YourWeek onBack={() => setWeekOpen(false)} />}
       {folder && (
         <Sheet title={folder.name} left="Done" onClose={() => setOpenFolder(null)}>
           <div className="list">
@@ -90,12 +103,8 @@ export default function Home() {
 
 const badgeOf = (a, me) => (a.badge ? a.badge(me) : 0);
 
-// Folders at the end of the Home icon row, in this order. An app joins one with folder: '<id>' in apps.jsx (more: true = 'more').
-const FOLDERS = [
-  { id: 'games', name: 'Games' },
-  { id: 'more', name: 'More' },
-];
-const folderOf = (a) => a.folder || (a.more ? 'more' : null);
+// Folders at the end of the Home icons. An app joins one with folder: '<id>' in apps.jsx.
+const FOLDERS = [{ id: 'games', name: 'Games' }];
 
 function AppIcon({ app, me, onOpen }) {
   const n = badgeOf(app, me);
@@ -105,7 +114,215 @@ function AppIcon({ app, me, onOpen }) {
         <img src={app.icon} alt="" />
         {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
       </span>
-      <span className="app-label">{app.name}</span>
+      <span className="app-label">{app.short || app.name}</span>
     </button>
+  );
+}
+
+function AlarmCard({ alarm }) {
+  return (
+    <div className="hm-alarm" role="alert">
+      <Icon name="bell" size={24} />
+      <div className="grow">
+        <div className="hm-alarm-title">Emergency</div>
+        <div>{alarm.message || 'Wait for instructions.'}</div>
+      </div>
+    </div>
+  );
+}
+
+function Head({ title, extra, action, onAction }) {
+  return (
+    <div className="hm-head">
+      <h2>{title}{extra}</h2>
+      {action && <button className="link-btn" onClick={onAction}>{action}</button>}
+    </div>
+  );
+}
+
+const byline = (p) => [p.author, p.role, ago(p.created_at)].filter(Boolean).join(' · ');
+
+function Important({ posts, onAll, onOpen }) {
+  const { toast, refreshMe } = useApp();
+  const [acked, setAcked] = useState({});
+  if (!posts.length) return null;
+  const [lead, ...rest] = posts;
+  const ack = async (p) => {
+    haptic();
+    setAcked((a) => ({ ...a, [p.id]: true }));
+    try { await api(`/api/posts/${p.id}/ack`, { method: 'POST' }); refreshMe(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const done = lead.my_ack || acked[lead.id];
+  return (
+    <section className="hm-section">
+      <Head title="Important" action="See all" onAction={onAll} />
+      <div className={cls('hm-card hm-lead', !lead.seen && 'unseen')}>
+        <div className="hm-meta">{!lead.seen && <span className="hm-dot" />}{byline(lead)}</div>
+        <button className="hm-lead-title" onClick={() => onOpen(lead.id)}>{lead.title}</button>
+        {lead.body && <div className="hm-lead-body">{lead.body}</div>}
+        <div className="btn-row hm-lead-btns">
+          {lead.ack && (done ? <span className="hm-acked"><Icon name="check" size={18} />Got it</span>
+            : <button className="btn sm" onClick={() => ack(lead)}>Got it</button>)}
+          <button className="btn sm secondary" onClick={() => onOpen(lead.id)}>Open</button>
+        </div>
+      </div>
+      {rest.map((p) => (
+        <button key={p.id} className="hm-card hm-row" onClick={() => onOpen(p.id)}>
+          <span className="hm-meta">{!p.seen && <span className="hm-dot" />}{byline(p)}</span>
+          <span className="hm-row-title">{p.title}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function BulletinRow({ b, onOpen }) {
+  return (
+    <section className="hm-section">
+      <Head title="Bulletin" extra={b.new > 0 && <span className="hm-new">{b.new} new</span>} action="Open" onAction={() => onOpen()} />
+      <div className="hm-card hm-list">
+        {b.items.map((p) => (
+          <button key={p.id} className="hm-item" onClick={() => onOpen(p.id)}>
+            {p.pinned && <span className="hm-pin"><Icon name="tack" size={16} /></span>}
+            <span className="grow">
+              <span className="hm-row-title one">{p.title}</span>
+              <span className="hm-meta">{[p.author, p.role, p.pinned ? 'Pinned' : ago(p.created_at)].filter(Boolean).join(' · ')}</span>
+            </span>
+            <Icon name="right" className="chev" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// One week of events (Monday to Sunday) with ‹ › on either side of the label.
+function Week({ onEvent }) {
+  const { dataVersion } = useApp();
+  const [off, setOff] = useState(0);
+  const from = addDays(startOfWeek(todayKey()), off * 7);
+  const to = addDays(from, 7);
+  const [events, setEvents] = useState(() => readWeek(from));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setEvents(readWeek(from));
+    setFailed(false);
+    api(`/api/events?from=${from}&to=${to}`)
+      .then((r) => { if (live) { setEvents(r); saveWeek(from, r); } })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [from, dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const label = off === 0 ? 'This week' : off === 1 ? 'Next week' : off === -1 ? 'Last week' : off > 1 ? `In ${off} weeks` : `${-off} weeks ago`;
+  const range = `${fmtDate(from, { dow: false })} – ${fmtDate(addDays(from, 6), { dow: false })}`;
+  const list = (events || []).slice().sort((a, b) => a.start_at.localeCompare(b.start_at));
+  const step = (n) => { haptic(); setOff((o) => o + n); };
+  return (
+    <section className="hm-section">
+      <div className="hm-weekbar">
+        <button className="hm-arrow" aria-label="Previous week" onClick={() => step(-1)}><Icon name="left" size={22} /></button>
+        <button className="hm-weeklabel" onClick={() => off && setOff(0)} aria-label={off ? 'Back to this week' : label}>
+          <span>{label}</span><span className="hm-range">{range}</span>
+        </button>
+        <button className="hm-arrow" aria-label="Next week" onClick={() => step(1)}><Icon name="right" size={22} /></button>
+      </div>
+      <div className="hm-card hm-list">
+        {!events ? (failed ? <div className="hm-empty">No signal. This week will show once you're back online.</div> : <Spinner />)
+          : !list.length ? <div className="hm-empty">Nothing on the calendar {off === 0 ? 'this week' : 'that week'}.</div>
+          : list.map((e, i) => {
+            const k = dateKey(e.start_at);
+            const first = i === 0 || dateKey(list[i - 1].start_at) !== k;
+            return (
+              <button key={`${e.id}-${e.start_at}`} className="hm-event" onClick={() => onEvent(e.id)}>
+                <span className="hm-day">{first && <><span>{DOW[dayOfWeek(k)]}</span><b>{Number(k.slice(8))}</b></>}</span>
+                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id})` }} />
+                <span className="grow">
+                  <span className="hm-row-title">{e.title}</span>
+                  <span className="hm-meta">{[e.all_day ? 'All day' : fmtTime(e.start_at), e.location, e.mandatory && 'Mandatory'].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+            );
+          })}
+        {failed && events && <div className="hm-empty small">Offline: showing what this phone saved last.</div>}
+      </div>
+    </section>
+  );
+}
+
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']; // dayOfWeek(): 0 = Sunday
+
+// Weeks this phone has loaded, newest 6 kept.
+function readWeek(from) {
+  const all = store('dc-weeks') || {};
+  return all[from] ? all[from].events : null;
+}
+function saveWeek(from, events) {
+  const all = store('dc-weeks') || {};
+  all[from] = { events, at: Date.now() };
+  const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 6);
+  store('dc-weeks', Object.fromEntries(keep));
+}
+
+// Home search: events (server search, same visibility as the calendar) and Resources (the Resources search engine).
+function SearchResults({ q, active }) {
+  const { openApp, openEvent, go } = useApp();
+  const { data: items } = useLoad(() => api('/api/resources'), []);
+  const index = useMemo(() => (items ? buildIndex(items) : null), [items]);
+  const res = useMemo(() => (index ? search(index, q).slice(0, 8) : []), [index, q]);
+  const [events, setEvents] = useState(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    setEvents(null);
+    const t = setTimeout(() => api(`/api/events/search?q=${encodeURIComponent(q.trim())}`).then(setEvents).catch(() => setEvents([])), 250);
+    return () => clearTimeout(t);
+  }, [q, active]);
+  const [best, ...others] = res.map((r) => r.item);
+  const now = new Date().toISOString();
+  return (
+    <>
+      {active && (
+        <section className="hm-section">
+          <Head title="Events" />
+          <div className="hm-card hm-list">
+            {!events ? <Spinner /> : !events.length ? <div className="hm-empty">No events match.</div> : events.slice(0, 8).map((e) => (
+              <button key={e.id} className="hm-event" onClick={() => { openApp('calendar'); openEvent(e.id); }}>
+                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id})` }} />
+                <span className="grow">
+                  <span className="hm-row-title">{e.title}</span>
+                  <span className="hm-meta">{[fmtDate(dateKey(e.start_at), { year: e.start_at.slice(0, 4) !== now.slice(0, 4) }), !e.all_day && fmtTime(e.start_at), e.location, e.end_at < now && 'Past'].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="hm-section">
+        <Head title="Resources" />
+        {!items ? <Spinner /> : !best ? <div className="hm-card hm-empty">Nothing in Resources matches.</div> : (
+          <>
+            <div className="hm-card hm-best">
+              <div className="hm-meta">{best.section}</div>
+              <div className="hm-lead-title static">{best.title}</div>
+              {best.body && <div className="hm-lead-body clamp">{best.body}</div>}
+              <div className="btn-row hm-lead-btns">
+                {best.kind === 'form' && best.url && <a className="btn sm" href={best.url} target="_blank" rel="noopener noreferrer">Open form</a>}
+                <button className="btn sm secondary" onClick={() => go('resources', { resource: best.id })}>Details</button>
+              </div>
+            </div>
+            {others.length > 0 && (
+              <div className="hm-card hm-list">
+                {others.map((i) => (
+                  <button key={i.id} className="hm-item" onClick={() => go('resources', { resource: i.id })}>
+                    <span className="grow"><span className="hm-row-title one">{i.title}</span><span className="hm-meta">{i.section}</span></span>
+                    <Icon name="right" className="chev" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </>
   );
 }

@@ -112,3 +112,34 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 - **Bulletin reminder:** checked every 15 minutes. Once a brother has 3 unseen posts, a 48-hour timer starts at the third one; if he still hasn't opened the Bulletin, one push ("4 new on the bulletin"). A push restarts the timer. Change the hours with the `bulletin_nudge_hours` setting.
 - Important posts push everyone except the poster. Edits don't push again.
 - Links can be web links or app links (starting with /). Photos are shrunk to 1200 px.
+
+## Phase 3b — New Home, Home search, Your week, Emergency alarm (staging, Dec 7)
+
+**Home (any phone)**
+1. Home matches the mockup: search bar, app icons in rows of 4 (Calendar, Announce, Resources, Rush, Housing, then the **Games** folder; the More folder is gone), Important, Bulletin, **Your week**, then **This week** with ‹ ›.
+2. ‹ › move a week at a time (Last week, Next week, In 2 weeks…); tap the label to jump back to this week. Tap an event: it opens in Calendar.
+3. Important on Home: the newest post in full (red border while unseen) with **Got it** and **Open**, plus any others you haven't seen. Bulletin: pinned posts and the newest one, with "N new".
+4. Turn on Airplane mode and reopen the app: Home still shows the last loaded week and announcements.
+5. An inactive or alumni test account: Home shows only the icons and search (Resources only).
+
+**Search**
+6. Type "formal" (or any event name or place): **Events** (upcoming first, then past, marked Past) and **Resources** (best match with **Open form** for forms). Exec-only events don't show for brothers.
+
+**Your week**
+7. Home › **Your week** (also Profile › Your week): mandatory events and events picked for you this week, your pledge class's cleaning rooms when a cleaning is posted, polls waiting on you, repairs assigned to you.
+
+**Emergency alarm (A, B or F; try it late at night on staging only)**
+8. Profile › **Emergency alarm** › hold the red button 2 seconds. Every phone gets "Emergency. Wait for instructions." A red bar sits above the tab bar on every screen; Home shows a red card.
+9. Tap the bar: **Leave the house now** or **Go to [place]** (finish the place), or type, then **Send to everyone**. Phones get the instruction; the bar updates within 15 seconds on open phones.
+10. **Hold for All clear**: everyone gets "All clear" and the bar goes away. Admin › Notification log lists each one.
+11. A brother without A, B or F: no Emergency alarm row in Profile; the bar has no controls.
+
+**Choices Claude made on its own**
+- **Family tree** isn't built yet (phase 10), so its icon isn't on Home yet. Housing moved out of the More folder, which is gone.
+- The alarm button lives in **Profile** (A, B and F all have Profile; F has no Admin tab). Hold 2 seconds to send; the follow-up and All clear use the same red bar's sheet.
+- The alarm reaches every **active** brother; the red bar shows for anyone logged in. It also shows over the old-address bar.
+- On iPhone a web-app push can't ring through silent mode or Focus (that needs the App Store app, plan section 6).
+- **Your week** has what exists today. Fines, cleaning sign-ups, expected events and sober monitor shifts join it in their phases. "Events you need to be at" = mandatory events plus events made for you, from now to Sunday.
+- **Event-day banners** come in phase 4 with event reminders; the spot is under the app icons, after the alarm.
+- Home search reuses the Resources search engine; events use a small server search (title or place, every word must match).
+- Home keeps the last 6 weeks it loaded and the last announcements on the phone for offline use.

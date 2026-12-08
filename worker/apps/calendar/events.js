@@ -287,8 +287,25 @@ async function schoolDays(ctx) {
   return results;
 }
 
+// Search by title or place, past and future, with the same visibility rule as the calendar.
+// Upcoming events come first (soonest first), then past ones (most recent first).
+async function search(ctx) {
+  const q = String(ctx.url.searchParams.get('q') || '').toLowerCase().replace(/[%_]/g, ' ').trim().slice(0, 60);
+  const words = q.split(/\s+/).filter((w) => w.length > 1).slice(0, 5);
+  if (!words.length) return [];
+  const v = vis(ctx);
+  const t = now();
+  const like = words.map(() => "(lower(e.title) LIKE ? OR lower(COALESCE(e.location, '')) LIKE ?)").join(' AND ');
+  const { results } = await ctx.env.DB.prepare(
+    `${SELECT} WHERE e.deleted_at IS NULL AND ${like}${v.sql}
+     ORDER BY (e.end_at < ?), CASE WHEN e.end_at >= ? THEN e.start_at END ASC, e.start_at DESC LIMIT 30`
+  ).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...v.args, t, t).all();
+  return results.map((e) => out(ctx, e));
+}
+
 export const eventRoutes = [
   ['GET', '/api/events', list],
+  ['GET', '/api/events/search', search],
   ['POST', '/api/events', create],
   ['GET', '/api/events/:id', getOne],
   ['PUT', '/api/events/:id', update],

@@ -710,6 +710,39 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   sql('UPDATE posts SET pinned_at = NULL;');
 }
 
+// ---- phase 3b: Home, search, Your week, Emergency alarm ----
+{
+  sql('UPDATE alarms SET cleared_at = datetime() WHERE cleared_at IS NULL; DELETE FROM rate_limits;');
+  const ev = await admin.post('/api/events', { title: `Formal dinner ${run}`, category_id: 3, start: `${day(1)}T19:00`, end: `${day(1)}T21:00`, location: 'Hilton', mandatory: true });
+  const found = (await bro2.get(`/api/events/search?q=${encodeURIComponent(`formal ${run}`)}`)).data;
+  check('event search finds by title', Array.isArray(found) && found.some((e) => e.id === ev.data.id), JSON.stringify(found));
+  check('event search finds by place', (await bro2.get('/api/events/search?q=hilton')).data.some((e) => e.id === ev.data.id));
+  const hidden = await admin.post('/api/events', { title: `Exec secret ${run}`, category_id: 3, start: `${day(2)}T19:00`, end: `${day(2)}T20:00`, visibility: 'exec' });
+  check('event search keeps exec-only events from brothers', hidden.status === 200 && !(await bro2.get(`/api/events/search?q=secret%20${run}`)).data.length
+    && (await admin.get(`/api/events/search?q=secret%20${run}`)).data.length === 1);
+  const h = await bro2.get('/api/home');
+  check('Home gets Important, the Bulletin row and Your week', h.status === 200 && Array.isArray(h.data.important) && h.data.bulletin && h.data.week && Array.isArray(h.data.week.events), JSON.stringify(h.data).slice(0, 300));
+  const wk = (await bro2.get('/api/me/week')).data;
+  check('Your week lists mandatory events this week', day(1) >= wk.from && day(1) < wk.to ? wk.events.some((e) => e.id === ev.data.id) : true, JSON.stringify(wk).slice(0, 300));
+
+  check('a brother cannot sound the alarm', (await bro2.post('/api/alarm', { confirm: true })).status === 403);
+  check('the alarm needs the hold', (await admin.post('/api/alarm', {})).status === 400);
+  const al = await admin.post('/api/alarm', { confirm: true });
+  check('A sounds the alarm', al.status === 200 && al.data.id > 0 && al.data.recipients > 1, JSON.stringify(al.data));
+  const bme = (await bro2.get('/api/me')).data;
+  check('every brother sees it', bme.alarm && bme.alarm.id === al.data.id && !bme.alarm.can_run && bme.canAlarm === false);
+  check('a second press does not start another', (await admin.post('/api/alarm', { confirm: true })).data.already === true);
+  check('brothers cannot send updates', (await bro2.post(`/api/alarm/${al.data.id}/message`, { text: 'Hi' })).status === 403);
+  check('A sends what to do', (await admin.post(`/api/alarm/${al.data.id}/message`, { text: 'Leave the house now' })).status === 200
+    && (await bro2.get('/api/me')).data.alarm.message === 'Leave the house now'
+    && (await bro2.get('/api/inbox')).data.some((n) => n.body === 'Leave the house now'));
+  check('All clear ends it', (await admin.post(`/api/alarm/${al.data.id}/clear`)).status === 200 && (await bro2.get('/api/me')).data.alarm === null);
+  check('the alarm is in the notification log', (await admin.get('/api/admin/notifications')).data.some((n) => n.title === 'All clear'));
+  await admin.post(`/api/admin/users/${(await social.get('/api/me')).data.user.id}/roles`, { role_id: roleId('F'), on: true });
+  check('F can sound it too', (await social.get('/api/me')).data.canAlarm === true);
+  await admin.post(`/api/admin/users/${(await social.get('/api/me')).data.user.id}/roles`, { role_id: roleId('F'), on: false });
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

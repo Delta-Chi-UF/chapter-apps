@@ -6,6 +6,7 @@ import Home from './Home.jsx';
 import { APPS, appById, appByPath, appForTab } from './apps.jsx';
 import Profile from './Profile.jsx';
 import Admin from './Admin.jsx';
+import { AlarmBar } from './Alarm.jsx';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -62,7 +63,7 @@ function readLink(href) {
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
-    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'),
+    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'), alarm: q.get('alarm'),
   };
 }
 
@@ -78,6 +79,7 @@ function Main({ me, refreshMe }) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [openEventId, setOpenEventId] = useState(null);
   const [focus, setFocus] = useState(null);
+  const [alarmOpen, setAlarmOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const timer = useRef();
 
@@ -120,10 +122,11 @@ function Main({ me, refreshMe }) {
     else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
     else if (l.diegame) go('die-games', { diegame: l.diegame });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
+    else if (l.alarm) refreshMe().then(() => setAlarmOpen(true));
     else if (l.inbox) setInboxOpen(true);
     else if (l.tab) go(l.tab);
     else if (a) openApp(a.id);
-  }, [me.perms.admin, go, openApp]);
+  }, [me.perms.admin, go, openApp, refreshMe]);
 
   useEffect(() => {
     if (location.search) {
@@ -170,7 +173,8 @@ function Main({ me, refreshMe }) {
   return (
     <AppCtx.Provider value={ctx}>
       <div className="app">
-        {me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
+        {me.alarm ? <AlarmBar alarm={me.alarm} refreshMe={refreshMe} toast={showToast} open={alarmOpen} setOpen={setAlarmOpen} />
+          : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
         <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
           <TabScreen key={`${a.id}:${t.id}`} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>

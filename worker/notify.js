@@ -209,7 +209,7 @@ const BACKUP_TABLES = ['users', 'invites', 'roles', 'user_roles', 'categories', 
   'rush_assignments', 'rush_signup_log', 'housing_roles', 'housing_repairs',
   'pool_players', 'pool_matches', 'pool_meta',
   'housing_classes', 'housing_rooms', 'housing_assignments', 'housing_postings', 'pledge_classes', 'link_requests',
-  'posts', 'post_photos', 'post_seen', 'bulletin_posters'];
+  'posts', 'post_photos', 'post_seen', 'bulletin_posters', 'alarms'];
 
 async function backup(env) {
   if (!env.BACKUPS) return;

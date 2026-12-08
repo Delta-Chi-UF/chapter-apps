@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
 import { LinkOldAccount } from './Auth.jsx';
+import { YourWeek } from './Week.jsx';
+import { AlarmStart } from './Alarm.jsx';
 import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, useLoad } from './ui.jsx';
 
 export default function Profile() {
@@ -13,6 +15,8 @@ export default function Profile() {
   const [pw, setPw] = useState(false);
   const [logout, setLogout] = useState(false);
   const [sync, setSync] = useState(false);
+  const [weekOpen, setWeekOpen] = useState(false);
+  const [alarm, setAlarm] = useState(false);
   const [theme, setThemeState] = useState(getTheme);
   const { data: committees } = useLoad(() => loadCommittees().catch(() => []), []);
   const mine = (committees || []).map((c) => ({ ...c, me: c.members.find((m) => m.user_id === u.id) })).filter((c) => c.me);
@@ -61,6 +65,15 @@ export default function Profile() {
         </div>
         <div className="muted small">{u.email}</div>
       </div>
+
+      {(u.member === 'active' || me.canAlarm) && (
+        <div className="list">
+          {u.member === 'active' && <Row label="Your week" icon="check" onClick={() => setWeekOpen(true)} chevron />}
+          {me.canAlarm && !me.alarm && (
+            <button className="row" onClick={() => setAlarm(true)}><Icon name="bell" className="ico" /><div className="grow" style={{ color: '#ff3b30', fontWeight: 600 }}>Emergency alarm</div><Icon name="right" className="chev" /></button>
+          )}
+        </div>
+      )}
 
       <div className="list-title">Profile</div>
       <div className="list">
@@ -133,6 +146,8 @@ export default function Profile() {
         </Sheet>
       )}
       {sync && <CalendarSync onClose={() => setSync(false)} />}
+      {weekOpen && <YourWeek back="Profile" onBack={() => setWeekOpen(false)} />}
+      {alarm && <AlarmStart refreshMe={refreshMe} toast={toast} onClose={() => setAlarm(false)} onStarted={() => setAlarm(false)} />}
       {logout && (
         <ActionSheet title="You'll need your password to log back in." onClose={() => setLogout(false)} options={[{
           label: 'Log Out', destructive: true,
