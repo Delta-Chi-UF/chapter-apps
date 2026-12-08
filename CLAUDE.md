@@ -74,7 +74,7 @@ shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never
 shared/tree.js        Family tree draft items: applyItems, findLoop, describe, withBig (used by app and Worker)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0033 (0001–0032 live on production; 0033 = tree layout, staging only), applied in order; never edit one that has run, add a new number
+migrations/           0001–0033 (all live on production; 0033 = tree layout, Dec 8), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), load.mjs (launch-night load test on staging: 150 log in + check in, cleans up), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```

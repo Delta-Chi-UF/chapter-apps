@@ -17,7 +17,7 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Dec 8, 2026:** 148 active brothers. Production runs migrations 0001–0032 and `main`. **Round 2** (post-launch fixes, `docs/update/round2.md`, migration 0032) went live on Dec 8 after Zack's staging check. Spring update phases 1–12 went live on Dec 8 (rollback point before the migrations: D1 time-travel bookmark `000000ec-0000000a-0000513b-77248425bc4ea8a2fed729b851b4c9c2`). Every brother redoes the fresh setup (profile check) the next time he opens the app (`setup_round` = 1). Fines start on events from Jan 18, 2027 (`fines_from`). Rush stays hidden from brothers (`rush_launched` = 0) until a top admin taps Launch. Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. UF spring 2027 no-class, reading and finals days are in the school calendar.
+**Status on Dec 8, 2026:** 148 active brothers. Production runs migrations 0001–0033 and `main`. **Round 2** (post-launch fixes, `docs/update/round2.md`, migration 0032) went live on Dec 8 after Zack's staging check. Spring update phases 1–12 went live on Dec 8 (rollback point before the migrations: D1 time-travel bookmark `000000ec-0000000a-0000513b-77248425bc4ea8a2fed729b851b4c9c2`). Every brother redoes the fresh setup (profile check) the next time he opens the app (`setup_round` = 1). Fines start on events from Jan 18, 2027 (`fines_from`). Rush stays hidden from brothers (`rush_launched` = 0) until a top admin taps Launch. Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. UF spring 2027 no-class, reading and finals days are in the school calendar.
 
 **Spring 2027 update:** built in phases on staging and released to production on Dec 8 (phases 1–12; phase 13, the App Store app, is written up but not built). The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`.
 
@@ -168,7 +168,7 @@ Migrations, applied in order (never edit one that has run; add a new number):
 | --- | --- |
 | `0020`–`0031` | Spring 2027 update (live on production since Dec 8; 0027 = rush night: stars, contacts, bid room, pre-rush ratings, the action log; 0028 = fines and dues: `fines`, `fine_batches`, `excuses`, `fine_appeals`, `money_reports`, `money_payments`, `money_balances`, `money_extensions`, `money_deadlines`, `users.in_house`; 0029 = Requests: `budgets`, `receipts`, `receipt_photos`, `receipt_approvals`, `concerns`, `housing_repair_photos`; 0030 = family tree: `tree_people`, `tree_changes`; 0031 = Rush outreach: `rush_outreach_team`, `rush_leads`). Details per phase in CLAUDE.md |
 | `0032` | Round 2 (live Dec 8): `frat_families` (the four frat families: name, patriarch, background color or photo), `frat_family_photos` (every background photo, kept for undo), `tree_people.family_id` (a line's frat family, read on the top person only) |
-| `0033` | Tree layout (staging only so far): `tree_layout` (A, B and C's hand tuning of the drawing, one row per brother: moved sideways, space between his littles, line length, order) |
+| `0033` | Tree layout (live Dec 8): `tree_layout` (A, B and C's hand tuning of the drawing, one row per brother: moved sideways, space between his littles, line length, order) |
 | `0019_pool.sql` | Pool tables (`pool_players`, `pool_matches`, `pool_meta` with its one season row) |
 | `0016`–`0018` | Housing tables (team, repairs, cleaning) |
 | `0014`–`0015` | Rush tables and flags |
@@ -289,7 +289,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
-| Dec 8 | Family tree (staging): **full screen** frat family view with pinch zoom, Fit, hide-the-buttons and **Sideways** for landscape screenshots; **Arrange** for A, B and C (move a brother and his line, spread his littles, lengthen lines, reorder). Migration `0033_tree_layout.sql`. |  |
+| Dec 8 | Family tree (live): **full screen** frat family view with pinch zoom, Fit, hide-the-buttons and **Sideways** for landscape screenshots; **Arrange** for A, B and C (move a brother and his line, spread his littles, lengthen lines, reorder). Migration `0033_tree_layout.sql`. |  |
 | Dec 8 | Family tree: **Change family colors** button on the Frat families tab for A, B and C, and an "any color" picker in every family's background sheet (no database change). |  |
 | Dec 8 | **Round 2 released to production** (migration 0032 applied, both main app Workers deployed). |  |
 | Dec 8 | **Round 2 on staging**: Family tree draft preview on his own tree, unlimited changes, A/B/C **Save to tree** and approve their own; **Frat families** tab (Tau Rho Beta, Bullseye, Target, BDB) with Add yourself, insert and move, patriarchs and backgrounds; A, B and C **edit brothers' profiles** in Admin › People with a fix-up mode for incomplete profiles; Requests **Reimbursements** with an optional receipt photo. Migration `0032_frat_families.sql`. Phone steps in `docs/update/TESTING.md` › Round 2 | `docs/update/round2.md`, sections 1–7 |
