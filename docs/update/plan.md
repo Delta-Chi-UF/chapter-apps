@@ -10,7 +10,7 @@ Status key: **Decided** (build it this way) · **Leaning** (Claude's recommendat
 
 ## Zack's to-do (things only Zack can do)
 
-- [ ] **MyGreek:** find out whether MyGreek can import charges in bulk (a CSV upload) and what its payments report looks like (download one sample). Decide whether the C or the D uploads the weekly report.
+- [x] **MyGreek:** checked in MyGreek on Dec 8: no charge import and no API. Charges are made per amount (Create Charge, then Charge Members); the app lists who to charge per amount. Reports: Balances › Member Charges export (best), Member Balances or Payments. The C or the D uploads.
 - [ ] **Class schedules:** collect every brother's schedule screenshot and send them to Claude in a planning chat. Claude reads them and makes the import file (section 15). No Anthropic API key needed.
 - [ ] **Copy `.dev.vars` and `vapid-keys.json`** to the desktop (from the Florida PC; it lives in OneDrive, so check OneDrive first). Only needed for testing push locally; production already has its push secret. Never make new push keys.
 - [ ] **Bulletin reminder timer length** (start: 2 days after 3 unseen posts).
@@ -286,7 +286,7 @@ Everything ships as one planned update, run by Claude Code in phases. **Claude C
 5. **On staging Dec 7**. Attendance (in-app Scan + location + check-in runners) + who's expected + cleaning sign-ups
 6. **On staging Dec 7**. Availability heatmap (class schedule import in Admin, linked calendars, Canvas exams)
 7. **On staging Dec 7** (7a: rush night server; 7b: the dark screens per the approved designs). Rush (pre-rush mode + rush night, per the Rush notes and approved screens); live by the first rush night
-8. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
+8. **On staging Dec 8**. Fines and dues (C runs fines, excuses, appeals, MyGreek report upload, reminders, flags)
 9. Requests: receipts and reimbursements; concern and complaint forms to the G
 10. Family tree (Games folder and Pool are already done)
 11. A's dashboard

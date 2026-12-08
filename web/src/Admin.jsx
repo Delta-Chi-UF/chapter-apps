@@ -23,6 +23,8 @@ const SECTIONS = [
 
 const MEMBER = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' };
 const isAB = (me) => me.perms.pos.includes('A') || me.perms.pos.includes('B');
+// A, B, C and D see each brother's money flag (phase 8, /api/money/flags).
+const seesMoney = (me) => ['A', 'B', 'C', 'D'].some((k) => me.perms.pos.includes(k));
 
 export default function Admin() {
   const { me, focus, clearFocus } = useApp();
@@ -85,6 +87,8 @@ function People() {
   const users = useLoad(() => api('/api/admin/users'), []);
   const invites = useLoad(() => api('/api/admin/invites'), []);
   const roles = useRoles();
+  const { me: meNow } = useApp();
+  const flags = useLoad(() => (seesMoney(meNow) ? api('/api/money/flags').catch(() => ({})) : Promise.resolve({})), []);
   const [email, setEmail] = useState('');
   const [inviteRoles, setInviteRoles] = useState([]);
   const [q, setQ] = useState('');
@@ -165,7 +169,8 @@ function People() {
             <button key={u.id} className="row" onClick={() => setOpen(u.id)}>
               <Avatar user={u} size={36} />
               <div className="grow">
-                <div style={u.status !== 'active' ? { color: 'var(--text3)' } : undefined}>{u.name || u.email}{u.status !== 'active' && ' (deactivated)'}</div>
+                <div style={u.status !== 'active' ? { color: 'var(--text3)' } : undefined}>{u.name || u.email}{u.status !== 'active' && ' (deactivated)'}
+                  {flags.data && flags.data[u.id] && <span className={`flag-dot ${flags.data[u.id].level}`} title={flags.data[u.id].level === 'red' ? 'Red flag' : 'Yellow flag'} />}</div>
                 <div className="sub">{u.role_ids.map((r) => roleName.get(r)).filter(Boolean).join(', ') || 'Brother'}{u.member !== 'active' && ` · ${MEMBER[u.member]}`}</div>
               </div>
               <Icon name="right" className="chev" />
@@ -174,7 +179,7 @@ function People() {
         </div>
       )}
       <Graduate onChanged={users.reload} />
-      {sel && <UserSheet user={sel} roles={roles.data || []} onClose={() => setOpen(null)} onChanged={users.reload} />}
+      {sel && <UserSheet user={sel} flag={flags.data && flags.data[sel.id]} roles={roles.data || []} onClose={() => setOpen(null)} onChanged={users.reload} />}
     </>
   );
 }
@@ -214,7 +219,7 @@ function Graduate({ onChanged }) {
   );
 }
 
-function UserSheet({ user: u, roles, onClose, onChanged }) {
+function UserSheet({ user: u, flag, roles, onClose, onChanged }) {
   const { me, toast, refreshMe } = useApp();
   const [ask, setAsk] = useState(false);
   const setRole = (role_id, on) => run(toast, () => api(`/api/admin/users/${u.id}/roles`, { method: 'POST', body: { role_id, on } })).then(() => { onChanged(); if (u.id === me.user.id) refreshMe(); });
@@ -227,6 +232,12 @@ function UserSheet({ user: u, roles, onClose, onChanged }) {
         <h2 style={{ fontSize: 20 }}>{u.name || '(no profile yet)'}</h2>
         <div className="muted small">{u.email}</div>
       </div>
+      {flag && (
+        <div className={`money-flag ${flag.level}`}>
+          <b>{flag.level === 'red' ? 'Red flag' : 'Yellow flag'} · money</b>
+          {flag.why.map((w, i) => <div key={i}>{w}</div>)}
+        </div>
+      )}
       <div className="list">
         <Row label="Phone"><span className="val">{u.phone || '—'}</span></Row>
         <Row label="Grad year · Pledge class"><span className="val">{u.grad_year || '—'} · {u.pledge_class || '—'}{u.pledge_class && !u.pledge_class_id ? ' (typed)' : ''}</span></Row>

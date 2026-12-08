@@ -5,6 +5,7 @@ import { Icon, Page, ActionSheet, Spinner, Avatar, Segmented, useLoad } from '..
 import { PeoplePicker } from './Events.jsx';
 import { getLocation } from '../../Scan.jsx';
 import { qrSvg } from '../../qr.js';
+import { ExcuseRow } from '../../Money.jsx';
 import { dateKey, fmtDate, fmtTime, todayKey } from '../../../../shared/time.js';
 
 // Spring update phase 5: an event's Check-in section (worker/apps/calendar/attendance.js).
@@ -22,7 +23,7 @@ export function QRCode({ text, size = 240 }) {
 
 const statusText = (p) => (p.status === 'present' ? `Here · ${fmtTime(p.checked_in_at)}`
   : p.status === 'late' ? `Late · ${p.minutes_late} min`
-    : p.status === 'missed' ? 'Missed' : p.expected ? 'Not yet' : '');
+    : p.status === 'missed' ? 'Missed' : p.status === 'excused' ? 'Excused' : p.expected ? 'Not yet' : '');
 
 export function Attendance({ ev }) {
   const { me, openScan, dataVersion } = useApp();
@@ -37,6 +38,9 @@ export function Attendance({ ev }) {
     try { await api(`/api/events/${ev.id}/runners`, { method: 'PUT', body: { user_ids: ids } }); toast('Runners saved'); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   const total = a.in_count + a.extra_count;
+  const excuse = (mine.excuse || mine.can_excuse) && <ExcuseRow ev={ev} x={mine.excuse} canEdit={mine.can_excuse} onChanged={reload} />;
+  // Mandatory events without check-in: only the excuse part.
+  if (!a.checkin) return excuse ? <><div className="list-title">Can't make it?</div><div className="list">{excuse}</div></> : null;
   return (
     <>
       <div className="list-title">Check-in</div>
@@ -47,13 +51,14 @@ export function Attendance({ ev }) {
         ) : a.open && me.user.member === 'active' ? (
           <div className="row"><button className="btn ck-btn" onClick={() => openScan({ event: ev.id })}><Icon name="qr" size={20} />Check in</button></div>
         ) : a.ended ? (
-          mine.expected && <div className="row"><Icon name="x" className="ico ck-bad" /><div className="grow">You didn't check in</div></div>
+          mine.expected && !(mine.excuse && mine.excuse.status === 'approved') && <div className="row"><Icon name="x" className="ico ck-bad" /><div className="grow">You didn't check in</div></div>
         ) : (
           <div className="row"><Icon name="clock" className="ico" /><div className="grow">
             Check-in opens {dateKey(a.opens_at) !== todayKey() ? `${fmtDate(dateKey(a.opens_at))}, ` : ''}{fmtTime(a.opens_at)}
             <div className="sub">{mine.expected ? "You're expected. " : ''}Scan the runner's code when you get there.</div>
           </div></div>
         )}
+        {!mine.status && excuse}
         {a.can_run && (
           <button className="row" onClick={() => setPage('run')}><Icon name="qr" className="ico" />
             <div className="grow">Run check-in<div className="sub">Show the code, mark brothers by hand</div></div><Icon name="right" className="chev" /></button>

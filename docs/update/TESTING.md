@@ -286,3 +286,42 @@ Easiest way to try every screen alone: make yourself a top admin (Board › Setu
 - **Accepted vs Holding:** Accepted waits in the waiting room until the bell, then becomes Accepted for everyone. Holding has until Saturday of that week.
 - **Undo** puts the PNM back where he was; it doesn't put back a queue spot that was skipped or removed.
 - **Fonts:** the design's two fonts (Big Shoulders Display, Barlow Semi Condensed; free OFL fonts from the @fontsource npm packages, Zack OK'd Dec 7) are served by the app itself, Latin letters only, 8 files, about 157 KB; a phone downloads a file only when a rush screen uses it.
+
+## Phase 8 — Fines and dues: drafts, excuses, appeals, MyGreek, reminders, flags (staging, Dec 8)
+
+Fines are only drafted for events on or after **Jan 18, 2027** (Manage › More › Fines start). To try it now, the C or D sets that date to today, then makes a mandatory event with check-in and a fine amount that ends at least 3 hours ago (or taps Review › Draft now after it ends).
+
+**Every brother (Profile › Fines and dues, also from Your week)**
+1. Big "$ owed" card, your MyGreek balance and the date of the last report, and **Pay in MyGreek** (opens app.mygreek.us).
+2. Your fines with their status. **Appeal** shows for a week after a fine is posted; write why, Send. The Finance Committee decides and you get a push.
+3. Coming due (spring dues Mar 3 and Apr 21; rent reminders only if you're marked as living in the house), your excuses, payments from MyGreek.
+4. On a mandatory event (or a cleaning you signed up for) before it starts: **Can't make it? Send an excuse**: Class / Test or quiz / Other, a note, an optional photo of proof. Change it or **Take back** while it's waiting. After the C decides you get a push, and an approved excuse shows "Excused" in check-in.
+
+**The C (Manage fines › Review)**
+5. Excuses waiting: See proof, **Approve** (cancels the fine for that event), **Deny** with a note.
+6. Drafted fines by event (a push "Fines to review" comes 3 hours after each event ends). Uncheck any you don't want; ones with an excuse waiting start unchecked. Tap one to change the amount or reason, or remove it. **Post N fines · $X** pushes each brother.
+7. **Add a fine** by hand (goes to drafts) and **Draft now**.
+
+**MyGreek (Manage fines › MyGreek; C and D)**
+8. **Open in MyGreek** rows go straight to MyGreek's Balances, Charges and Payments pages.
+9. Tap a posting: **Charge in MyGreek** lists who owes what, one group per amount, with **Copy these names** and the charge name to use (like "12/7 Fine"). In MyGreek: Charges › Create Charge (that name, that amount), then Charge Members and pick them.
+10. **Upload MyGreek report**: in MyGreek, Balances › Member Charges › Export (best), or Member Balances or Payments › Export. Upload the CSV, check the columns (guessed for you), the report date, and each brother's match, then **Import**. Failed payments are left out. Importing the same file twice changes nothing.
+
+**Appeals (Finance Committee: the Resources committee with "Finance" in its name; the C if there is none)**
+11. Manage fines › Appeals: tap one, **Keep / Lower / Remove**, a note. You can't decide your own.
+
+**Owed and flags (A, B, C, D)**
+12. Owed: everyone with unpaid fines or a MyGreek balance, red first. Tap a brother: why he's flagged, **Mark paid** (C or D) or **Remove fine** (C), **Give an extension** (D: red turns yellow until that day), **Look him up in MyGreek**.
+13. Admin › People shows a red or yellow dot next to flagged brothers; his page lists the reasons.
+14. More: due date reminders (C or D add, change, remove), **Who lives in the house** (A, B, D or the H), extensions, settings.
+
+**Choices Claude made on its own**
+- **Who does what:** the C posts fines and decides excuses (cleanings too); the D uploads reports, marks payments and gives extensions (the C can upload and mark paid too); A and B see everything but only read; appeals go to the Finance Committee.
+- **What gets fined:** only mandatory events with check-in and a fine amount, and cleanings. Missing = the event's fine; cleanings $10, $20, $30 by the semester count; 15+ minutes late = half the fine (rounded up). Not signing up for enough cleanings in a month is fined after the month ends.
+- **Chapter:** an event whose type or title says "chapter": the first unexcused absence and the first tardy each semester are free (recorded, not charged).
+- **Drafts wait 3 hours** after an event ends, so runners can fix check-ins first. Marking someone present by hand drops his draft.
+- **Appeals:** one per fine, within 7 days of posting. A fine isn't doubled when the window closes.
+- **Reminders** at 10 AM: unpaid fines every Monday; each due date 3 days before and on the day. Spring dues dates were added (Mar 3, Apr 21).
+- **Flags:** red = a fine unpaid more than 30 days, or anything past due in MyGreek; yellow = owes anything; an extension turns red to yellow.
+- **MyGreek has no file import and no API** (checked in MyGreek on Dec 8), so the app makes the "who to charge" list per amount and reads MyGreek's exports. Name fines with "Fine" in MyGreek so the report can tell them apart. A $0 balance marks fines paid only if they were posted before the report's day (they may not be charged in MyGreek yet). With the Member Charges export, his oldest fines are marked paid until what's left matches his open fine charges. Leftover payment credit doesn't carry to later fines.
+- **Pay in MyGreek** links to app.mygreek.us; the C or D can change it in More › Settings.

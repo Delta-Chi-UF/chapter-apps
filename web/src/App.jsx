@@ -69,7 +69,7 @@ function readLink(href) {
   return {
     event: q.get('event'), poll: q.get('poll'), availability: q.get('availability'),
     admin: q.get('admin'), inbox: q.get('inbox'), tab: q.get('tab'), resource: q.get('resource'),
-    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'), alarm: q.get('alarm'),
+    dodgegame: q.get('dodgegame'), diegame: q.get('diegame'), post: q.get('post'), alarm: q.get('alarm'), money: q.get('money'),
     checkin: parseCheckin(q.toString()),
   };
 }
@@ -132,6 +132,7 @@ function Main({ me, refreshMe }) {
     else if (l.dodgegame) go('dodge-games', { dodgegame: Number(l.dodgegame) });
     else if (l.diegame) go('die-games', { diegame: l.diegame });
     else if (l.admin && me.perms.admin) go('admin', { admin: l.admin });
+    else if (l.money) go('profile', { money: l.money });
     else if (l.alarm) refreshMe().then(() => setAlarmOpen(true));
     else if (l.inbox) setInboxOpen(true);
     else if (l.tab) go(l.tab);

@@ -7,6 +7,7 @@ import { photoUrl } from '../../auth.js';
 import { sendSystemNotification } from '../../notify.js';
 import { visFilter } from './events.js';
 import { audienceIds } from './extras.js';
+import { myExcuse, redraftOne } from '../../fines.js';
 import { dateKey, fmtTime, fmtDate } from '../../../shared/time.js';
 
 export const WINDOW_SEC = 30;
@@ -174,11 +175,14 @@ async function attendanceView(ctx) {
   const a = await access(ctx, e);
   const day = await cleaningDay(db, e.id);
   const ids = await expectedIds(db, e);
-  const [{ results: rows }, { results: runners }, spot] = await Promise.all([
+  const [{ results: rows }, { results: runners }, spot, { results: excusedRows }, excuse] = await Promise.all([
     db.prepare('SELECT a.*, m.name AS marked_name FROM attendance a LEFT JOIN users m ON m.id = a.marked_by WHERE a.event_id = ?').bind(e.id).all(),
     db.prepare('SELECT r.user_id, u.name FROM event_runners r JOIN users u ON u.id = r.user_id WHERE r.event_id = ? ORDER BY u.name COLLATE NOCASE').bind(e.id).all(),
     spotFor(db, e),
+    db.prepare("SELECT user_id FROM excuses WHERE event_id = ? AND status = 'approved'").bind(e.id).all(),
+    myExcuse(db, e.id, ctx.user.id),
   ]);
+  const excused = new Set(excusedRows.map((x) => x.user_id));
   const byUser = new Map(rows.map((r) => [r.user_id, r]));
   const allIds = [...new Set([...ids, ...(a.see ? rows.map((r) => r.user_id) : [])])];
   const { results: users } = allIds.length
@@ -194,7 +198,7 @@ async function attendanceView(ctx) {
     return {
       id: u.id, name: u.name || u.email.split('@')[0], photo_url: photoUrl(u), expected: expected.has(u.id),
       ...(showStatus ? {
-        status: r ? r.status : expected.has(u.id) && ended ? 'missed' : null,
+        status: r ? r.status : excused.has(u.id) ? 'excused' : expected.has(u.id) && ended ? 'missed' : null,
         checked_in_at: r ? r.checked_in_at : null, minutes_late: r ? r.minutes_late : 0, how: r ? r.how : null,
         marked_by: r && r.marked_name ? firstName(r.marked_name) : null,
       } : {}),
@@ -205,7 +209,9 @@ async function attendanceView(ctx) {
   return {
     checkin: !!e.checkin, cleaning: !!day, people,
     expected_count: ids.length, in_count: rows.filter((r) => expected.has(r.user_id)).length, extra_count: rows.filter((r) => !expected.has(r.user_id)).length,
-    me: { expected: expected.has(me), status: mine ? mine.status : null, minutes_late: mine ? mine.minutes_late : 0, checked_in_at: mine ? mine.checked_in_at : null },
+    me: { expected: expected.has(me), status: mine ? mine.status : null, minutes_late: mine ? mine.minutes_late : 0, checked_in_at: mine ? mine.checked_in_at : null,
+      excuse, can_excuse: expected.has(me) && (!!e.mandatory || !!day) && Date.now() < Date.parse(e.start_at) },
+    excused_count: a.see ? ids.filter((i) => excused.has(i) && !byUser.has(i)).length : undefined,
     open: !!e.checkin && Date.now() >= w.from && Date.now() <= w.to, opens_at: new Date(w.from).toISOString(), ended,
     can_run: a.run, can_assign: a.assign, can_see: a.see, is_runner: a.runner,
     can_set_house: holds(ctx, 'A', 'B'),
@@ -241,6 +247,7 @@ async function mark(ctx) {
       summary: `${firstName(ctx.user.name)} marked ${u.name} ${what} at ${e.title}`, undoable: true,
     }),
   ]);
+  await redraftOne(db, e, userId);
   return { ok: true };
 }
 

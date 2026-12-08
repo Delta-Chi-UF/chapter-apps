@@ -23,8 +23,10 @@ import { announceRoutes, bulletinCron } from './apps/announce/announce.js';
 import { homeRoutes } from './home.js';
 import { alarmRoutes } from './alarm.js';
 import { scheduleRoutes, calendarsCron } from './schedules.js';
+import { fineRoutes } from './fines.js';
+import { moneyRoutes, moneyCron } from './money.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
@@ -107,5 +109,7 @@ export default {
     execCtx.waitUntil(calendarsCron(env).catch((e) => console.error('calendars cron', e)));
     // Bulletin reminder: every 15 minutes is plenty for a 2-day timer.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bulletinCron(env).catch((e) => console.error('bulletin cron', e)));
+    // Fines: draft from attendance, then the 10 AM fines and dues reminders.
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(moneyCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('money cron', e)));
   },
 };

@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp, BellButton } from './App.jsx';
 import { api, resizeImage, loadCommittees, getTheme, setTheme } from './lib.js';
 import { LinkOldAccount } from './Auth.jsx';
 import { YourWeek } from './Week.jsx';
 import { AlarmStart } from './Alarm.jsx';
 import { SchedulePage } from './Schedule.jsx';
+import { MoneyPage } from './Money.jsx';
 import { Icon, Avatar, Sheet, ActionSheet, Row, Screen, Spinner, Segmented, Toggle, useLoad } from './ui.jsx';
 
 export default function Profile() {
-  const { me, refreshMe, toast } = useApp();
+  const { me, refreshMe, toast, focus, clearFocus } = useApp();
   const u = me.user;
+  const [money, setMoney] = useState(null);
+  useEffect(() => { if (focus && focus.money) { setMoney(focus.money); clearFocus(); } }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState({ name: u.name, grad_year: u.grad_year || '', pledge_class_id: u.pledge_class_id || '', phone: u.phone || '' });
   const [link, setLink] = useState(false);
   const { data: classes } = useLoad(() => api('/api/pledge-classes'), []);
@@ -68,9 +71,15 @@ export default function Profile() {
         <div className="muted small">{u.email}</div>
       </div>
 
-      {(u.member === 'active' || me.canAlarm) && (
+      {(u.member === 'active' || me.canAlarm || (me.money && (me.money.manage || me.money.owed > 0))) && (
         <div className="list">
           {u.member === 'active' && <Row label="Your week" icon="check" onClick={() => setWeekOpen(true)} chevron />}
+          {me.money && (u.member === 'active' || me.money.manage || me.money.owed > 0) && (
+            <button className="row" onClick={() => setMoney('1')}><Icon name="money" className="ico" />
+              <div className="grow">Fines and dues</div>
+              {me.money.owed > 0 && <span className="val">${me.money.owed}</span>}
+              {me.money.todo > 0 && <span className="count-pill">{me.money.todo}</span>}<Icon name="right" className="chev" /></button>
+          )}
           {me.canAlarm && !me.alarm && (
             <button className="row" onClick={() => setAlarm(true)}><Icon name="bell" className="ico" /><div className="grow" style={{ color: '#ff3b30', fontWeight: 600 }}>Emergency alarm</div><Icon name="right" className="chev" /></button>
           )}
@@ -150,6 +159,7 @@ export default function Profile() {
       )}
       {sync && <CalendarSync onClose={() => setSync(false)} />}
       {sched && <SchedulePage onBack={() => setSched(false)} />}
+      {money && <MoneyPage key={money} startManage={money === 'manage'} onBack={() => setMoney(null)} />}
       {weekOpen && <YourWeek back="Profile" onBack={() => setWeekOpen(false)} />}
       {alarm && <AlarmStart refreshMe={refreshMe} toast={toast} onClose={() => setAlarm(false)} onStarted={() => setAlarm(false)} />}
       {logout && (

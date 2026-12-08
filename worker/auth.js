@@ -11,6 +11,7 @@ import { setupState, profileFields } from './members.js';
 import { announceBadges, canBulletin } from './apps/announce/announce.js';
 import { currentAlarm, alarmView } from './alarm.js';
 import { bannersFor } from './apps/calendar/extras.js';
+import { moneyMe } from './fines.js';
 
 const COOKIE = '__Secure-dc_session';
 const YEAR = 365 * 24 * 3600;
@@ -301,7 +302,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -320,6 +321,7 @@ async function me(ctx) {
     u.member === 'active' ? canBulletin(ctx) : false,
     currentAlarm(db),
     bannersFor(ctx),
+    moneyMe(ctx),
   ]);
   return {
     user: {
@@ -340,6 +342,8 @@ async function me(ctx) {
     // Today's event-day banners (the app shows each from its time until the event starts).
     banners,
     housing: { level: housing },
+    // Fines and dues: what he owes, the manage page (A, B, C, D, Finance Committee) and its to-do count.
+    money,
     categories: cats.results,
     settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,

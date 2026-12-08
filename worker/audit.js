@@ -17,6 +17,8 @@ const TABLES = {
   attendance: { key: ['event_id', 'user_id'] },
   cleaning_months: { key: ['month'] },
   cleaning_signups: { key: ['day_id', 'user_id'] },
+  fines: { key: ['id'] },
+  money_extensions: { key: ['user_id'] },
   invites: { key: ['email'], ignore: ['used_at'] },
   roles: { key: ['id'], cols: ['enabled'] },
   school_days: { key: ['date'] },

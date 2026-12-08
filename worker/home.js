@@ -2,6 +2,7 @@ import { now, firstName } from './lib.js';
 import { myEvents, cleaningFor } from './apps/calendar/extras.js';
 import { openPollCount } from './apps/calendar/polls.js';
 import { announceBadges } from './apps/announce/announce.js';
+import { finesDue } from './money.js';
 import { todayKey, startOfWeek, addDays, localToIso } from '../shared/time.js';
 
 // Data for the main app's Home: the announcements area and the Your week card.
@@ -13,13 +14,14 @@ export async function weekData(ctx) {
   const db = ctx.env.DB, u = ctx.user;
   const from = startOfWeek(todayKey());
   const to = addDays(from, 7);
-  const [events, cleaning, waiting, repairs] = await Promise.all([
+  const [events, cleaning, waiting, repairs, fines] = await Promise.all([
     myEvents(db, ctx.perms, u.id, now(), localToIso(`${to}T00:00`), 50),
     cleaningFor(ctx),
     openPollCount(db, u.id),
     db.prepare("SELECT id, body FROM housing_repairs WHERE status = 'open' AND assigned_to = ? ORDER BY created_at").bind(u.id).all(),
+    finesDue(db, u.id),
   ]);
-  return { from, to, events, cleaning, waiting, repairs: repairs.results };
+  return { from, to, events, cleaning, waiting, repairs: repairs.results, fines };
 }
 
 async function week(ctx) {

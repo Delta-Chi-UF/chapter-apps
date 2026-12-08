@@ -575,6 +575,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   sql(`UPDATE users SET setup_round = 0 WHERE id = ${fid}`);
   check('raising setup_round sends everyone through setup again', (await fresh.get('/api/me')).data.setup.needed === true);
   await fresh.post('/api/me/setup', { name: 'Fred Fresh', phone: '3525550111', grad_year: GY, pledge_class_id: cid });
+  sql(`UPDATE users SET grad_year = 2000 WHERE grad_year = ${GY} AND id != ${fid}`); // earlier runs may have used this year
   check('graduate preview counts the class', (await admin.post('/api/admin/members/graduate', { grad_year: GY, preview: true })).data.n === 1);
   check('graduate moves the class to Alumni', (await admin.post('/api/admin/members/graduate', { grad_year: GY })).data.n === 1
     && (await fresh.get('/api/me')).data.user.member === 'alumni');
@@ -990,6 +991,182 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
     check('a real Google Calendar link is read', (await bro2.get('/api/me/schedule')).data.calendars.some((c) => c.host === 'calendar.google.com' && !c.last_error));
     await bro2.del(`/api/me/calendars/${g.data.id}`);
   } else console.log('SKIP  real calendar link (no internet?)', JSON.stringify(g.data));
+}
+
+// ---- phase 8: fines, excuses, appeals, MyGreek report, reminders, flags ----
+{
+  const { isoToLocal, nyToUtc, todayKey } = await import('../shared/time.js');
+  sql(`DELETE FROM rate_limits; UPDATE settings SET value = '2020-01-01' WHERE key = 'fines_from'; DELETE FROM fine_appeals; DELETE FROM fines; DELETE FROM excuses;
+    DELETE FROM money_payments; DELETE FROM money_balances; DELETE FROM money_extensions; DELETE FROM money_reports; DELETE FROM fine_batches;
+    INSERT OR REPLACE INTO invites (email, role_ids, created_at) VALUES ('${email('cee')}', (SELECT json_group_array(id) FROM roles WHERE key = 'C'), '2026-01-01T00:00:00Z');`);
+  const cee = await signup('Cal Cee', email('cee'));
+  const idOf = async (c) => (await c.get('/api/me')).data.user.id;
+  const [broId, askerId, socialId, ceeId, adminId] = await Promise.all([idOf(bro2), idOf(asker), idOf(social), idOf(cee), idOf(admin)]);
+  const fin = await admin.post('/api/resources', { kind: 'people', section: 'Committees', title: `Finance Committee ${run}`, members: [{ user_id: socialId, label: 'Chair' }] });
+  check('A sets up the Finance Committee', fin.status === 200, JSON.stringify(fin.data));
+  const at = (min) => isoToLocal(new Date(Date.now() + min * 60000).toISOString()).slice(0, 16);
+  const mk = (title, min) => admin.post('/api/events', { title, category_id: 3, start: at(min), end: at(min + 60), mandatory: true, checkin: true, fine_amount: 10 });
+  const ev1 = (await mk(`Chapter ${run}`, 120)).data.id, ev2 = (await mk(`Chapter two ${run}`, 300)).data.id, ev3 = (await mk(`Chapter three ${run}`, 400)).data.id;
+
+  // Excuses: open until the event starts, decided by the C.
+  check('an excuse needs class, test or other', (await bro2.put(`/api/events/${ev1}/excuse`, { reason: 'busy', note: 'x' })).status === 400);
+  const ex = await bro2.put(`/api/events/${ev1}/excuse`, { reason: 'class', note: 'Lab until 8 PM', photo: 'data:image/jpeg;base64,/9j/4AAQ' });
+  check('a brother sends an excuse', ex.status === 200 && ex.data.excuse.status === 'pending' && ex.data.excuse.has_photo, JSON.stringify(ex.data));
+  check('the C gets a push', (await cee.get('/api/inbox')).data.some((n) => n.title === 'New excuse'));
+  check('his excuse comes with the event', (await bro2.get(`/api/events/${ev1}/attendance`)).data.me.excuse.reason === 'class');
+  check('another brother cannot see the photo', (await asker.get(`/api/excuses/${ex.data.excuse.id}/photo`)).status === 403);
+  check('he can take it back while pending', (await asker.put(`/api/events/${ev1}/excuse`, { reason: 'other', note: 'Sick today' })).status === 200
+    && (await asker.del(`/api/events/${ev1}/excuse`)).status === 200);
+  check('brothers cannot decide excuses', (await bro2.post(`/api/excuses/${ex.data.excuse.id}/decide`, { approve: true })).status === 403);
+  check('the C approves it and he is told', (await cee.post(`/api/excuses/${ex.data.excuse.id}/decide`, { approve: true, note: 'OK' })).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Excuse approved'));
+  check('a decided excuse cannot be changed', (await bro2.put(`/api/events/${ev1}/excuse`, { reason: 'test', note: 'Exam' })).status === 409);
+
+  // Both chapters happen (moved into the past): asker 20 min late, the C 5 min late (no fine), Sam present.
+  const ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  sql(`UPDATE events SET start_at = '${ago(30)}', end_at = '${ago(29)}' WHERE id = ${ev1}; UPDATE events SET start_at = '${ago(6)}', end_at = '${ago(5)}' WHERE id = ${ev2}; UPDATE events SET start_at = '${ago(4)}', end_at = '${ago(3.5)}' WHERE id = ${ev3};
+    INSERT INTO attendance (event_id, user_id, status, checked_in_at, minutes_late, how) VALUES
+      (${ev1}, ${socialId}, 'present', '${ago(30)}', 0, 'scan'), (${ev2}, ${socialId}, 'present', '${ago(6)}', 0, 'scan'), (${ev3}, ${socialId}, 'present', '${ago(4)}', 0, 'scan'),
+      (${ev1}, ${askerId}, 'late', '${ago(30)}', 20, 'scan'), (${ev2}, ${askerId}, 'late', '${ago(6)}', 25, 'scan'),
+      (${ev1}, ${ceeId}, 'late', '${ago(30)}', 5, 'scan');`);
+  check('excuses close when the event starts', (await asker.put(`/api/events/${ev2}/excuse`, { reason: 'test', note: 'Exam' })).status === 409);
+  check('brothers cannot draft fines', (await bro2.post('/api/fines/draft-now')).status === 403);
+  const dn = await cee.post('/api/fines/draft-now');
+  check('the C drafts fines from attendance', dn.status === 200 && dn.data.drafted > 0, JSON.stringify(dn.data));
+  check('the C is told there are fines to review', (await cee.get('/api/inbox')).data.some((n) => n.title === 'Fines to review'));
+  check('brothers cannot see the fines list', (await bro2.get('/api/fines/manage')).status === 403);
+  const mg = (await cee.get('/api/fines/manage')).data;
+  const d = (uid, ev) => mg.drafts.find((f) => f.user_id === uid && f.event_id === ev);
+  check('an excused brother gets no fine', !d(broId, ev1), JSON.stringify(mg.drafts.filter((f) => f.user_id === broId)));
+  check("an excused miss doesn't use up the free one", !d(broId, ev2));
+  check('a missed chapter is drafted at the event fine', d(broId, ev3) && d(broId, ev3).amount === 10 && d(broId, ev3).kind === 'missed');
+  check('the first chapter tardy of the semester is free', !d(askerId, ev1) && d(askerId, ev2) && d(askerId, ev2).amount === 5 && d(askerId, ev2).kind === 'late',
+    JSON.stringify(mg.drafts.filter((f) => f.user_id === askerId)));
+  check('the first chapter absence of the semester is free', !d(adminId, ev1) && d(adminId, ev2) && d(adminId, ev2).amount === 10);
+  check('under 15 minutes late is no fine', !d(ceeId, ev1) && !d(socialId, ev1));
+  check('drafting twice makes nothing new', (await cee.post('/api/fines/draft-now')).data.drafted === 0);
+  check('marking him present by hand drops his draft', (await admin.put(`/api/events/${ev2}/attendance/${adminId}`, { status: 'present' })).status === 200
+    && !(await cee.get('/api/fines/manage')).data.drafts.some((f) => f.user_id === adminId && f.event_id === ev2));
+  const mine2 = d(broId, ev3);
+  check('only the C changes fines', (await dee.put(`/api/fines/${mine2.id}`, { amount: 8 })).status === 403);
+  check('the C changes a draft', (await cee.put(`/api/fines/${d(askerId, ev2).id}`, { amount: 4, reason: 'Late to chapter' })).status === 200);
+  const man = await cee.post('/api/fines', { user_id: broId, amount: 20, reason: 'No composite picture' });
+  check('the C adds a fine by hand', man.status === 200 && man.data.id > 0);
+  check('drafts are invisible to the brother', (await bro2.get('/api/money/me')).data.fines.length === 0);
+  const ours = [broId, askerId, adminId, ceeId, socialId];
+  const ids = (await cee.get('/api/fines/manage')).data.drafts.filter((f) => ours.includes(f.user_id)).map((f) => f.id);
+  const post = await cee.post('/api/fines/post', { ids });
+  check('the C posts them', post.status === 200 && post.data.posted === ids.length && post.data.batch_id > 0, JSON.stringify(post.data));
+  check('posting twice is refused', (await cee.post('/api/fines/post', { ids })).status === 409);
+  const csv = await fetch(`${BASE}/api/fines/batches/${post.data.batch_id}/csv`, { headers: { cookie: dee.cookie } });
+  check('the D downloads the list for MyGreek', csv.status === 200 && /Name,Email,Amount,Reason/.test(await csv.text()));
+  const bj = await dee.get(`/api/fines/batches/${post.data.batch_id}`);
+  check('the posting is grouped by amount for charging in MyGreek', bj.status === 200 && / Fine$/.test(bj.data.charge_name)
+    && bj.data.groups.length >= 2 && bj.data.groups.every((g, i, a) => i === 0 || a[i - 1].amount > g.amount), JSON.stringify(bj.data).slice(0, 300));
+  check('brothers cannot see a posting', (await bro2.get(`/api/fines/batches/${post.data.batch_id}`)).status === 403);
+  await new Promise((r) => setTimeout(r, 300));
+  check('each brother gets one push', (await bro2.get('/api/inbox')).data.some((n) => /^2 new fines/.test(n.title)));
+  const my = (await bro2.get('/api/money/me')).data;
+  check('he sees his fines, what he owes and the appeal window', my.fines.length === 2 && my.owed === 30 && my.fines.every((f) => f.can_appeal), JSON.stringify(my).slice(0, 300));
+  check('Your week shows fines due', (await bro2.get('/api/me/week')).data.fines.total === 30);
+  check('/api/me carries what he owes', (await bro2.get('/api/me')).data.money.owed === 30);
+  check('the C has a to-do count', (await cee.get('/api/me')).data.money.manage === true);
+
+  // Appeals: within a week, decided by the Finance Committee.
+  const f10 = my.fines.find((f) => f.amount === 10);
+  check('he appeals a fine', (await bro2.post(`/api/fines/${f10.id}/appeal`, { text: 'I was there, my phone died' })).status === 200);
+  check('only once', (await bro2.post(`/api/fines/${f10.id}/appeal`, { text: 'Again please' })).status === 409);
+  check("he can't appeal someone else's fine", (await asker.post(`/api/fines/${f10.id}/appeal`, { text: 'Hello there' })).status === 403);
+  check('the Finance Committee gets a push', (await social.get('/api/inbox')).data.some((n) => n.title === 'New fine appeal'));
+  const ap = (await social.get('/api/fines/manage')).data.appeals.find((a) => a.fine_id === f10.id);
+  check('the committee sees the appeal', !!ap && ap.status === 'pending');
+  check('the C is not on the committee', (await cee.post(`/api/appeals/${ap.id}/decide`, { outcome: 'voided' })).status === 403);
+  check('the committee lowers it', (await social.post(`/api/appeals/${ap.id}/decide`, { outcome: 'reduced', amount: 5, note: 'Half off' })).status === 200
+    && (await bro2.get('/api/money/me')).data.owed === 25 && (await bro2.get('/api/inbox')).data.some((n) => /^Appeal decided/.test(n.title)));
+  const f20 = my.fines.find((f) => f.amount === 20);
+  sql(`UPDATE fines SET posted_at = '${ago(24 * 40)}' WHERE id = ${f20.id};`);
+  check('the appeal window closes after a week', (await bro2.post(`/api/fines/${f20.id}/appeal`, { text: 'Too late now' })).status === 409);
+
+  // Flags: yellow owes, red = a fine older than 30 days; an extension from the D clears red.
+  check('brothers cannot see flags', (await bro2.get('/api/money/flags')).status === 403);
+  const fl = (await admin.get('/api/money/flags')).data;
+  check('a 40-day-old fine is a red flag with a reason', fl[broId] && fl[broId].level === 'red' && fl[broId].why.length > 0, JSON.stringify(fl[broId]));
+  check('a new fine is a yellow flag', fl[askerId] && fl[askerId].level === 'yellow');
+  check('only the D gives extensions', (await cee.put(`/api/money/extensions/${broId}`, { until: day(20) })).status === 403);
+  check('the D gives an extension and he is told', (await dee.put(`/api/money/extensions/${broId}`, { until: day(20), note: 'Payment plan' })).status === 200
+    && (await admin.get('/api/money/flags')).data[broId].level === 'yellow' && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Payment extension'));
+
+  // MyGreek report: payments go in his log; a fine payment pays his oldest fines; a $0 balance clears the rest.
+  const rcsv = `Member Name,Email,Amount Paid,Payment Date,Description,Balance\nRyan Ramirez,${email('bro')},$20.00,${todayKey()},Fine payment,15.00\nNobody Here,nobody@example.test,5,${todayKey()},Dues,0\nBad Row,,abc,,,\n`;
+  check('brothers cannot upload the report', (await bro2.post('/api/money/report/preview', { csv: rcsv })).status === 403);
+  const pv = (await dee.post('/api/money/report/preview', { csv: rcsv })).data;
+  const rp = pv.people.find((p) => p.email === email('bro'));
+  check('the preview guesses the columns and matches by email', pv.map.amount === 2 && pv.map.balance === 5 && rp.match && rp.match.id === broId
+    && rp.payments[0].cents === 2000 && rp.balance_cents === 1500 && pv.errors.length === 1, JSON.stringify(pv).slice(0, 400));
+  check('an unknown name is left unmatched', pv.people.find((p) => p.name === 'Nobody Here').match === null);
+  const imp = { people: [{ user_id: broId, payments: rp.payments, balance_cents: rp.balance_cents }], as_of: todayKey(), apply: 'fine_rows', file_name: 'report.csv' };
+  const im = await dee.post('/api/money/report/import', imp);
+  check('the D imports it: the $20 fine payment pays his oldest fine', im.status === 200 && im.data.payments === 1 && im.data.fines_paid === 1, JSON.stringify(im.data));
+  check('the same report again adds nothing', (await dee.post('/api/money/report/import', imp)).data.payments === 0);
+  const my2 = (await bro2.get('/api/money/me')).data;
+  check('he sees his payment, MyGreek balance and the report date', my2.payments.length === 1 && my2.balance.cents === 1500 && my2.updated === todayKey() && my2.owed === 5,
+    JSON.stringify(my2).slice(0, 300));
+  await dee.post('/api/money/report/import', { people: [{ user_id: broId, payments: [], balance_cents: 0 }], as_of: todayKey(), apply: 'none' });
+  check("a $0 balance doesn't pay a fine posted today (it may not be charged in MyGreek yet)", (await bro2.get('/api/money/me')).data.owed === 5);
+  sql(`UPDATE fines SET posted_at = '${ago(48)}' WHERE user_id = ${broId} AND status = 'posted';`);
+  await dee.post('/api/money/report/import', { people: [{ user_id: broId, payments: [], balance_cents: 0 }], as_of: todayKey(), apply: 'none' });
+  check('a $0 balance marks the rest paid', (await bro2.get('/api/money/me')).data.owed === 0);
+  const f5 = (await bro2.get('/api/money/me')).data.fines.find((f) => f.status === 'paid');
+  check('the D can take a payment back', (await dee.post(`/api/fines/${f5.id}/paid`, { paid: false })).status === 200
+    && (await dee.post(`/api/fines/${f5.id}/paid`, { paid: true })).status === 200);
+  const ask = (await asker.get('/api/money/me')).data.fines[0];
+  check('the C removes a posted fine and he is told', (await cee.del(`/api/fines/${ask.id}`)).status === 200
+    && (await asker.get('/api/money/me')).data.fines[0].status === 'void' && (await asker.get('/api/inbox')).data.some((n) => n.title === 'Fine removed'));
+  check('fine changes go in edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'fine.post'));
+
+  // MyGreek's own exports (app.mygreek.us): Payments, Balances › Member Balances, Balances › Member Charges.
+  const payCsv = 'Amount,Status,Payment Method,Charges,Member,Date,Description,Estimated Arrival,Decline Reason\n'
+    + '$10.00,Failed,Visa 3527,12/7 Fine,Pat Payer,"Dec 8, 2026, 6:03 AM",Balance Payment - Payment Link,-,Card declined\n'
+    + '"$1,272.50",Succeeded,ACH 5511,"12/7 Fine, December Rent (Single)",Pat Payer,"Dec 7, 2026, 10:44 AM",Balance Payment - Payment Link,"Dec 9, 2026",\n';
+  const pp = (await dee.post('/api/money/report/preview', { csv: payCsv })).data;
+  const ppp = pp.people[0];
+  check('MyGreek payments: failed ones are left out, columns and dates are read', pp.skipped === 1 && pp.map.amount === 0 && pp.map.status === 1 && pp.map.desc === 3
+    && pp.map.name === 4 && ppp.payments.length === 1 && ppp.payments[0].cents === 127250 && ppp.payments[0].date === '2026-12-07', JSON.stringify(pp).slice(0, 500));
+  const balCsv = 'Name,Balance,Payment Plan,Last Payment,Type,Active\nPat Payer,"$3,333.00",No plan,"$420.00 on Nov 17, 2026, 12:43 AM",Member,Active\n';
+  const pb = (await dee.post('/api/money/report/preview', { csv: balCsv })).data;
+  check('MyGreek member balances: Payment Plan is not taken for an amount', pb.map.amount === null && pb.map.balance === 1 && pb.people[0].balance_cents === 333300
+    && pb.errors.length === 0, JSON.stringify(pb).slice(0, 400));
+  const chCsv = 'Member Name,Charge Name,Balance,Payment Plan\nPat Payer,12/1 Fine,$15.00,No plan\nPat Payer,December Rent (Single),$625.00,No plan\nPat Payer,11/6 Cleaning Fine,$0.00,No plan\n';
+  const pc = (await dee.post('/api/money/report/preview', { csv: chCsv })).data;
+  const pcp = pc.people[0];
+  check('MyGreek member charges: balances add up and open fine charges are counted', pc.map.name === 0 && pc.map.desc === 1 && pc.map.balance === 2
+    && pcp.balance_cents === 64000 && pcp.fine_balance_cents === 1500, JSON.stringify(pc).slice(0, 400));
+  const fa = await cee.post('/api/fines', { user_id: broId, amount: 10, reason: `Older fine ${run}` });
+  const fb = await cee.post('/api/fines', { user_id: broId, amount: 15, reason: `Newer fine ${run}` });
+  await cee.post('/api/fines/post', { ids: [fa.data.id, fb.data.id] });
+  sql(`UPDATE fines SET posted_at = '${ago(72)}' WHERE id = ${fa.data.id}; UPDATE fines SET posted_at = '${ago(48)}' WHERE id = ${fb.data.id};`);
+  const imc = await dee.post('/api/money/report/import', { people: [{ user_id: broId, payments: [], balance_cents: pcp.balance_cents, fine_balance_cents: pcp.fine_balance_cents }], as_of: todayKey(), apply: 'none' });
+  const my3 = (await bro2.get('/api/money/me')).data;
+  check('open fine charges in MyGreek: his oldest fines are paid until what is left matches', imc.status === 200 && my3.owed === 15
+    && my3.fines.find((f) => f.id === fa.data.id).status === 'paid', JSON.stringify(imc.data));
+
+  // Reminders at 10 AM: a deadline due today pushes everyone; house-only ones only the brothers in the house.
+  check('only A, B, D and H set who lives in the house', (await cee.put('/api/money/house', { user_ids: [askerId] })).status === 403);
+  check('the D sets who lives in the house', (await dee.put('/api/money/house', { user_ids: [askerId] })).status === 200);
+  const dl = await dee.post('/api/money/deadlines', { title: `Rent ${run}`, due_on: todayKey(), audience: 'house', days_before: 3 });
+  check('the D adds a rent reminder', dl.status === 200);
+  check('brothers cannot add reminders', (await bro2.post('/api/money/deadlines', { title: 'x', due_on: todayKey() })).status === 403);
+  const [y, m, dd] = todayKey().split('-').map(Number);
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${+new Date(nyToUtc(y, m, dd, 10, 0))}`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check('the rent reminder reaches the brothers in the house only', (await asker.get('/api/inbox')).data.some((n) => n.title === `Due today: Rent ${run}`)
+    && !(await bro2.get('/api/inbox')).data.some((n) => n.title === `Due today: Rent ${run}`));
+  check('he sees house reminders on his page', (await asker.get('/api/money/me')).data.deadlines.some((x) => x.title === `Rent ${run}`)
+    && !(await bro2.get('/api/money/me')).data.deadlines.some((x) => x.title === `Rent ${run}`));
+  check('the C saves the MyGreek link', (await cee.put('/api/fines/settings', { mygreek_url: 'https://example.test/pay' })).status === 200
+    && (await bro2.get('/api/money/me')).data.mygreek_url === 'https://example.test/pay');
+  check('the link must be https', (await cee.put('/api/fines/settings', { mygreek_url: 'javascript:alert(1)' })).status === 400);
+  sql(`UPDATE settings SET value = '2027-01-18' WHERE key = 'fines_from';`);
 }
 
 // ---- deactivation ----

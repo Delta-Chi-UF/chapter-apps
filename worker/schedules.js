@@ -161,7 +161,7 @@ export async function calendarsCron(env) {
 const needA = (ctx) => { if (!holds(ctx, 'A')) throw new HttpError(403, 'Only the A imports class schedules'); };
 const needExec = (ctx) => { if (!ctx.perms.isExec && !ctx.perms.admin) throw new HttpError(403, 'Exec only'); };
 
-function csvRows(text) {
+export function csvRows(text) {
   const rows = [];
   let row = [], cell = '', q = false;
   for (let i = 0; i < text.length; i++) {

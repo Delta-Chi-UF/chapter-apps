@@ -74,7 +74,7 @@ export function EventDetail({ id, onClose, onEdit, onDuplicate, onChanged, back 
               {ev.reminder_min && <span className="tag"><Icon name="bell" />{REMINDER_OPTS.find((o) => o[0] === ev.reminder_min)?.[1] || 'Reminder'}</span>}
             </div>
           </div>
-          {ev.checkin && <Attendance ev={ev} />}
+          {(ev.checkin || ev.mandatory) && <Attendance ev={ev} />}
           {ev.rsvp && <Rsvp ev={ev} onChanged={changed} />}
           {ev.people_list && (
             <div className="list">

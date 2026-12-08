@@ -30,6 +30,8 @@ web/src/
   Home.jsx            main app Home (the mockup): search (events + Resources), icons in rows of 4 ending in the Games folder, alarm card, Important + Bulletin (/api/home), Your week card, one week of events with ‹ › (weeks cached on the phone in dc-weeks)
   Week.jsx            Your week page and Home card (/api/me/week)
   Alarm.jsx           Emergency alarm: red bar on every screen + its sheet (AlarmBar, in App.jsx), start sheet in Profile (AlarmStart)
+  Money.jsx           Profile › Fines and dues (MoneyPage) and the event excuse row (ExcuseRow)
+  MoneyManage.jsx     Manage fines: Review, Appeals, Owed, MyGreek (charge lists, report import), More
   Auth.jsx            log in, sign up, join links, forgot password, profile setup, notification gate
   Profile.jsx         profile, test push, calendar sync link, password, log out (shared tab)
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
@@ -48,6 +50,8 @@ worker/
   admin.js            admin API (people, invites, join links, roles, resets, groups, settings, school days)
   home.js             /api/home (Home's announcements area + Your week) and /api/me/week (weekData)
   alarm.js            Emergency alarm: A/B/F start (confirm:true), message, clear; /api/me returns alarm + canAlarm
+  fines.js            fines: drafting (draftCron), posting, appeals, excuses; moneyMe() for /api/me
+  money.js            Fines and dues page, flags, extensions, due dates, who lives in the house, MyGreek report import, reminders (moneyCron)
   members.js          member status, pledge class list, fresh setup, linking an old account (mergeAccounts), holds()
   notify.js           notifications, inbox, push subscribe, sendSystemNotification, cron sends, nightly backup (BACKUP_TABLES)
   audit.js            edit history + undo/redo (TABLES registry)
@@ -63,7 +67,7 @@ shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by
 shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never stored)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0027 (0020–0027 on staging only until the spring release), applied in order; never edit one that has run, add a new number
+migrations/           0001–0028 (0020–0028 on staging only until the spring release), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -73,7 +77,7 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Gates:** no session → `Auth`; no name → `ProfileSetup`; notifications not allowed → `NotifyGate` (skipped on localhost). The main app is locked until notifications are on.
 - **Tab bar:** `[Home/Apps] + <open app's tabs> + Profile + Admin(A/B/C only)`. On Home it's `Home · Profile · Admin`. Inside Calendar it's `Apps · Calendar · Polls · Profile · Admin`. iPhone tab bars fit 5, so **an app may have at most 2 tabs of its own**.
 - **App switching:** `openApp(id, tab?)`, `goHome()`, `go(tabId, focus?)` (opening an app's tab opens that app). Each app's tabs stay mounted once opened, so switching keeps your place. The address bar follows the open app (`/calendar`) via `history.replaceState`, so `/calendar` links and Home Screen installs from that page land in the app.
-- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID` and `?availability=ID` (open Polls inside My events), `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), `?checkin=ID-CODE` (opens Scan and checks in), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
+- **Deep links** (`follow()` in App.jsx): notification links and old links use query strings: `?event=ID`, `?poll=ID` and `?availability=ID` (open Polls inside My events), `?admin=<section>`, `?inbox=1`, `?tab=<tabId>`, `?resource=ID`, `?dodgegame=ID`, `?diegame=ID`, `?post=ID` (Announcements), `?alarm=1` (opens the emergency sheet), `?checkin=ID-CODE` (opens Scan and checks in), `?money=1|manage` (Fines and dues), or a path like `/calendar`. A new app's own link types must be added to `readLink()`/`follow()`.
 - **AppCtx (`useApp()`):** `me` (the `/api/me` payload), `refreshMe`, `toast(msg, 'error'?)`, `go`, `openApp`, `goHome`, `appId`, `focus`/`clearFocus` (hand-off for deep links), `dataVersion`/`bump()` (refetch signal). It also still carries calendar-only values (`cats`, `canEdit`, `openEvent`, `openEventId`). New apps should keep their own state in their own components instead of adding to AppCtx.
 - **BellButton** (exported from App.jsx) goes in the top-right of every tab's title bar.
 
@@ -103,6 +107,17 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Heatmap** (`GET /api/heatmap?week=`, `GET /api/heatmap/slot?week=&day=&slot=`; exec): 7 days × 32 half hours from 8 AM; busy = a class (skipped on `school_days`), a busy block, or a mandatory event's `audienceIds()`. Returns free counts, coverage, the week's events, exams and 8 weeks of exam load. UI in Admin (A/B/C).
 - Fresh setup ends with `SetupCalendars` (optional). `LinkCalendars` works without AppCtx there.
 - **Checks:** the phase 6 block of `scripts/smoke.mjs` (it reads one real public Google Calendar if the internet is up).
+
+## Fines and dues, phase 8 (web/src/Money.jsx, web/src/MoneyManage.jsx, worker/fines.js, worker/money.js, migration 0028)
+
+- **Who:** C (`isC`) drafts, posts, edits and removes fines and decides excuses; D (`isD`) uploads MyGreek reports, marks paid and gives extensions (C can upload and mark paid too); A, B, C, D see everything (`seesMoney`); appeals go to the Finance Committee (`appealDeciders()`: the Resources committee whose title has "Finance", else the C), never their own. Who lives in the house (`users.in_house`, for house-only due dates): A, B, D, H.
+- **Drafting** (`draftCron`, every 15 minutes via `moneyCron`): events that ended 3+ hours ago (within 14 days), mandatory with check-in and `fine_amount` > 0, or cleaning days, on or after the `fines_from` setting (2027-01-18). Each event is claimed once (`events.fines_drafted_at`). Expected (`expectedIds()`) minus approved excuses: missed = event fine (cleanings $10/$20/$30 by semester count), 15+ minutes late = half (ceil). Chapter events (type or title matches /\bchapter\b/): the first unexcused miss and first tardy per semester (`term`) get status `free`. `dedupe` = `ev:<event>:<user>`. Marking attendance by hand calls `redraftOne()`. Short cleaning months (`cleaning_months.short_drafted_at`) are fined after the month. The C gets one "Fines to review" push.
+- **Statuses** (`fines.status`): draft, posted (batch in `fine_batches`, push to each brother), paid (`paid_how` report/hand), void, free. Appeals (`fine_appeals`): once per fine within `APPEAL_DAYS` (7) of posting; upheld/reduced/voided. Excuses (`excuses`): before the event starts, expected brothers of mandatory events or cleanings, optional JPEG proof; approving voids that event's fines for him.
+- **MyGreek** (app.mygreek.us) has no API and no charge import (checked Dec 8). `GET /api/fines/batches/:id` groups a posting by amount with a charge name like "12/7 Fine" for MyGreek's Create Charge › Charge Members; `/csv` downloads it. The manage page links to MyGreek's Balances, Charges and Payments. Report import (`/api/money/report/preview` then `/import`): `guessMap()` reads MyGreek's Payments, Member Balances and Member Charges exports (fields name/first/last/email/amount/date/desc/balance/past_due/status); failed or refunded rows are skipped; balances add up per brother; `fine_balance_cents` = open balance of charges named like "Fine". Import: payments dedupe; fine payments pay oldest fines; a balance ≤ 0, or the fine balance, marks fines posted before the report's day paid. `money_balances` keeps the latest per brother.
+- **Flags** (`computeFlags()`, `GET /api/money/flags`, A/B/C/D): yellow = owes; red = a posted fine older than 30 days or MyGreek past due; an active `money_extensions` row turns red to yellow. Admin › People shows the dot.
+- **Reminders** (`remindersCron`, 10 AM NY hour): Monday fines nudge (claimed via `fines_nudged_day`); `money_deadlines` push `days_before` and on the day (`audience` all or house).
+- **Brother side:** `GET /api/money/me`; `/api/me` returns `money: {owed, manage, todo}`; Your week returns `fines`; deep links `?money=1` (his page) and `?money=manage`. Settings: `fines_from`, `mygreek_url` (default https://app.mygreek.us).
+- **Checks:** the phase 8 block of `scripts/smoke.mjs`.
 
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js + core.js + night.js, shared/rush.js, migrations 0014, 0015, 0027)
 
@@ -180,6 +195,7 @@ Erik Sandler's ranked 1v1 pool ladder, live since 2026-12-07. Tile **Pool** in t
 
 ## Rules to keep
 
+- **D1 limits:** a query takes at most 100 bound values. For lists of ids, bind one JSON string and use `IN (SELECT value FROM json_each(?))`.
 - **Security:** every write needs header `x-dc-csrf: 1` and a matching `Origin` (the `api()` client sends it). Use parameterized SQL only. Validate input on the server with `str/int/bool/dateStr/email` from worker/lib.js. Hide exec-only data in SQL, not just in the UI. Secrets go only in Worker secrets.
 - **Database changes** only through a new numbered file in `migrations/`. Add every new table to `BACKUP_TABLES` in worker/notify.js (sessions and rate_limits are skipped on purpose).
 - **History:** changes users make should write an `audit_log` row with `auditStmt(ctx, {...})` in the same `db.batch`, with a plain-English `summary`. Undo works only for tables listed in `TABLES` in worker/audit.js.

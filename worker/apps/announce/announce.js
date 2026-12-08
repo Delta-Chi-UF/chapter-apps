@@ -52,12 +52,13 @@ async function shape(ctx, rows) {
   const ids = rows.map((p) => p.id);
   const authors = [...new Set(rows.map((p) => p.created_by).filter(Boolean))];
   const pollIds = rows.map((p) => p.poll_id).filter(Boolean);
-  const qs = (a) => a.map(() => '?').join(',');
+  // One JSON value per list: D1 allows at most 100 bound values in a query.
+  const IN = '(SELECT value FROM json_each(?))', js = (a) => JSON.stringify(a);
   const [users, roles, seen, polls, total] = await Promise.all([
-    authors.length ? db.prepare(`SELECT id, name, photo_version, (photo IS NOT NULL) AS has_photo FROM users WHERE id IN (${qs(authors)})`).bind(...authors).all() : { results: [] },
-    authors.length ? db.prepare(`SELECT ur.user_id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id IN (${qs(authors)}) ORDER BY r.sort`).bind(...authors).all() : { results: [] },
-    db.prepare(`SELECT post_id, user_id, acked_at, answer FROM post_seen WHERE post_id IN (${qs(ids)})`).bind(...ids).all(),
-    pollIds.length ? pollViews(ctx, `p.id IN (${qs(pollIds)}) AND p.deleted_at IS NULL`, pollIds) : [],
+    authors.length ? db.prepare(`SELECT id, name, photo_version, (photo IS NOT NULL) AS has_photo FROM users WHERE id IN ${IN}`).bind(js(authors)).all() : { results: [] },
+    authors.length ? db.prepare(`SELECT ur.user_id, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id IN ${IN} ORDER BY r.sort`).bind(js(authors)).all() : { results: [] },
+    db.prepare(`SELECT post_id, user_id, acked_at, answer FROM post_seen WHERE post_id IN ${IN}`).bind(js(ids)).all(),
+    pollIds.length ? pollViews(ctx, `p.id IN ${IN} AND p.deleted_at IS NULL`, [js(pollIds)]) : [],
     ab ? db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND member = 'active'").first() : null,
   ]);
   const today = todayKey();
