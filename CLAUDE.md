@@ -75,7 +75,7 @@ shared/tree.js        Family tree draft items: applyItems, findLoop, describe, w
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
 migrations/           0001–0031 (0020–0031 on staging only until the spring release), applied in order; never edit one that has run, add a new number
-scripts/              smoke.mjs (end-to-end API checks), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
+scripts/              smoke.mjs (end-to-end API checks), load.mjs (launch-night load test on staging: 150 log in + check in, cleans up), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
 
@@ -241,6 +241,7 @@ Node: on the desktop (`C:\Users\Zack\chapter-apps`) it is installed normally. On
 | Local database | `npm run migrate:local` |
 | Run locally (app + API on :8787) | `npm run dev` (or `npx wrangler dev --env staging --port 8787` after `npx vite build`) |
 | API checks | `BASE=http://127.0.0.1:8787 npm run test:api` with the local server running |
+| Load test (staging) | `npm run test:load` (N=150, SPREAD=60 seconds by default) |
 | Staging | `npm run migrate:staging` then `npm run deploy:staging` (deploys main app + old address) |
 | Production | `npm run migrate:prod` then `npm run deploy:prod` (deploys main app + old address) |
 | Query production | `npx wrangler d1 execute DB --remote --env production --command "SELECT …"` |

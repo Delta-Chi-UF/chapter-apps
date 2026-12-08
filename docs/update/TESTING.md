@@ -427,3 +427,14 @@ The plan said the outreach rules, reminders and layout were to be confirmed with
 - **Duplicates:** same Instagram or same phone = refused; same name = a warning only. No cap per member.
 - **Lead quality** is Hot, Warm or Cold. No reminders yet (waiting on Zack's rules).
 - Committee members open to Outreach except during a rush night; everyone else's Rush is unchanged.
+
+## Load test (staging, Dec 8)
+
+`npm run test:load` (scripts/load.mjs) makes 150 throwaway accounts and one hidden check-in event straight in the staging database (no pushes), has them all log in, open the app and check in with the same code from one internet address, then deletes everything.
+
+| Run | Log in | Open app | Check in | Saved |
+| --- | --- | --- | --- | --- |
+| 150 brothers over 60 s | 150/150 ok, p95 0.55 s | 150/150, p95 0.52 s | 150/150, p95 0.82 s | 150 of 150 |
+| 150 brothers over 10 s | 150/150 ok, p95 1.3 s | 150/150, p95 1.3 s | 150/150, p95 2.2 s | 150 of 150 |
+
+No errors. The login limit counts only failed logins (100 per address every 15 minutes since phase 2), so the shared house Wi-Fi is fine. Run it again before launch night if anything about login or check-in changes.

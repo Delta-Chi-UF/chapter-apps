@@ -16,7 +16,8 @@
     "deploy:prod": "vite build && wrangler deploy --env production && wrangler deploy --env legacy-production",
     "invite": "node scripts/invite.mjs",
     "test:api": "node scripts/smoke.mjs",
-    "test:rush": "node scripts/rush-check.mjs"
+    "test:rush": "node scripts/rush-check.mjs",
+    "test:load": "node scripts/load.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",
