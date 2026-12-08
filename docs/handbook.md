@@ -17,7 +17,7 @@ The **Delta Chi main app** is the Florida Chapter's own installable phone app (a
 | Owner | Zack Farbstein, role A. Not a professional developer: explain in plain language and give exact commands. |
 | In the repo | `CLAUDE.md` (orientation for Claude Code), `docs/adding-an-app.md` (step-by-step guide for a new app) |
 
-**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice was ended on production on Dec 7 and Rush is hidden from brothers (`rush_launched` = 0) until the new Rush (spring update phase 7) launches. UF spring 2027 no-class, reading and finals days are in the school calendar. Spring update phases 1–6 are on staging (migrations 0020–0026 there only).
+**Status on Dec 7, 2026:** 148 active brothers, 144 with a phone registered for push, 81 events. Production runs the same code as `main` (commit `8321f36`, migrations 0001–0019). Both main app Workers have the push secret `VAPID_PRIVATE_JWK`. Rush practice was ended on production on Dec 7 and Rush is hidden from brothers (`rush_launched` = 0) until the new Rush (spring update phase 7) launches. UF spring 2027 no-class, reading and finals days are in the school calendar. Spring update phases 1–7 are on staging (migrations 0020–0027 there only).
 
 **Spring 2027 update:** a large update is being built in phases on staging. The plan, build instructions, Rush notes and approved Rush screens are in `docs/update/`; the phone checks for each phase are in `docs/update/TESTING.md`. Parts of this handbook (for example "Don't build attendance check-in or announcements" below) change as those phases land.
 
@@ -171,6 +171,7 @@ Migrations, applied in order (never edit one that has run; add a new number):
 
 | File | Change |
 | --- | --- |
+| `0020`–`0027` | Spring 2027 update (staging only until the spring release; 0027 = rush night: stars, contacts, bid room, pre-rush ratings, the action log). Details per phase in CLAUDE.md |
 | `0019_pool.sql` | Pool tables (`pool_players`, `pool_matches`, `pool_meta` with its one season row) |
 | `0016`–`0018` | Housing tables (team, repairs, cleaning) |
 | `0014`–`0015` | Rush tables and flags |
@@ -283,6 +284,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 7 | Spring 2027 update, phase 7 (staging): **Rush night**. New dark rush screens per the approved designs. Top admins schedule the start (password, setup check, date and time; it starts by itself), run the **bells** (auto-ring, −5/+5, pause, set, ring now), send PNMs to rooms (drag onto a room tile, or Send him in a profile on a phone), handle **Action needed** (decisions, chapter, suggestions, slow bids; first tap wins) and **undo** anything from Activity. Runners get He's in the room / Can't find him; a bid runner covers the bid and waiting rooms; the bid giver marks **Accepted** (waiting room until the bell) or **Holding** (until Saturday). Stars, contacts, pre-rush ratings (admins, before night 1), Where they landed, night recap. Migration `0027_rush_night.sql` | Rush notes and approved screens for spring 2027 rush |
 | Dec 7 | Spring 2027 update, phase 6 (staging): **availability heatmap**. Class schedules (A imports a CSV in Admin with name matching; brothers fix theirs in Profile), linked Google/iPhone/Outlook calendars (busy times only) and Canvas (exam names and dates), an optional calendar step in fresh setup, and Admin › Availability heatmap (free brothers per half hour, who's free or busy, exam load by week). Migration `0026_availability.sql` | Spring update plan, section 15 |
 | Dec 7 | Spring 2027 update, phase 5 (staging): **attendance** (Check-in switch on events, scan button on Home, a QR code and 4 digits that change every 30 seconds, location check against the house or the event's spot, late flag, check-in runners, mark by hand, who's expected, "open the app" page for the camera app) and **cleaning sign-ups** in Housing (post days with caps, pick and drop, leaders, who hasn't picked). Login and sign-up limits raised for launch night. Camera scanning uses the browser's QR reader or the `jsqr` library. Migration `0025_attendance.sql` | Spring update plan, sections 13 and 14 |
 | Dec 7 | Spring 2027 update, phase 4 (staging): **events**. Event types, Duplicate, Maps link, reminders, event-day banners, Can you make it (events and Important posts), sober monitors, Checklist & notes with the master checklist and due-date pushes, photos, Calendar search, **My events** tab (replaces the Polls tab; Polls opens from it), calendar sync with My events only and alerts, Add to my calendar for one event. Nightly backups split big photo tables. Migration `0024_events_more.sql` | Spring update plan, sections 5, 7, 9, 9b, 10c, 16, 17, 22 |

@@ -33,7 +33,7 @@ export function HouseMap({ layout, children, onDrop, onPick, selected, canDrop, 
 }
 
 const KINDS = [['room', 'Room'], ['common', 'Common room'], ['hall', 'Hall'], ['deck', 'Deck'], ['yard', 'Yard']];
-const USES = [['', 'Nothing special'], ['screening', 'Screening interview room'], ['tiebreak', 'Tiebreak room'], ['holding', 'Holding room (bids wait here)'], ['bell', 'Bell']];
+const USES = [['', 'Nothing special'], ['screening', 'Screening interview room'], ['tiebreak', 'Tiebreak room'], ['waiting', 'Waiting room (accepted, until the bell)'], ['bid', 'Bid room']];
 const snap = (n) => Math.round(n / 2) * 2;
 
 // Drag rooms to move them, drag the corner dot to resize, tap one to rename it or give it a job.

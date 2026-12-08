@@ -66,6 +66,8 @@ export const APPS = [
     blurb: 'PNMs, ratings and interview rooms',
     icon: '/icons/app-rush.png',
     path: '/rush',
+    // Its own dark "scoreboard" look (rush.css), pages and sheets included.
+    className: 'rx',
     // Hidden from everyone but top admins until a top admin launches it (Board › Setup).
     show: (me) => !!me.rush && (me.rush.launched || me.rush.role === 'top' || me.rush.real === 'top'),
     tabs: [

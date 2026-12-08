@@ -189,7 +189,7 @@ function Main({ me, refreshMe }) {
             : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
         <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
-          <TabScreen key={`${a.id}:${t.id}`} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
+          <TabScreen key={`${a.id}:${t.id}`} className={a.className} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
         )))}
         <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
         {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
@@ -236,10 +236,10 @@ function LegacyBar({ mainUrl }) {
   );
 }
 
-function TabScreen({ hidden, children }) {
+function TabScreen({ hidden, children, className }) {
   const [layer, setLayer] = useState(null);
   return (
-    <div className="screen" hidden={hidden}>
+    <div className={className ? `screen ${className}` : 'screen'} hidden={hidden}>
       <LayerContext.Provider value={layer}>{children}</LayerContext.Provider>
       <div className="layer" ref={setLayer} />
     </div>

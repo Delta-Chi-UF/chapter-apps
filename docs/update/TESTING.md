@@ -250,3 +250,39 @@ Phase 3 is split in two: 3a is the Announcements app; 3b (new Home, Home search,
 - **iPhone calendars** only offer a Public Calendar link (Apple has no private one), so the sheet warns not to share it anywhere else.
 - **Canvas exams** = titles with exam, midterm, final or test (not quizzes, and not "review" or "practice"). Exec sees exam names and who has them.
 - **Setup:** calendar linking was added to fresh setup as an optional step. Location wasn't added to setup; the phone asks the first time he checks in.
+
+
+## Phase 7 — Rush night: dark screens, scheduled start, bells, bid and waiting rooms, undo (staging, Dec 7)
+
+Easiest way to try every screen alone: make yourself a top admin (Board › Setup › Roles), then Setup › **Start practice**. The yellow bar switches you between roles; nothing is sent to anyone.
+
+**Brothers (the PNMs tab)**
+1. Dark screen with the night and "next bell in" at the top. Before the first night it says Pre-rush and brothers can't rate yet ("Rating opens when rush starts").
+2. Tap a PNM: big photo (tap it for full screen), your stars, your note (only you and admins see it), his contact if one is set.
+3. ··· › **Where they landed**: Accepted, Holding and Walked out lists.
+
+**Top admin board (the Board tab)**
+4. **Start rush** (on the board): type your own app password, see the setup check (rooms, interviewers, runners, bid giver, walk-out committee), pick the date and time, **Schedule**. A countdown shows on the board with Change time, Cancel and Start now. Top admins get a push 30 minutes before; rush starts by itself at that time.
+5. **Bell strip**: −5 / +5 minutes, ··· for Pause, Set the next bell, Ring now. At zero it rings by itself (a chime on the board) and everyone in the waiting room becomes Accepted.
+6. **Send a PNM to a room:** on a computer, drag his card onto a room tile (or onto a room on House map). On a phone, tap him and use the **Send him** room buttons. Both need rush to be on.
+7. Room tiles show who's in each room with a timer; a room turns red when an interview runs past the time in Rules. Tap a tile for its queue.
+8. **Action needed**: decisions after interviews (Bid / Interview / Floor), chapter decisions, interview and walk-out suggestions, bids not in the bid room after a few minutes. If two top admins tap at once, the second gets "already decided by …".
+9. **Activity & undo**: every change tonight, with Undo. Undoing a bid that already pushed someone sends them "Never mind".
+10. In a profile: **Star him**, **Pre-rush view** (pre-rush ratings), **Contact** (a brother who'll meet him), Looks (admins).
+11. **Recap** after the night: sign-ins, new PNMs, interviews, bids, accepted, holding, walked out.
+
+**Jobs (act as each in practice)**
+12. **Runner**: "Bring him in" card with the next PNM, **He's in the room** (starts the interview clock) and **Can't find him · skip**; "In the room now" with a timer.
+13. **Interviewer**: green Start, full-screen red DONE, then stars (the tiebreak lead gets Bid / Walk out / Chapter decision).
+14. **Bid runner** (runner of "Bid and waiting rooms"): who earned a bid, **He's in the bid room**, and the waiting room count.
+15. **Bid giver**: who's in the bid room with a timer, **Accepted** (to the waiting room until the bell) or **Holding** (has the bid, deciding by Saturday), who's next, **Undo last**.
+16. **Walk-out committee**: a "Walk out now" panel on the PNMs tab with averages; they can flag a walk-out.
+
+**Choices Claude made on its own**
+- **Notes stay private** (only the brother who wrote it and admins see them), not "visible to brothers" as one screen showed. Say if you want them shared.
+- **Pre-rush** = before the first night. Admins can rate then (kept apart as pre-rush ratings); brothers rate from night 1.
+- **The Start rush password is your own app password** (8 tries an hour; good for 15 minutes).
+- **The bell rings by itself at zero**, and the first bell is "Minutes between bells" after rush starts (Rules, 20 by default).
+- **Accepted vs Holding:** Accepted waits in the waiting room until the bell, then becomes Accepted for everyone. Holding has until Saturday of that week.
+- **Undo** puts the PNM back where he was; it doesn't put back a queue spot that was skipped or removed.
+- **Fonts:** the screens use condensed fonts already on the phone until you OK downloading the two fonts from the design (Big Shoulders Display, Barlow Semi Condensed).

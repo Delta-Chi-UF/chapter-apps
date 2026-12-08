@@ -1,36 +1,19 @@
 import React, { useState } from 'react';
 import { useApp } from '../../App.jsx';
 import { api, cls } from '../../lib.js';
-import { Page, Sheet, ActionSheet, Avatar, HoldButton, Row, Spinner, Toggle, useLoad } from '../../ui.jsx';
-import { ROLES, roleName, interviewRooms, roomTitle } from '../../../../shared/rush.js';
+import { Page, Sheet, Avatar, HoldButton, Row, Spinner, Toggle, useLoad } from '../../ui.jsx';
+import { ROLES, BID_RUNNER, roleName, interviewRooms, roomTitle } from '../../../../shared/rush.js';
 import { MapEditor } from './Map.jsx';
 
-// Top admins only. "Prepare for Rush" is the checklist that has to be finished before rush can start:
-// the house map, everyone's role, each room's interviewers and runner, and the rules.
+// Top admins only: launch, practice, the house map, everyone's role, the rules, and the setup check.
+// Rush itself is started from the board (Start rush asks for the password, then a time).
 export default function Setup({ s, reload, act, onBack }) {
   const { toast, refreshMe } = useApp();
   const [page, setPage] = useState(null);
-  const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const deleted = useLoad(() => api('/api/rush/deleted'), []);
-
-  const rooms = interviewRooms(s.layout);
-  const has = (role, room) => s.roles.filter((r) => r.role === role && (!room || r.room === room));
-  const checks = [
-    ...rooms.map((r) => {
-      const iv = has('interviewer', r.id), lead = iv.some((x) => x.lead), runner = has('runner', r.id).length;
-      const need = r.use === 'tiebreak' ? 1 : 2;
-      const missing = [iv.length < need && `${need - iv.length} more interviewer${need - iv.length > 1 ? 's' : ''}`, !lead && 'a lead', !runner && 'a runner'].filter(Boolean);
-      return { label: roomTitle(r), ok: !missing.length, sub: missing.length ? `Needs ${missing.join(', ')}` : `${iv.map((x) => x.name + (x.lead ? ' (lead)' : '')).join(', ')} · runner ${has('runner', r.id)[0].name}` };
-    }),
-    { label: 'Interview rooms on the map', ok: rooms.some((r) => r.use === 'screening'), sub: `${rooms.filter((r) => r.use === 'screening').length} screening, ${rooms.filter((r) => r.use === 'tiebreak').length} tiebreak` },
-    { label: 'Holding room on the map', ok: s.layout.some((r) => r.use === 'holding'), sub: (s.layout.find((r) => r.use === 'holding') || {}).label ? `Room ${s.layout.find((r) => r.use === 'holding').label}` : 'Mark one room as the holding room' },
-    { label: 'Bid giver', ok: has('bidder').length > 0, sub: has('bidder').map((x) => x.name).join(', ') || 'Nobody yet' },
-    { label: 'Walk-out committee', ok: has('walkout').length > 0, sub: `${has('walkout').length} brothers` },
-    { label: 'Admins', ok: true, sub: `${has('top').length} top, ${has('admin').length} admin` },
-  ];
+  const checks = s.checks || [];
   const missing = checks.filter((c) => !c.ok).length;
-  const prepare = (prepared) => act('/api/rush/prepared', { prepared }).then(() => toast(prepared ? 'Rush is prepared. You can start it now.' : 'Back to preparing'));
   const saveMap = (layout) => {
     setSaving(true);
     return api('/api/rush/layout', { method: 'PUT', body: { layout } }).then(() => { toast('Map saved'); reload(); return true; })
@@ -39,7 +22,7 @@ export default function Setup({ s, reload, act, onBack }) {
   const link = `${location.origin}/desk`;
 
   return (
-    <Page title={s.prepared ? 'Rush setup' : 'Prepare for Rush'} back="Board" onBack={onBack}>
+    <Page title="Rush setup" back="Board" onBack={onBack}>
       {!s.launched && !s.practice && (
         <>
           <div className="rnote">Rush is private. Only top admins can see it. Set everything up, then launch it to the chapter.</div>
@@ -47,43 +30,35 @@ export default function Setup({ s, reload, act, onBack }) {
           <div style={{ height: 18 }} />
         </>
       )}
-      {!s.practice && (
-        <>
-          <div className="rnote" style={{ display: 'block' }}>
-            <b>Practice alone.</b> Adds 12 pretend PNMs and lets you act as any role: runner, interviewer, bid giver, brother. Rush is hidden from the chapter and nobody is notified until you end it.
-            <button className="btn sm" style={{ display: 'block', marginTop: 10 }} onClick={() => act('/api/rush/practice', { on: true }).then(() => { refreshMe(); onBack(); })}>Start practice</button>
-          </div>
-        </>
+      {!s.practice && !s.open && (
+        <div className="rnote" style={{ display: 'block' }}>
+          <b>Practice alone.</b> Adds 12 pretend PNMs and lets you act as any role: runner, interviewer, bid giver, brother. Rush is hidden from the chapter and nobody is notified until you end it.
+          <button className="btn sm" style={{ display: 'block', marginTop: 10 }} onClick={() => act('/api/rush/practice', { on: true }).then(() => { refreshMe(); onBack(); })}>Start practice</button>
+        </div>
       )}
-      <div className="list-title">1 · Set it up</div>
+      <div className="list-title">Set it up</div>
       <div className="list">
-        <Row label="House map" sub="Move rooms and pick the interview, tiebreak and holding rooms" icon="map" chevron onClick={() => setPage('map')} />
+        <Row label="House map" sub="Move rooms and pick the interview, tiebreak, waiting and bid rooms" icon="map" chevron onClick={() => setPage('map')} />
         <Row label="Roles" sub="Top admins, admins, interviewers, runners, walk-out committee, bid giver" icon="users" chevron onClick={() => setPage('roles')} />
-        <Row label="Rules" sub={`Ready for a room at ${s.config.min_ratings} ratings and ★ ${s.config.min_avg} · reminder after ${s.config.nudge_min} min`} icon="settings" chevron onClick={() => setPage('rules')} />
+        <Row label="Rules" sub={`Bell every ${s.config.bell_min} min · ready at ${s.config.min_ratings} ratings and ★ ${s.config.min_avg}`} icon="settings" chevron onClick={() => setPage('rules')} />
       </div>
 
-      <div className="list-title">2 · Check it</div>
+      <div className="list-title">Check it{missing ? ` · ${missing} missing` : ''}</div>
       <div className="list">
         {checks.map((c) => (
-          <div key={c.label} className="row"><span className={cls('rcheckmark', c.ok && 'ok')}>{c.ok ? '✓' : '!'}</span><div className="grow">{c.label}<div className="sub">{c.sub}</div></div></div>
+          <div key={c.key} className="row"><span className={cls('rcheckmark', c.ok && 'ok')}>{c.ok ? '✓' : '!'}</span><div className="grow">{c.label}<div className="sub">{c.detail}</div></div></div>
         ))}
         <Row label="Send a test notification" sub="Goes to everyone with a rush role" icon="bell" onClick={() => api('/api/rush/test-push', { method: 'POST', body: {} }).then((r) => toast(`Sent to ${r.recipients} brothers (${r.pushed} phones)`)).catch((e) => toast(e.message, 'error'))} />
       </div>
+      <div className="list-foot">Start rush from the board. Missing jobs won't stop it, but nobody will be doing them.</div>
 
-      <div className="list-title">3 · Run it</div>
-      {!s.prepared ? (
-        <button className="btn" onClick={() => (missing ? setConfirm(true) : prepare(true))}>Finish preparing{missing ? ` (${missing} missing)` : ''}</button>
-      ) : s.open ? (
-        <HoldButton label="End rush for tonight" className="btn danger" onConfirm={() => act('/api/rush/open', { open: false }).then(() => toast('Rush ended. The house list is empty; nobody was deleted.'))} />
-      ) : (
+      {s.open && !s.practice && (
         <>
-          <HoldButton label="Start rush" onConfirm={() => act('/api/rush/open', { open: true }).then(() => toast('Rush is on'))} />
-          <button className="btn secondary" style={{ marginTop: 10 }} onClick={() => prepare(false)}>Go back to preparing</button>
+          <div className="list-title">Tonight</div>
+          <HoldButton label="End rush for tonight" className="btn danger" onConfirm={() => act('/api/rush/open', { open: false }).then(() => toast('Rush ended. The house list is empty; nobody was deleted.'))} />
+          <div className="list-foot" style={{ margin: '10px 4px 22px' }}>Ending the night only empties the in-the-house list and stops the bells.</div>
         </>
       )}
-      <div className="list-foot" style={{ margin: '10px 4px 22px' }}>
-        {s.open ? 'Sign-ups at the door are marked as in the house. Ending the night only empties that list.' : 'Hold the button to start. Every sign-up after that is marked as in the house tonight.'}
-      </div>
 
       <div className="list-title">Sign-up form for the door</div>
       <div className="list">
@@ -103,8 +78,6 @@ export default function Setup({ s, reload, act, onBack }) {
       )}
 
       {s.launched && <button className="btn secondary" style={{ marginTop: 22 }} onClick={() => act('/api/rush/launch', { launched: false }).then(() => toast('Rush is hidden from the chapter again'))}>Hide Rush from the chapter</button>}
-      {confirm && <ActionSheet title={`${missing} thing${missing > 1 ? 's are' : ' is'} still missing. Rush will work, but those jobs won't have anyone.`} onClose={() => setConfirm(false)}
-        options={[{ label: 'Finish anyway', onClick: () => prepare(true) }]} />}
       {page === 'map' && <Page title="House map" back="Setup" onBack={() => setPage(null)}><MapEditor initial={s.layout} onSave={saveMap} saving={saving} /></Page>}
       {page === 'roles' && <Roles s={s} reload={reload} onBack={() => setPage(null)} />}
       {page === 'rules' && <Rules s={s} act={act} onBack={() => setPage(null)} />}
@@ -118,17 +91,15 @@ export function FirstMap({ s, reload }) {
   const [saving, setSaving] = useState(false);
   const save = (layout) => {
     setSaving(true);
-    return api('/api/rush/layout', { method: 'PUT', body: { layout } }).then(() => { toast('Map saved. Next: roles and rules in Prepare for Rush.'); reload(); return true; })
+    return api('/api/rush/layout', { method: 'PUT', body: { layout } }).then(() => { toast('Map saved. Next: roles and rules in Setup.'); reload(); return true; })
       .catch((e) => { toast(e.message, 'error'); return false; }).finally(() => setSaving(false));
   };
   return (
-    <div className="rboard">
-      <div className="rboard-head"><h1>First, set up the house</h1><span className="rpill warn">Private: only top admins see Rush</span></div>
-      <div className="rboard-body" style={{ display: 'block', overflowY: 'auto' }}>
-        <div className="rnote">Move and resize rooms until this matches the house, and mark the interview, tiebreak and holding rooms. You can change it again later in Setup.
-          <button className="pill-btn" disabled={saving} onClick={() => save(s.layout)}>It’s right, continue</button></div>
-        <MapEditor initial={s.layout} onSave={save} saving={saving} />
-      </div>
+    <div className="rxpage">
+      <div className="rxhead"><div><h1>First, set up the house</h1><div className="rxsub">Private: only top admins see Rush</div></div></div>
+      <div className="rnote">Move and resize rooms until this matches the house, and mark the interview, tiebreak, waiting and bid rooms. You can change it again later in Setup.
+        <button className="pill-btn" disabled={saving} onClick={() => save(s.layout)}>It’s right, continue</button></div>
+      <MapEditor initial={s.layout} onSave={save} saving={saving} />
     </div>
   );
 }
@@ -152,11 +123,11 @@ function Roles({ s, reload, onBack }) {
       {!data ? <Spinner /> : (
         <div className="list">
           {sorted.map((b) => {
-            const room = b.room && rooms.find((r) => r.id === b.room);
+            const room = b.room === BID_RUNNER ? { title: 'Bid and waiting rooms' } : b.room && rooms.find((r) => r.id === b.room);
             return (
               <button key={b.id} className="row" onClick={() => setEdit({ ...b })}>
                 <Avatar user={b} size={36} />
-                <div className="grow">{b.name}{b.role !== 'brother' && <div className="sub">{roleName(b.role)}{room ? ` · ${roomTitle(room)}` : ''}{b.lead ? ' · lead' : ''}</div>}</div>
+                <div className="grow">{b.name}{b.role !== 'brother' && <div className="sub">{roleName(b.role)}{room ? ` · ${room.title || roomTitle(room)}` : ''}{b.lead ? ' · lead' : ''}</div>}</div>
               </button>
             );
           })}
@@ -176,6 +147,7 @@ function Roles({ s, reload, onBack }) {
                 {rooms.map((r) => (
                   <button key={r.id} className="row" onClick={() => setEdit({ ...edit, room: r.id })}><div className="grow">{roomTitle(r)}</div>{edit.room === r.id && <span className="val">✓</span>}</button>
                 ))}
+                {edit.role === 'runner' && <button className="row" onClick={() => setEdit({ ...edit, room: BID_RUNNER })}><div className="grow">Bid and waiting rooms<div className="sub">Walks each PNM who earns a bid to the bid room</div></div>{edit.room === BID_RUNNER && <span className="val">✓</span>}</button>}
                 {edit.role === 'interviewer' && <div className="row"><div className="grow">Lead of the room<div className="sub">Runs the room in the app. In the tiebreak room, the lead decides.</div></div><Toggle checked={edit.lead} onChange={(lead) => setEdit({ ...edit, lead })} label="Lead" /></div>}
               </div>
             </>
@@ -199,6 +171,13 @@ function Rules({ s, act, onBack }) {
         <label className="row"><span className="label">And an average of at least</span><input value={f.min_avg} onChange={set('min_avg')} inputMode="decimal" /></label>
       </div>
       <div className="list-foot">It only puts a green Ready tag on him. You still drag him to a room yourself.</div>
+      <div className="list-title">Rush night</div>
+      <div className="list">
+        <label className="row"><span className="label">Minutes between bells</span><input value={f.bell_min} onChange={set('bell_min')} inputMode="numeric" /></label>
+        <label className="row"><span className="label">Interview runs long after (minutes)</span><input value={f.room_over_min} onChange={set('room_over_min')} inputMode="numeric" /></label>
+        <label className="row"><span className="label">Flag a bid not in the bid room after (minutes)</span><input value={f.bid_wait_min} onChange={set('bid_wait_min')} inputMode="numeric" /></label>
+      </div>
+      <div className="list-foot">The first bell rings this long after rush starts. Top admins can move any bell on the board.</div>
       <div className="list-title">Reminders</div>
       <div className="list">
         <label className="row"><span className="label">Remind a brother after (minutes)</span><input value={f.nudge_min} onChange={set('nudge_min')} inputMode="numeric" /></label>

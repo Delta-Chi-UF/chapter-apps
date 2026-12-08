@@ -9,7 +9,7 @@ export const refreshRush = () => live.forEach((f) => f());
 export function useRush(active, ms = 12000) {
   const [s, setS] = useState(null);
   const [error, setError] = useState(null);
-  const reload = useCallback(() => api('/api/rush/state').then((d) => { setS(d); setError(null); flush(); }).catch(setError), []);
+  const reload = useCallback(() => api('/api/rush/state').then((d) => { d.skew = Date.parse(d.now) - Date.now(); setS(d); setError(null); flush(); }).catch(setError), []);
   useEffect(() => {
     if (!active) return undefined;
     reload();
