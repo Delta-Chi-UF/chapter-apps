@@ -289,7 +289,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
-| Dec 9 | Family tree (staging): pledge class suggestions for typed names go back to **Alpha** (Alpha … Omega, Alpha Alpha … Alpha Nu), and those older classes get their own rows. Profiles keep the official list. | Older brothers who aren't in the app need their real class |
+| Dec 9 | Family tree (live on production Dec 9): pledge class suggestions for typed names go back to **Alpha** (Alpha … Omega, Alpha Alpha … Alpha Nu), and those older classes get their own rows. Profiles keep the official list. | Older brothers who aren't in the app need their real class |
 | Dec 9 | Family tree (live on production Dec 9): **one row per pledge class** on every drawing, oldest on top, rows shaded and labeled in Greek letters at the left; littles from later years sit lower with one long line each, rounded corners. Arrange loses "Lines down to his littles" (rows set that now). Every active brother now has a pledge class (set from the brother masterfile and the accepted bids list; Alpha Epsilon added). No database change. | Zack: "each pledge class is row by row" |
 | Dec 8 | Family tree (live on production Dec 8): A, B and C get **one** push when changes start waiting, not one per send, then one 10 AM reminder a day while any have waited 20+ hours. **Pool 2v2** (live): 1v1 / 2v2 switch on New match, team rating math (average skill, stronger partner gains a little less, 2v2 counts ¾). No database change. |  |
 | Dec 8 | Family tree Arrange (live on production): drag a brother sideways (snaps right under his big) and **Line him up** buttons (under his big, or over one of his littles), so lines can be made exactly straight. |  |
