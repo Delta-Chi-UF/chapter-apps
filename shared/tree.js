@@ -89,3 +89,19 @@ export function nextNew(items) {
   for (const it of items) if (it.op === 'new') n = Math.max(n, +it.ref.slice(2));
   return `n:${n + 1}`;
 }
+
+// Every pledge class the tree offers, newest first: Alpha, Beta … Omega, then Alpha Alpha … Alpha Omega, and so on,
+// up to the newest class on the official list (Admin › Pledge classes), plus any official name outside that pattern.
+// Profiles still pick only from the official list; this longer one is for older brothers typed onto the tree.
+const LETTERS = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa', 'Lambda', 'Mu', 'Nu', 'Xi',
+  'Omicron', 'Pi', 'Rho', 'Sigma', 'Tau', 'Upsilon', 'Phi', 'Chi', 'Psi', 'Omega'];
+export function treeClasses(official) {
+  const seq = [...LETTERS, ...LETTERS.flatMap((a) => LETTERS.map((b) => `${a} ${b}`))];
+  const low = seq.map((n) => n.toLowerCase());
+  const off = [...official].reverse(); // oldest first
+  const last = Math.max(-1, ...off.map((n) => low.indexOf(n.trim().toLowerCase())));
+  const out = seq.slice(0, last + 1);
+  const have = new Set(out.map((n) => n.toLowerCase()));
+  for (const n of off) if (!have.has(n.trim().toLowerCase())) out.push(n);
+  return out.reverse();
+}

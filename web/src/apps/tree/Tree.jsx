@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, ago } from '../../lib.js';
 import { ActionSheet, Avatar, Icon, Page, Screen, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
-import { describe, withBig, withFamily, nextNew, rootOf } from '../../../../shared/tree.js';
+import { describe, withBig, withFamily, nextNew, rootOf, treeClasses } from '../../../../shared/tree.js';
 import { preview, shownItems, dropNew } from './preview.js';
 import TreeCanvas, { lineSize } from './Canvas.jsx';
 import { FratTab, FratPage, FamPickSheet, ChooseSheet } from './Frat.jsx';
@@ -19,7 +19,7 @@ const first = (n) => (n || '').split(' ')[0];
 
 export default function Tree({ active }) {
   const { toast, refreshMe } = useApp();
-  const { data: d, error, reload } = useLoad(() => api('/api/tree'), [active]);
+  const { data: d, error, reload } = useLoad(() => api('/api/tree').then((x) => ({ ...x, classes: treeClasses(x.classes) })), [active]); // classes back to Alpha
   const [items, setItems] = useState([]);
   const [view, setView] = useState('families');
   const [q, setQ] = useState('');

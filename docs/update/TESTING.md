@@ -524,3 +524,4 @@ Choices Claude made: Arrange is A, B and C (the same people who run the tree; Za
 3. Scroll the tree sideways: the letters stay at the left edge.
 4. ⤢ Full screen and Sideways: the rows and letters show there too, white on the family background.
 5. As A, B or C: Arrange no longer has "Lines down to his littles"; Left / Right, Closer / Wider, Earlier / Later and Line him up still work.
+6. Older classes: on any brother, Add a little › type a new name › "not in the app". The pledge class box suggests every class back to Alpha (type "Be" to see Beta). An older brother given, say, Alpha Gamma gets his own ΑΓ row above Alpha Epsilon. Profiles (Admin › People › Edit profile) still list only Alpha Epsilon and newer.
