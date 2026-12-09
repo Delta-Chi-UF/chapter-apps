@@ -289,7 +289,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
-| Dec 8 | Family tree Arrange (staging): drag a brother sideways (snaps right under his big) and **Line him up** buttons (under his big, or over one of his littles), so lines can be made exactly straight. |  |
+| Dec 8 | Family tree Arrange (live on production): drag a brother sideways (snaps right under his big) and **Line him up** buttons (under his big, or over one of his littles), so lines can be made exactly straight. |  |
 | Dec 8 | Tab bar (live): inside an app, its own tabs are big buttons on their own row, with Apps, Profile and Admin smaller underneath, so it's clear which tabs belong to the app. Home is unchanged. |  |
 | Dec 8 | Reimbursements (live): any one of **A, B, C or D** approves or denies a request on his own, any amount (was B and D, plus A over $100). All four get the new-request push; the first decision wins. Everything stays in the app (no MyGreek link). |  |
 | Dec 8 | Family tree (live): **full screen** frat family view with pinch zoom, Fit, hide-the-buttons and **Sideways** for landscape screenshots; **Arrange** for A, B and C (move a brother and his line, spread his littles, lengthen lines, reorder). Migration `0033_tree_layout.sql`. |  |
