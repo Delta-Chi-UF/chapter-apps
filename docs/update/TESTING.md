@@ -517,7 +517,7 @@ Choices Claude made: Arrange is A, B and C (the same people who run the tree; Za
 4. In History the match shows both names on each side with their own change. Ranks: all four moved one match. A moderator tapping it sees "Name & Name" on each side.
 5. Tap **1v1** again: one spot per side, and 1v1 works as before.
 
-### Family tree rows by pledge class (staging, Dec 9)
+### Family tree rows by pledge class (live, Dec 9)
 
 1. Open Family tree › a family (or Frat families › a family). Each pledge class is its own row, oldest at the top, every other row shaded, with Greek letters (ΑΗ, ΑΘ, ΑΙ…) down the left.
 2. Find a big with littles from different years: each little sits on his own class's row and the line drops straight down to him, even past empty rows. Lines have rounded corners.
