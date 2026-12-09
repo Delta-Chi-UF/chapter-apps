@@ -539,6 +539,11 @@ check('season.undo goes back, drops the past season and moves newer matches back
   (await pc(dee, { type: 'season.undo', index: 0, season: 'Spring 2027 League' })).status === 200
   && (pdb = await poolDb()).si === 0 && pdb.season === 'Spring 2027 League' && !pdb.pastSeasons.length && pdb.matches.every((m) => m.s === 0));
 check('season.undo twice does nothing more', (await pc(dee, { type: 'season.undo', index: 0, season: 'Spring 2027 League' })).status === 200 && (await poolDb()).si === 0);
+const duo = { id: 'm5poolduo', ts: Date.now(), s: 0, a: [broPid, socialPid], b: [adminPid, 'abc123xyz'], winner: 'b', left: 2 };
+check('a brother can log a 2v2', (await pc(bro2, { type: 'match.add', match: duo })).status === 200
+  && (pdb = await poolDb()).matches.some((m) => m.id === duo.id && m.a.length === 2 && m.b.join() === duo.b.join()));
+check('2 against 1 is refused', (await pc(bro2, { type: 'match.add', match: { ...duo, id: 'm6poolduo', b: [adminPid] } })).status === 400);
+check('a 2v2 shows in edit history with both names', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'pool.match.add' && h.summary.includes(' & ')));
 check('removing a player removes his matches', (await pc(admin, { type: 'player.delete', id: 'abc123xyz', matchIds: [] })).status === 200
   && (pdb = await poolDb()).matches.length === 0 && !pdb.players.some((p) => p.id === 'abc123xyz'));
 check('import replaces everything', (await pc(admin, { type: 'replace', db: { season: 'Imported', si: 0, pastSeasons: [],
@@ -1300,8 +1305,34 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const t1 = await tree();
   check('the draft comes back to him but the tree is unchanged', t1.draft.length === 3 && !bigOf(t1, U(broId)) && !(await tree(asker)).draft.length);
   check('a brother cannot open the review list', (await bro2.get('/api/tree/review')).status === 403);
+  sql("DELETE FROM tree_changes WHERE status = 'submitted'; DELETE FROM settings WHERE key = 'tree_nudged_day';");
+  const newPush = async (c) => (await c.get('/api/inbox')).data.filter((n) => n.title === 'New family tree changes').length;
+  const aNew = await newPush(admin);
   check('submit sends it for review', (await bro2.post('/api/tree/draft/submit', { note: 'I know my line' })).status === 200 && !(await tree()).draft.length);
-  check('A gets a push and a badge', (await admin.get('/api/inbox')).data.some((n) => n.title === 'Family tree changes to review') && (await admin.get('/api/me')).data.badges.tree >= 1);
+  check('A gets a push and a badge', (await newPush(admin)) === aNew + 1 && (await admin.get('/api/me')).data.badges.tree >= 1);
+  // While changes wait, more sends add no push; one reminder a day at 10 AM once they have waited 20+ hours.
+  await social.put('/api/tree/draft', { items: [{ op: 'big', who: U(socialId), big: U(askerId) }] });
+  check('a second send while one waits sends no new push', (await social.post('/api/tree/draft/submit', {})).status === 200 && (await newPush(admin)) === aNew + 1);
+  const waitPush = async (c) => (await c.get('/api/inbox')).data.filter((n) => n.title === 'Family tree changes waiting').length;
+  const { nyToUtc: nyUtcT, todayKey: todayT } = await import('../shared/time.js');
+  const [ty, tm, td] = todayT().split('-').map(Number);
+  const tenAm = +new Date(nyUtcT(ty, tm, td, 10, 0));
+  const aWait = await waitPush(admin);
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${tenAm}`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check('no reminder for changes that have waited under 20 hours', (await waitPush(admin)) === aWait);
+  sql(`UPDATE tree_changes SET submitted_at = '${new Date(tenAm - 2 * 864e5).toISOString()}' WHERE status = 'submitted';`);
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${tenAm}`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const wn = (await admin.get('/api/inbox')).data.find((n) => n.title === 'Family tree changes waiting');
+  check('the 10 AM reminder goes out once, counting brothers', (await waitPush(admin)) === aWait + 1 && wn.body === 'Changes from 2 brothers still need your review.', wn && wn.body);
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${tenAm + 15 * 60e3}`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check('and only once that day', (await waitPush(admin)) === aWait + 1);
+  const sBack = (await tree(social)).mine.find((c) => c.status === 'submitted');
+  await social.post(`/api/tree/changes/${sBack.id}/back`);
+  await social.put('/api/tree/draft', { items: [] });
+  sql("DELETE FROM settings WHERE key = 'tree_nudged_day';");
   const rv = (await cee.get('/api/tree/review')).data;
   const ch = rv.waiting.find((c) => c.user_id === broId);
   check('C sees it in plain words', ch && ch.lines.some((l) => l.includes(old)) && ch.note === 'I know my line', JSON.stringify(rv));
@@ -1333,7 +1364,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
     && bigOf(await tree(), U(socialId)) === U(askerId) && (await admin.get('/api/inbox')).data.some((n) => n.title === 'Family tree changes not approved' && n.body === 'Wrong big'));
 
   // Save to tree: A, B and C apply their own draft at once. Logged, undoable, no push to anyone.
-  const cRev = await pushes(cee, 'Family tree changes to review');
+  const cRev = await pushes(cee, 'New family tree changes');
   check('a brother cannot Save to tree', (await bro2.put('/api/tree/draft', { items: [{ op: 'big', who: U(askerId), big: U(broId) }] })).status === 200
     && (await bro2.post('/api/tree/draft/save', {})).status === 403);
   await bro2.put('/api/tree/draft', { items: [] });
@@ -1345,7 +1376,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const sBig = bigOf(ts, U(socialId));
   check('A saves his own changes to the tree at once', sav.status === 200 && sBig && ts.people.find((p) => p.key === sBig).name === `Saved Big ${run}`
     && !(await tree(admin)).draft.length && (await tree(admin)).mine[0].own_save === true, JSON.stringify(sav.data));
-  check('saving pushes nobody', (await pushes(cee, 'Family tree changes to review')) === cRev);
+  check('saving pushes nobody', (await pushes(cee, 'New family tree changes')) === cRev);
   const sh = (await admin.get('/api/admin/audit')).data.find((h) => h.action === 'tree.save' && String(h.entity_id) === String(sav.data.id));
   check('a save is in edit history and can be undone', sh && sh.undoable === 1 && (await admin.post(`/api/admin/audit/${sh.id}/revert`, { confirm: true })).status === 200
     && bigOf(await tree(), U(socialId)) === U(askerId) && !(await tree()).people.some((p) => p.name === `Saved Big ${run}`));
@@ -1367,12 +1398,12 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   // When one reviewer decides, the badge clears for the others with no push.
   await bro2.put('/api/tree/draft', { items: [{ op: 'big', who: U(askerId), big: U(broId) }] });
   await bro2.post('/api/tree/draft/submit', {});
-  const cRev2 = await pushes(cee, 'Family tree changes to review');
+  const cRev2 = await pushes(cee, 'New family tree changes');
   const before = (await cee.get('/api/me')).data.badges.tree;
   const pend = (await admin.get('/api/tree/review')).data.waiting.find((c) => c.user_id === broId);
   await admin.post(`/api/tree/changes/${pend.id}/decide`, { approve: false, note: 'Not sure' });
   check("C's badge clears when A decides, and C gets no push", before >= 1 && (await cee.get('/api/me')).data.badges.tree === before - 1
-    && (await pushes(cee, 'Family tree changes to review')) === cRev2);
+    && (await pushes(cee, 'New family tree changes')) === cRev2);
   await social.put('/api/tree/draft', { items: [{ op: 'big', who: U(socialId), big: U(askerId) }] });
   await social.post('/api/tree/draft/submit', {});
   const mineS = (await tree(social)).mine[0];

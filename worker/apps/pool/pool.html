@@ -24,7 +24,7 @@ WHAT THIS IS
     Ranks ....... leaderboard, #1 card, daily movement arrows (▲/▼ places since the phone's local midnight, NEW
                   for anyone placed today), search button (also how players are ADDED: type a new name → Add),
                   person button → "You & settings" sheet (sound, season, rank table, rules, moderator tools).
-    New match ... pick 2 players, tap the winner, pick how many balls the loser had left, Save.
+    New match ... 1v1 or 2v2, pick the players, tap the winning side, pick how many balls the loser had left, Save.
     History ..... matches grouped by day; tap a match = edit sheet (moderators) or read-only card (everyone else).
   Names are "First Last". Tight spots show "Alex R." automatically; there is nothing to configure.
 
@@ -80,7 +80,7 @@ DATA MODEL: this is the ONLY thing to store
   · ts      = milliseconds since epoch. Matches are replayed in ts order.
   · winner  = which SIDE won ('a' or 'b'), not a player id.
   · left    = balls the LOSER still had on the table (0 to 7). Older matches without it are fine.
-  · a / b   = arrays so the format allows 2v2 later, but the UI only logs 1v1 (always one id each).
+  · a / b   = arrays: one id each for 1v1, two each for 2v2 (the New match 1v1/2v2 switch; added for the chapter app).
   NEVER store Elo, ranks or MMR. replay() recomputes everything from the match list on every render, which is
   why editing or deleting any match instantly recalculates everyone correctly.
 
@@ -587,6 +587,11 @@ h1{text-shadow:0 3px 0 rgba(0,0,0,.45)}
 /* full names */
 .mc{grid-template-columns:minmax(0,1fr) 46px minmax(0,1fr)}
 .hbw{position:relative;flex:none;display:block}
+/* 2v2 (chapter app): 1v1/2v2 switch on New match, two players per side in History */
+.nmode{margin:12px 0 0}
+.hs.duo{gap:6px}.hbw.two{width:36px;height:40px}.hbw.two svg.badge{position:absolute;width:27px;height:27px}.hbw.two svg.badge:first-of-type{left:0;top:0}.hbw.two svg.badge:nth-of-type(2){right:0;bottom:0}
+.hs.duo .hn{gap:4px}.hs.duo .hn b{font-size:14px;gap:5px}.hs.duo.l .hn b{flex-direction:row-reverse}
+.hs.duo .hn b .chip{font-size:11px;padding:1px 6px}
 .hcr{position:absolute;top:-5px;left:-4px;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#3B2600;background:linear-gradient(180deg,#FFE680,var(--gold) 55%,#F0A010);box-shadow:0 1px 3px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.5)}
 .hcr .ic{display:block}
 .hero .who b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:.98;overflow-wrap:anywhere;text-wrap:balance;margin:1px 0 2px}
@@ -664,7 +669,13 @@ const CFG = {
   // Balls the loser had left = margin of victory, like K/D in Siege. A small nudge, never the main driver:
   // Elo ±(round(left × 0.8) − 2): 0 left → winner −2 / loser +2 ... 7 left → winner +4 / loser −4.
   // Hidden skill moves ×0.9 (squeaker) to ×1.11 (7-ball blowout).
-  LEFT_PER: .8, LEFT_OFF: 2, MMR_LEFT_BASE: .9, MMR_LEFT_PER: .03
+  LEFT_PER: .8, LEFT_OFF: 2, MMR_LEFT_BASE: .9, MMR_LEFT_PER: .03,
+  // 2v2 (added for the chapter app): same ladder, same ranks, counts as a placement match.
+  // · Team strength = the average hidden skill of the two players.
+  // · Each player's own expected score uses HIS rating blended with his team's average (TEAM_SELF = half his own),
+  //   so the stronger partner gains a bit less for a win and loses a bit more for a loss than the weaker one.
+  // · A shared win says less about each player than a 1v1, so every change is ×TEAM_K (≈ ±19 Elo for an even 2v2).
+  TEAM_K: .75, TEAM_SELF: .5
 };
 const TIERS = [
   {name:'Copper',min:1000,color:'#c2703d',c2:'#6b3417'},
@@ -750,7 +761,8 @@ function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && d
 function save(change){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){} if(change) emit(change); }
 let db = load(), S = {P:{}, matches:[]};
 let draft = newDraft();
-function newDraft(){ return {a:[null], b:[null], winner:null, left:null}; }
+// n = players per side: 1 (1v1) or 2 (2v2). The choice stays after Save so a 2v2 night doesn't flip back.
+function newDraft(n){ n = n === 2 ? 2 : 1; return {a:Array(n).fill(null), b:Array(n).fill(null), winner:null, left:null}; }
 
 /* ---------------- rank math ---------------- */
 // bottom Elo of the division this Elo is in (Champion's bottom is 4500)
@@ -781,21 +793,26 @@ function replay(cutoff){
     const A = m.a.map(id => P[id]).filter(Boolean), B = m.b.map(id => P[id]).filter(Boolean);
     if(!A.length || !B.length) continue;
     const avg = t => t.reduce((s,p) => s + p.mmr, 0) / t.length;
-    const eA = 1 / (1 + Math.pow(10, (avg(B) - avg(A)) / CFG.SCALE));
+    // Everything is worked out from the ratings BEFORE this match, then applied (team A moving can't change B's odds).
+    const duo = A.length > 1 || B.length > 1, tk = duo ? CFG.TEAM_K : 1, aA = avg(A), aB = avg(B), EX = {};
+    const own = (p, teamAvg) => duo ? CFG.TEAM_SELF * p.mmr + (1 - CFG.TEAM_SELF) * teamAvg : p.mmr;
+    A.forEach(p => EX[p.id] = 1 / (1 + Math.pow(10, (aB - own(p, aA)) / CFG.SCALE)));
+    B.forEach(p => EX[p.id] = 1 / (1 + Math.pow(10, (aA - own(p, aB)) / CFG.SCALE)));
     const deltas = {}, L = Number.isInteger(m.left) ? clamp(m.left, 0, 7) : null;
-    const adj = L == null ? 0 : Math.round(L * CFG.LEFT_PER) - CFG.LEFT_OFF;
+    const adj = L == null ? 0 : Math.round(L * CFG.LEFT_PER * tk) - Math.round(CFG.LEFT_OFF * tk);
     const mk = L == null ? 1 : CFG.MMR_LEFT_BASE + L * CFG.MMR_LEFT_PER;
-    const apply = (team, won, E) => team.forEach(p => {
-      const placing = p.g < CFG.PLACEMENTS, before = p.elo;
-      p.mmr = clamp(p.mmr + (placing ? CFG.K_PLACE : CFG.K_MMR) * mk * (won - E), 500, 6000);
+    const minGain = Math.round(CFG.MIN_GAIN * tk);
+    const apply = (team, won) => team.forEach(p => {
+      const E = EX[p.id], placing = p.g < CFG.PLACEMENTS, before = p.elo;
+      p.mmr = clamp(p.mmr + (placing ? CFG.K_PLACE : CFG.K_MMR) * tk * mk * (won - E), 500, 6000);
       p.g++; won ? p.w++ : p.l++;
       p.streak = won ? (p.streak > 0 ? p.streak + 1 : 1) : (p.streak < 0 ? p.streak - 1 : -1);
       let d = null, ev = null;
       if(placing){ if(p.g === CFG.PLACEMENTS){ p.elo = Math.max(CFG.FLOOR, Math.round(p.mmr)); ev = 'placed'; } }
       else {
         const conv = clamp((p.mmr - p.elo) / CFG.CONV_DIV, -CFG.CONV_MAX, CFG.CONV_MAX);
-        d = Math.round(CFG.K_ELO * (won - E) + conv + (won ? adj : -adj));
-        d = won ? Math.max(CFG.MIN_GAIN, d) : Math.min(-CFG.MIN_GAIN, d);
+        d = Math.round(CFG.K_ELO * tk * (won - E) + conv + (won ? adj : -adj));
+        d = won ? Math.max(minGain, d) : Math.min(-minGain, d);
         p.elo = Math.max(CFG.FLOOR, p.elo + d);
         let shield = false;
         if(CFG.SHIELD && !won){ const fl = divFloor(before); if(before > fl && p.elo < fl){ p.elo = fl; shield = true; } }
@@ -807,8 +824,8 @@ function replay(cutoff){
       if(p.elo != null) p.peak = Math.max(p.peak || 0, p.elo);
       deltas[p.id] = {d, placing, pnum: placing ? p.g : null, ev, before, after:p.elo, won:!!won, pb};
     });
-    apply(A, m.winner==='a' ? 1 : 0, eA);
-    apply(B, m.winner==='b' ? 1 : 0, 1 - eA);
+    apply(A, m.winner==='a' ? 1 : 0);
+    apply(B, m.winner==='b' ? 1 : 0);
     if(ms === cur) out.push({...m, deltas});   // views show the current season; older seasons only feed the carry-over
   }
   while(cs < cur){ softReset(); cs++; }
@@ -1109,7 +1126,8 @@ const VIEW = [
   },
   function log(){
     if(db.players.length < 2) return `${hd('New match')}` + empty('Add at least 2 players', 'addp', 'Add players');
-    return `${hd('New match')}<div class="teams" id="teams">${teamsHTML()}</div><div class="balls sq" id="balls" data-nopage>${ballsHTML()}</div>`
+    const n = draft.a.length;
+    return `${hd('New match')}<div class="seg sq nmode" id="nmode" style="--n:2;--i:${n - 1}"><i class="th sq"></i><button class="${n === 1 ? 'on' : ''}" data-act="mode" data-v="1">1v1</button><button class="${n === 2 ? 'on' : ''}" data-act="mode" data-v="2">2v2</button></div><div class="teams" id="teams">${teamsHTML()}</div><div class="balls sq" id="balls" data-nopage>${ballsHTML()}</div>`
       + `<label class="btn sq pr b" id="saveb" data-act="save" role="button" tabindex="0">${HX}Save match</label>`;
   },
   function history(){
@@ -1200,7 +1218,7 @@ function moreHTML(){
         <label class="set b"><span>Season</span><input id="seasonIn" class="inp" value="${esc(db.season)}" maxlength="30" aria-label="Season name"${isMod() ? '' : ' readonly'}></label></div>
       <div class="lbl">Ranks</div><div class="card sq" style="padding:6px 0">` + [...TIERS].reverse().map(T => { const r = rankOf(T.min);
         return `<div class="tier">${badge(T.name==='Champion' ? r : {...r, div:'V'}, 46)}<b style="color:${T.color}">${T.name}</b><span>${T.name==='Champion' ? T.min+'+' : T.min+'–'+(T.min+499)}</span></div>`; }).join('') + `</div>
-      <div class="lbl">Rules</div><div class="card sq rules"><p>First ${CFG.PLACEMENTS} matches are placements</p><p>5 divisions per rank, 100 Elo each</p><p>Even match ≈ ±25. Upsets pay more</p><p>Balls they had left: up to ±4</p><p>New season: everyone re-places, last season's skill carries over</p></div>
+      <div class="lbl">Rules</div><div class="card sq rules"><p>First ${CFG.PLACEMENTS} matches are placements</p><p>5 divisions per rank, 100 Elo each</p><p>Even match ≈ ±25. Upsets pay more</p><p>Balls they had left: up to ±4</p><p>2v2 counts ¾ as much. The stronger partner gains a little less</p><p>New season: everyone re-places, last season's skill carries over</p></div>
       ${isMod() ? `<div class="lbl">Moderator</div><div class="two"><button class="btn gh sq pr" data-act="export">Export</button><button class="btn gh sq pr" data-act="import">Import</button></div>
       ${HOSTED ? '' : `<button class="btn gh sq pr" style="margin-top:10px" data-act="demo">Load demo</button>`}
       <button class="btn gh sq pr" data-act="resetseason">New season</button>
@@ -1245,18 +1263,27 @@ function dayHead(k, ms, me){
     right = `You ${w}–${mine.length - w}${mine.some(m => m.deltas[me].d != null) ? ` · <span class="${net >= 0 ? 'up-t' : 'dn-t'}">${net >= 0 ? '+' : ''}${net}</span>` : ''}`; } }
   return `<div class="dh"><b>${dayLabel(k)}</b><span>${right}</span></div>`;
 }
-function evPill(d){
+function evPill(d, who){
   if(!d || !d.ev) return '';
-  const r = rankOf(d.after);
-  if(d.ev === 'placed') return `<span class="evp up" style="--c:${r.color}">Placed ${r.label}</span>`;
-  if(d.ev === 'promo') return `<span class="evp up big" style="--c:${r.color}">▲ ${r.label}</span>`;
-  if(d.ev === 'divup') return `<span class="evp up" style="--c:${r.color}">▲ ${r.label}</span>`;
-  if(d.ev === 'demo' || d.ev === 'divdn') return `<span class="evp dn">▼ ${r.label}</span>`;
+  const r = rankOf(d.after), w = who ? who + ' ' : '';
+  if(d.ev === 'placed') return `<span class="evp up" style="--c:${r.color}">${w}Placed ${r.label}</span>`;
+  if(d.ev === 'promo') return `<span class="evp up big" style="--c:${r.color}">${w}▲ ${r.label}</span>`;
+  if(d.ev === 'divup') return `<span class="evp up" style="--c:${r.color}">${w}▲ ${r.label}</span>`;
+  if(d.ev === 'demo' || d.ev === 'divdn') return `<span class="evp dn">${w}▼ ${r.label}</span>`;
   return '';   // the demotion shield stays secret
 }
+// A side's rank-change pill. 2v2: the first player on that side with one, named, since two people share the side.
+function sideEv(m, t){
+  if(m[t].length < 2) return evPill(m.deltas[m[t][0]]);
+  for(const id of m[t]){ const h = evPill(m.deltas[id], S.P[id] ? firstName(S.P[id]) : ''); if(h) return h; }
+  return '';
+}
 function sideHTML(m, t, cls){
-  const id = m[t][0], d = m.deltas[id], r = d && d.after != null ? rankOf(d.after) : rankOf(null);
-  return `<div class="hs ${cls}"><span class="hbw">${badge(r, 42)}${m.winner === t ? `<i class="hcr">${CROWN}</i>` : ''}</span><div class="hn"><b><span>${nms(id)}</span></b><div class="hc">${chip(d)}</div></div></div>`;
+  const rk = id => { const d = m.deltas[id]; return d && d.after != null ? rankOf(d.after) : rankOf(null); };
+  const cr = m.winner === t ? `<i class="hcr">${CROWN}</i>` : '';
+  if(m[t].length > 1) return `<div class="hs duo ${cls}"><span class="hbw two">${m[t].map(id => badge(rk(id), 27)).join('')}${cr}</span><div class="hn">${m[t].map(id => `<b><span>${nms(id)}</span>${chip(m.deltas[id])}</b>`).join('')}</div></div>`;
+  const id = m[t][0], d = m.deltas[id];
+  return `<div class="hs ${cls}"><span class="hbw">${badge(rk(id), 42)}${cr}</span><div class="hn"><b><span>${nms(id)}</span></b><div class="hc">${chip(d)}</div></div></div>`;
 }
 function matchCard(m, me){
   const wt = m.winner, lt = wt === 'a' ? 'b' : 'a', wd = m.deltas[m[wt][0]];
@@ -1267,7 +1294,7 @@ function matchCard(m, me){
   const t = new Date(m.ts).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
   return `<div class="mc card sq pr${mine}" style="--wc:${wc}" role="button" tabindex="0" data-act="mtap"${isMod() ? ` data-lp="match"` : ''} data-id="${m.id}">
     ${sideHTML(m, wt, 'w')}<div class="hv"><span class="ht">${t}</span><i>VS</i>${dots}</div>${sideHTML(m, lt, 'l')}
-    ${(() => { const we = evPill(wd), le = evPill(m.deltas[m[lt][0]]); return we || le ? `<div class="hev">${we || '<span></span>'}${le}</div>` : ''; })()}
+    ${(() => { const we = sideEv(m, wt), le = sideEv(m, lt); return we || le ? `<div class="hev">${we || '<span></span>'}${le}</div>` : ''; })()}
     ${isMod() ? `<button class="mo" data-act="mopts" data-id="${m.id}" aria-label="Edit match">${DOTS}</button>` : ''}</div>`;
 }
 function matchDetail(m){
@@ -1275,7 +1302,7 @@ function matchDetail(m){
   const row = id => { const p = S.P[id], d = m.deltas[id] || {}, r = d.after != null ? rankOf(d.after) : rankOf(null);
     return `<button class="row pr rk" style="--c:${r.color}" data-act="profile" data-id="${id}">${badge(r, 44)}<span class="who"><b data-sn="${nms(id)}">${p ? esc(p.name) : '?'}</b><small style="color:${d.after != null ? r.color : 'var(--mut)'}">${d.won ? 'Won' : 'Lost'} · ${d.after != null ? r.label : 'Placement ' + (d.pnum || '')}</small></span><span class="num">${d.after != null ? `<b>${d.after}</b>` : ''}<small>${chip(d)}</small></span></button>`; };
   const wt = m.winner, lt = wt === 'a' ? 'b' : 'a';
-  return `<h3>Match</h3><div class="sub">${new Date(m.ts).toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}${L != null ? ` · ${L} ball${L === 1 ? '' : 's'} left` : ''}</div><div class="card sq">${row(m[wt][0])}${row(m[lt][0])}</div>`;
+  return `<h3>Match</h3><div class="sub">${new Date(m.ts).toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}${m[wt].length > 1 ? ' · 2v2' : ''}${L != null ? ` · ${L} ball${L === 1 ? '' : 's'} left` : ''}</div><div class="card sq">${m[wt].map(row).join('')}${m[lt].map(row).join('')}</div>`;
 }
 function mySummary(me){
   const p = S.P[me], ms = S.matches.filter(m => m.deltas[me]);
@@ -1298,8 +1325,8 @@ function rerenderHistory(fromI){
 const ready = () => [...draft.a, ...draft.b].every(id => id && S.P[id]) && !!draft.winner && draft.left != null;
 const BALL = ['#F5C518','#1F57D6','#D62828','#6A2C91','#F77F00','#138A36','#7B1E1E'];
 function ballsHTML(){
-  const L = draft.left, loser = draft.winner ? draft[draft.winner === 'a' ? 'b' : 'a'][0] : null;
-  const head = loser && S.P[loser] ? `Balls <b>${nms(loser)}</b> had left` : 'Balls left on the table';
+  const L = draft.left, losers = draft.winner ? draft[draft.winner === 'a' ? 'b' : 'a'].filter(id => id && S.P[id]) : [];
+  const head = losers.length ? `Balls <b>${losers.map(nms).join(' & ')}</b> had left` : 'Balls left on the table';
   return `<div class="bh">${head}</div><div class="brow">` + [0,1,2,3,4,5,6,7].map(n =>
     `<button class="ball ${n===0?'zero':''} ${L!=null && n>0 && n<=L ? 'lit' : ''} ${L===n?'on':''}" data-act="left" data-v="${n}" aria-label="${n} left" style="--bc:${BALL[n-1]||'#fff'}"><i>${n===0 ? '0' : `<span>${n}</span>`}</i></button>`).join('') + `</div>`;
 }
@@ -1541,8 +1568,8 @@ function paneHTML(id){
     : `<div class="ph" style="--c:${r.color}">${badge(r, 128)}<h2>${esc(p.name)}</h2><div class="rk" style="color:${r.color}">${r.label} · ${p.elo}</div>${lastSeason(p)}${r.div ? `<div class="bar"><i style="width:${Math.round(r.prog*100)}%"></i></div><div class="bl">${r.nextAt - p.elo} to ${r.nextLabel}</div>` : ''}${chase(p)}</div>`;
   const st = p.streak > 0 ? p.streak + 'W' : p.streak < 0 ? (-p.streak) + 'L' : '–';
   const form = ms.slice(0, 10).reverse().map(m => m.deltas[id].won ? '<i class="w sq">W</i>' : '<i class="l sq">L</i>').join('');
-  const recent = ms.slice(0, 5).map(m => { const mine = m.a.includes(id) ? 'a' : 'b', opp = mine === 'a' ? 'b' : 'a';
-    return `<div class="rl"><span class="who"><b>${m.deltas[id].won ? 'W' : 'L'} · ${m[opp].map(nm).join(' & ')}</b><small>${ago(m.ts)}${Number.isInteger(m.left) ? ' · ' + m.left + ' left' : ''}</small></span>${chip(m.deltas[id])}</div>`; }).join('');
+  const recent = ms.slice(0, 5).map(m => { const mine = m.a.includes(id) ? 'a' : 'b', opp = mine === 'a' ? 'b' : 'a', mate = m[mine].filter(x => x !== id);
+    return `<div class="rl"><span class="who"><b>${m.deltas[id].won ? 'W' : 'L'} · ${m[opp].map(nm).join(' & ')}</b><small>${mate.length ? 'With ' + mate.map(nms).join(' & ') + ' · ' : ''}${ago(m.ts)}${Number.isInteger(m.left) ? ' · ' + m.left + ' left' : ''}</small></span>${chip(m.deltas[id])}</div>`; }).join('');
   return `${head}<div class="stats"><div class="stat sq"><b>${p.w}–${p.l}</b><small>Record</small></div><div class="stat sq"><b>${p.g ? Math.round(p.w/p.g*100) + '%' : '–'}</b><small>Win %</small></div><div class="stat sq"><b>${st}</b><small>Streak</small></div><div class="stat sq"><b style="color:${p.peak ? rankOf(p.peak).color : 'inherit'}">${p.peak ? rankOf(p.peak).label.replace('Champion','Champ') : '–'}</b><small>Peak</small></div></div>
     ${form && p.elo != null ? `<div class="form">${form}</div>` : ''}${recent ? `<div style="margin-top:8px">${recent}</div>` : ''}
     ${isMod() ? `<div class="edit"><input class="inp sq ren" data-id="${id}" value="${esc(p.name)}" maxlength="40" aria-label="Name"><button class="btn gh sm sq pr" data-act="rename" data-id="${id}">Rename</button></div>
@@ -1731,6 +1758,14 @@ const ACT = {
     document.querySelectorAll('#teams .team').forEach(el => { el.classList.toggle('won', draft.winner === el.dataset.team); el.classList.toggle('lost', !!draft.winner && draft.winner !== el.dataset.team); });
     sfx(draft.winner ? 'pick' : 'tick'); buzz(8); updateBallsHead(); updateSave();
   },
+  // 1v1 / 2v2 switch on New match: keeps the players already picked (the first one each side when going back to 1v1).
+  mode: t => {
+    const n = +t.dataset.v; if(draft.a.length === n) return;
+    const fit = s => n === 1 ? [s.find(Boolean) || null] : [s[0] || null, s[1] || null];
+    draft.a = fit(draft.a); draft.b = fit(draft.b);
+    const sg = $('#nmode'); if(sg){ sg.style.setProperty('--i', n - 1); sg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === n)); }
+    renderTeams(); sfx('tick'); buzz(6);
+  },
   slot: t => openPicker(t.dataset.slot),
   pick: t => { draft[pickSlot[0]][+pickSlot.slice(1)] = t.dataset.id; closeSheet(); renderTeams(); sfx('pick'); },
   pickadd: () => { const p = addPlayer($('#pickSearch').value); if(p){ S = replay(); draft[pickSlot[0]][+pickSlot.slice(1)] = p.id; closeSheet(); renderAll(); sfx('pick'); } },
@@ -1744,7 +1779,7 @@ const ACT = {
     }
     const m = {id:uid(), ts:Date.now(), s:db.si || 0, a:[...draft.a], b:[...draft.b], winner:draft.winner, left:draft.left};
     db.matches.push(m); save({type:'match.add', match:m});
-    draft = newDraft();
+    draft = newDraft(draft.a.length);
     renderAll(); sfx('clack'); buzz(18);
     const mm = S.matches.find(x => x.id === m.id); if(!mm) return;
     const order = mm.winner === 'a' ? [...mm.a, ...mm.b] : [...mm.b, ...mm.a];   // winner's screen first, then the other player's
@@ -1769,7 +1804,7 @@ const ACT = {
     const [p] = db.players.splice(idx, 1);
     const lost = db.matches.filter(m => m.a.includes(p.id) || m.b.includes(p.id)), gone = lost.map(m => m.id);
     db.matches = db.matches.filter(m => !gone.includes(m.id));
-    if(draft.a[0] === p.id) draft.a[0] = null; if(draft.b[0] === p.id) draft.b[0] = null;
+    draft.a = draft.a.map(x => x === p.id ? null : x); draft.b = draft.b.map(x => x === p.id ? null : x);
     save({type:'player.delete', id:p.id, matchIds:gone}); closeSheet(); renderAll(); sfx('down');
     toast(p.name + ' removed', 'Undo', () => { [{type:'player.add', player:p}, ...lost.map(match => ({type:'match.add', match}))].forEach(c => { db = applyChange(db, c); save(c); }); renderAll(); });
   },

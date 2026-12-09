@@ -27,7 +27,7 @@ import { scheduleRoutes, calendarsCron } from './schedules.js';
 import { fineRoutes } from './fines.js';
 import { requestRoutes } from './apps/requests/requests.js';
 import { concernRoutes } from './apps/requests/concerns.js';
-import { treeRoutes } from './apps/tree/tree.js';
+import { treeRoutes, treeCron } from './apps/tree/tree.js';
 import { dashboardRoutes } from './dashboard.js';
 import { moneyRoutes, moneyCron } from './money.js';
 
@@ -116,5 +116,7 @@ export default {
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bulletinCron(env).catch((e) => console.error('bulletin cron', e)));
     // Fines: draft from attendance, then the 10 AM fines and dues reminders.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(moneyCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('money cron', e)));
+    // Family tree: one 10 AM reminder a day to A, B and C while changes have waited 20+ hours.
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(treeCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('tree cron', e)));
   },
 };

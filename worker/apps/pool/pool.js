@@ -117,6 +117,7 @@ function readMatch(m, si) {
     return v.map((x) => pid(x));
   };
   const a = side(m.a), b = side(m.b);
+  if (a.length !== b.length) throw new HttpError(400, 'Play 1v1 or 2v2');
   if (new Set([...a, ...b]).size !== a.length + b.length) throw new HttpError(400, 'A player can only be on one side');
   if (m.winner !== 'a' && m.winner !== 'b') throw new HttpError(400, 'Pick the winner');
   return {

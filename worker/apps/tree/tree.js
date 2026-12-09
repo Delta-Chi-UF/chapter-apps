@@ -1,14 +1,17 @@
 // Family tree app (spring update phase 10, migration 0030; round 2).
 // Big/little lines drawn from tree_people. Anyone may suggest changes: they wait in his draft (the app draws
 // it on his own tree as a preview) until he taps Send, then A, B or C approve or deny them. A, B and C tap
-// Save to tree instead, which applies their own draft at once. Pushes: sending tells only A, B and C (never
-// the sender); a decision tells only the sender. The only other push: a new frat family patriarch is told.
+// Save to tree instead, which applies their own draft at once. Pushes: A, B and C get ONE push when changes
+// start waiting for them (more sends while some still wait add none), then one reminder a day at 10 AM while
+// any have waited 20+ hours (treeCron); never about their own. A decision tells only the sender. The only other push: a new frat family patriarch is told.
 // Frat families (migration 0032): four fixed families; a line's family sits on its top person
 // (tree_people.family_id) and everyone under him inherits it. Patriarch and background change at once, no review.
 import { HttpError, now, str, int, auditStmt, firstName, isLimited, bump } from '../../lib.js';
 import { holds } from '../../members.js';
 import { sendSystemNotification } from '../../notify.js';
 import { holderIds } from '../../fines.js';
+import { claimSetting } from '../../money.js';
+import { nyParts, todayKey } from '../../../shared/time.js';
 import { REF, applyItems, findLoop, describe, rootOf } from '../../../shared/tree.js';
 
 const LINK = '/?tab=tree';
@@ -160,9 +163,11 @@ async function submit(ctx) {
       summary: `${firstName(ctx.user.name)} sent ${items.length} family tree change${items.length === 1 ? '' : 's'} for review` }),
   ]);
   await bump(db, key, 3600);
-  const ids = [...new Set([...(await holderIds(db, 'A')), ...(await holderIds(db, 'B')), ...(await holderIds(db, 'C'))])].filter((id) => id !== ctx.user.id);
+  // One push only when nothing from anyone else was already waiting for that reviewer; the daily reminder covers the rest.
+  const { results: before } = await db.prepare("SELECT user_id FROM tree_changes WHERE status = 'submitted' AND id != ?").bind(d.id).all();
+  const ids = (await reviewerIds(db)).filter((id) => id !== ctx.user.id && !before.some((r) => r.user_id !== id));
   if (ids.length) {
-    await sendSystemNotification(ctx.env, { title: 'Family tree changes to review', body: `${ctx.user.name || 'A brother'} sent ${items.length} change${items.length === 1 ? '' : 's'}.`, link: LINK, userIds: ids, label: 'Family tree' });
+    await sendSystemNotification(ctx.env, { title: 'New family tree changes', body: 'Open Family tree to review them.', link: LINK, userIds: ids, label: 'Family tree' });
   }
   return { ok: true, id: d.id };
 }
@@ -439,6 +444,32 @@ async function saveLayout(ctx) {
   }));
   await db.batch(stmts);
   return { ok: true, changed: n };
+}
+
+async function reviewerIds(db) {
+  return [...new Set([...(await holderIds(db, 'A')), ...(await holderIds(db, 'B')), ...(await holderIds(db, 'C'))])];
+}
+
+// 10 AM New York, once a day (claimed): each of A, B and C with changes from others that have waited 20+ hours
+// gets one reminder with how many brothers are waiting. Run from the 15-minute cron.
+export async function treeCron(env, at = new Date()) {
+  const db = env.DB;
+  if (nyParts(at).h !== 10) return;
+  const old = new Date(at.getTime() - 20 * 3600e3).toISOString();
+  const { results } = await db.prepare("SELECT user_id, submitted_at FROM tree_changes WHERE status = 'submitted'").all();
+  if (!results.some((r) => r.submitted_at <= old)) return;
+  if (!(await claimSetting(db, 'tree_nudged_day', todayKey()))) return;
+  const byCount = new Map();
+  for (const id of await reviewerIds(db)) {
+    const mine = results.filter((r) => r.user_id !== id);
+    if (!mine.some((r) => r.submitted_at <= old)) continue;
+    const n = new Set(mine.map((r) => r.user_id)).size;
+    if (!byCount.has(n)) byCount.set(n, []);
+    byCount.get(n).push(id);
+  }
+  for (const [n, ids] of byCount) {
+    await sendSystemNotification(env, { title: 'Family tree changes waiting', body: `Changes from ${n} brother${n === 1 ? '' : 's'} still need your review.`, link: LINK, userIds: ids, label: 'Family tree' });
+  }
 }
 
 export async function treeMe(ctx) {

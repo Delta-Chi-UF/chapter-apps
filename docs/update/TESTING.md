@@ -508,3 +508,11 @@ Migration `0033_tree_layout.sql`. API checks at the end of the "round 2: frat fa
 6. As a brother: no Arrange button; full screen, zoom and Sideways work.
 
 Choices Claude made: Arrange is A, B and C (the same people who run the tree; Zack asked for "the A"). The app itself stays portrait (changing the installed app's orientation would need every brother to reinstall), so Sideways turns the picture instead. Steps: 20 px sideways, 16 px for spacing and line length.
+
+### Tree push once a day and Pool 2v2 (staging, Dec 8)
+
+1. **Tree pushes:** have a brother send family tree changes. A, B and C each get one "New family tree changes" push. Have him (or another brother) send more before anyone reviews: no new push.
+2. Leave them waiting overnight: the next day at 10 AM each of A, B and C gets one "Family tree changes waiting" push, and again each day until they are reviewed. Approve or deny them all, then a new send gets a fresh push.
+3. **Pool 2v2:** open Games › Pool › New match and tap **2v2**. Each side shows two spots; pick four different brothers, tap the winning side and the balls left, Save. All four get the result screen.
+4. In History the match shows both names on each side with their own change. Ranks: all four moved one match. A moderator tapping it sees "Name & Name" on each side.
+5. Tap **1v1** again: one spot per side, and 1v1 works as before.

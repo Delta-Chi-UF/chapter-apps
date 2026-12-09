@@ -405,7 +405,7 @@ async function reportImport(ctx) {
 
 // ---------- reminders ----------
 
-async function claimSetting(db, key, value) {
+export async function claimSetting(db, key, value) {
   const cur = await getSetting(db, key, '');
   if (cur === value) return false;
   const r = await db.prepare(cur === ''
