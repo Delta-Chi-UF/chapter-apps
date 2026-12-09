@@ -289,7 +289,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
-| Dec 8 | Family tree (staging): A, B and C get **one** push when changes start waiting, not one per send, then one 10 AM reminder a day while any have waited 20+ hours. **Pool 2v2** (staging): 1v1 / 2v2 switch on New match, team rating math (average skill, stronger partner gains a little less, 2v2 counts ¾). No database change. |  |
+| Dec 8 | Family tree (live on production Dec 8): A, B and C get **one** push when changes start waiting, not one per send, then one 10 AM reminder a day while any have waited 20+ hours. **Pool 2v2** (live): 1v1 / 2v2 switch on New match, team rating math (average skill, stronger partner gains a little less, 2v2 counts ¾). No database change. |  |
 | Dec 8 | Family tree Arrange (live on production): drag a brother sideways (snaps right under his big) and **Line him up** buttons (under his big, or over one of his littles), so lines can be made exactly straight. |  |
 | Dec 8 | Tab bar (live): inside an app, its own tabs are big buttons on their own row, with Apps, Profile and Admin smaller underneath, so it's clear which tabs belong to the app. Home is unchanged. |  |
 | Dec 8 | Reimbursements (live): any one of **A, B, C or D** approves or denies a request on his own, any amount (was B and D, plus A over $100). All four get the new-request push; the first decision wins. Everything stays in the app (no MyGreek link). |  |
