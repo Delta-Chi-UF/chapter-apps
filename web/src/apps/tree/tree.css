@@ -126,3 +126,12 @@
 .ft-lineup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; color: #444; }
 .ft-lineup span { width: 100%; }
 .ft-full-stage .ft-node.sel { cursor: grab; }
+
+/* One row per pledge class on the drawn tree: faint bands, every other one shaded, Greek letters down the left. */
+.ft-row { position: absolute; left: 0; right: 0; pointer-events: none; display: flex; align-items: center; }
+.ft-row.alt { background: color-mix(in srgb, var(--ft-line) 8%, transparent); }
+/* The letters stay at the left edge while the tree scrolls sideways. */
+.ft-row i { position: sticky; left: 4px; margin-left: 4px; width: 28px; text-align: center; font-style: normal;
+  font-family: Georgia, 'Times New Roman', serif; font-size: 15px; font-weight: 700; letter-spacing: 1px; color: var(--ft); opacity: 0.75; }
+.ft-canvas.frat .ft-row.alt, .ft-full-stage .ft-row.alt { background: rgba(255, 255, 255, 0.08); }
+.ft-canvas.frat .ft-row i, .ft-full-stage .ft-row i { color: #fff; opacity: 0.85; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }

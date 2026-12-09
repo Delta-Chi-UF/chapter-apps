@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { layoutTree, W, H } from './layout.js';
 
-// Lines drawn top-down: each big above his littles, lines between them. Several lines (a frat family) sit side
+// Lines drawn top-down, one row per pledge class (labeled ΑΛ, ΑΜ… down the left): each big above his littles, lines between them. Several lines (a frat family) sit side
 // by side. Scrolls sideways when wide. Dashed = in his draft, not on the tree yet. A, B and C's hand tuning
 // (t.layout) moves people; see layout.js.
 export default function TreeCanvas({ roots, t, focus, me, onPick, frat }) {
@@ -22,6 +22,9 @@ export default function TreeCanvas({ roots, t, focus, me, onPick, frat }) {
 export function TreeDraw({ lay, t, focus, me, sel, onPick }) {
   return (
     <div className="ft-draw" style={{ width: lay.width, height: lay.height }}>
+      {lay.labeled && lay.rows.map((r, i) => (
+        <div key={i} className={`ft-row${i % 2 ? " alt" : ""}`} style={{ top: r.y, height: r.h }}>{r.short && <i title={r.name}>{r.short}</i>}</div>
+      ))}
       <svg width={lay.width} height={lay.height} className="ft-lines">
         {lay.lines.map((l) => <path key={l.key} className={l.pending ? 'pending' : undefined} d={l.d} />)}
       </svg>

@@ -42,7 +42,8 @@ export default function Tree({ active }) {
     const bigs = Object.fromEntries(people.map((p) => [p.key, p.big]));
     const top = (k) => rootOf(bigs, k);
     const famOf = (k) => (byKey.has(k) && (byKey.get(top(k)) || {}).fam) || null;
-    const x = { byKey, kids, rootOf: top, famOf, layout: d.layout || {} };
+    const classOrder = [...d.classes].reverse(); // oldest first: one row each on the drawn tree
+    const x = { byKey, kids, rootOf: top, famOf, layout: d.layout || {}, classOrder, rank: new Map(classOrder.map((n, i) => [n.toLowerCase(), i])) };
     x.families = people.filter((p) => !p.big && kids.has(p.key)).map((p) => ({ root: p.key, name: surname(p.name), size: lineSize(x, p.key) }))
       .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
     x.byFam = (id) => people.filter((p) => !p.big && p.fam === id).map((p) => p.key);

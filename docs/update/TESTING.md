@@ -504,7 +504,7 @@ Migration `0033_tree_layout.sql`. API checks at the end of the "round 2: frat fa
 2. Pinch to zoom in and out, drag to move around. **Fit** shows the whole family again.
 3. Tap the background: every button disappears. Take a screenshot. Tap again to get the buttons back.
 4. **Sideways**: the drawing turns. Turn the phone sideways (left side down), tap Fit if needed, tap the background, screenshot. **Upright** turns it back.
-5. **As A, B or C: Arrange** (or ··· › Arrange the tree on the family page). Tap a brother (orange outline): **Left / Right** moves him and everyone under him; **Closer / Wider** changes the space between his littles; **Shorter / Longer** changes the lines down to them; **Earlier / Later** changes his spot among his big's littles. Drag a brother left or right with one finger: he and his line move, and he snaps right under his big when you get close. Tap him: **Line him up** › Under his big, or Over one of his littles (only he moves). **Save**: everyone sees it (also on the Families tab), Admin › History has "… arranged N brothers on the … tree" with Undo. **Cancel** throws it away. "Put him back" / "Put this family back" return to the app's own drawing.
+5. **As A, B or C: Arrange** (or ··· › Arrange the tree on the family page). Tap a brother (orange outline): **Left / Right** moves him and everyone under him; **Closer / Wider** changes the space between his littles; **Earlier / Later** changes his spot among his big's littles. Drag a brother left or right with one finger: he and his line move, and he snaps right under his big when you get close. Tap him: **Line him up** › Under his big, or Over one of his littles (only he moves). **Save**: everyone sees it (also on the Families tab), Admin › History has "… arranged N brothers on the … tree" with Undo. **Cancel** throws it away. "Put him back" / "Put this family back" return to the app's own drawing.
 6. As a brother: no Arrange button; full screen, zoom and Sideways work.
 
 Choices Claude made: Arrange is A, B and C (the same people who run the tree; Zack asked for "the A"). The app itself stays portrait (changing the installed app's orientation would need every brother to reinstall), so Sideways turns the picture instead. Steps: 20 px sideways, 16 px for spacing and line length.
@@ -516,3 +516,11 @@ Choices Claude made: Arrange is A, B and C (the same people who run the tree; Za
 3. **Pool 2v2:** open Games › Pool › New match and tap **2v2**. Each side shows two spots; pick four different brothers, tap the winning side and the balls left, Save. All four get the result screen.
 4. In History the match shows both names on each side with their own change. Ranks: all four moved one match. A moderator tapping it sees "Name & Name" on each side.
 5. Tap **1v1** again: one spot per side, and 1v1 works as before.
+
+### Family tree rows by pledge class (staging, Dec 9)
+
+1. Open Family tree › a family (or Frat families › a family). Each pledge class is its own row, oldest at the top, every other row shaded, with Greek letters (ΑΗ, ΑΘ, ΑΙ…) down the left.
+2. Find a big with littles from different years: each little sits on his own class's row and the line drops straight down to him, even past empty rows. Lines have rounded corners.
+3. Scroll the tree sideways: the letters stay at the left edge.
+4. ⤢ Full screen and Sideways: the rows and letters show there too, white on the family background.
+5. As A, B or C: Arrange no longer has "Lines down to his littles"; Left / Right, Closer / Wider, Earlier / Later and Line him up still work.

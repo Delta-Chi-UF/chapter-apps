@@ -9,7 +9,7 @@ import { layoutTree, orderedKids } from './layout.js';
 // A frat family full screen: pinch to zoom, drag to move, Fit shows the whole family. Sideways turns the drawing
 // so he can turn the phone and take a landscape screenshot (the app itself stays portrait). Tapping the background
 // hides the buttons for a clean screenshot. A, B and C get Arrange: tap a brother, move him and his line, spread his
-// littles, lengthen the lines down to them, change their order; Save writes one undoable history row.
+// littles, change their order (rows come from pledge classes); Save writes one undoable history row.
 const STEP = { dx: 20, gap: 16, down: 16 };
 const MAX_S = 3;
 const LIMIT = { dx: [-5000, 5000], gap: [-10, 1000], down: [-20, 800] }; // same limits as the server
@@ -233,8 +233,6 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
                   <Row label="Move him and his line" a={['◀ Left', () => bump(sel, 'dx', -STEP.dx)]} b={['Right ▶', () => bump(sel, 'dx', STEP.dx)]} />
                   {hasKids && <Row label="Space between his littles" a={['Closer', () => bump(sel, 'gap', -STEP.gap)]} b={['Wider', () => bump(sel, 'gap', STEP.gap)]}
                     aOff={(a(sel).gap || 0) <= -10} />}
-                  {hasKids && <Row label="Lines down to his littles" a={['Shorter', () => bump(sel, 'down', -STEP.down)]} b={['Longer', () => bump(sel, 'down', STEP.down)]}
-                    aOff={(a(sel).down || 0) <= -20} />}
                   {sibs.length > 1 && <Row label="His spot among his big's littles" a={['◀ Earlier', () => reorder(-1)]} b={['Later ▶', () => reorder(1)]}
                     aOff={sibs.indexOf(sel) === 0} bOff={sibs.indexOf(sel) === sibs.length - 1} />}
                   <button className="ft-abtn wide" onClick={() => resetHim(sel)}>Put him back the way the app draws him</button>
