@@ -63,9 +63,16 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
   };
   const clampS = (s) => Math.max(Math.min(fitS(), 1) * 0.6, Math.min(MAX_S, s));
   const down = (e) => {
-    box.current.setPointerCapture?.(e.pointerId);
+    try { box.current.setPointerCapture(e.pointerId); } catch { /* a finger the browser no longer tracks */ }
     g.current.pts.set(e.pointerId, local2(e.clientX, e.clientY));
     if (g.current.pts.size === 1) { g.current.moved = 0; g.current.target = e.target; } // capture makes the release land on the layer
+    g.current.drag = null;
+    // Arrange: a finger down on a brother drags him (and his line) sideways instead of moving the view.
+    const node = arr && g.current.pts.size === 1 && e.target.closest && e.target.closest('[data-k]');
+    if (node && /^[up]:\d+$/.test(node.dataset.k)) {
+      const k = node.dataset.k, start = a(k).dx || 0, p = lay.pos.get(k), bg = lay.pos.get(lay.parent.get(k));
+      g.current.drag = { k, start, x0: g.current.pts.get(e.pointerId).x, snap: p && bg ? start + (bg.x - p.x) : null };
+    }
     rebase();
   };
   const move = (e) => {
@@ -80,6 +87,15 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
       const sx = (b.mid.x - b.v.x) / b.v.s, sy = (b.mid.y - b.v.y) / b.v.s;
       g.current.moved = 99;
       setV({ s, x: mid.x - sx * s, y: mid.y - sy * s });
+    } else if (pts.length === 1 && g.current.drag) {
+      const dr = g.current.drag, s = vRef.current.s;
+      g.current.moved = Math.max(g.current.moved, Math.abs(pts[0].x - dr.x0));
+      if (g.current.moved <= 6) return;
+      let dx = Math.round(dr.start + (pts[0].x - dr.x0) / s);
+      if (dr.snap != null && Math.abs(dx - dr.snap) * s < 14) dx = dr.snap; // snaps right under his big
+      dx = Math.max(LIMIT.dx[0], Math.min(LIMIT.dx[1], dx));
+      if (sel !== dr.k) setSel(dr.k);
+      setAdj((m) => ({ ...m, [dr.k]: { ...(m[dr.k] || {}), dx } }));
     } else if (pts.length === 1 && b.p) {
       const dx = pts[0].x - b.p.x, dy = pts[0].y - b.p.y;
       g.current.moved = Math.max(g.current.moved, Math.hypot(dx, dy));
@@ -90,6 +106,7 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
     if (!g.current.pts.has(e.pointerId)) return;
     const single = g.current.pts.size === 1;
     g.current.pts.delete(e.pointerId);
+    if (g.current.pts.size !== 1) g.current.drag = null;
     rebase();
     if (!single || g.current.moved > 8 || e.type === 'pointercancel') return;
     const el = g.current.target, node = el && el.closest && el.closest('[data-k]');
@@ -123,6 +140,22 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
     [list[i], list[j]] = [list[j], list[i]];
     setAdj((m) => { const n = { ...m }; list.forEach((c, o) => { n[c] = { ...(n[c] || {}), ord: o }; }); return n; });
   };
+  // Line him up exactly: under his big (his whole line moves), or over one of his littles (only he moves).
+  const xOf = (k) => (lay.pos.get(k) || {}).x;
+  const underBig = () => {
+    const delta = Math.round(xOf(big) - xOf(sel));
+    setAdj((m) => ({ ...m, [sel]: { ...(m[sel] || {}), dx: ((m[sel] || {}).dx || 0) + delta } }));
+  };
+  const overLittle = (c) => {
+    const delta = Math.round(xOf(c) - xOf(sel));
+    setAdj((m) => {
+      const n = { ...m, [sel]: { ...(m[sel] || {}), dx: ((m[sel] || {}).dx || 0) + delta } };
+      for (const k of t.kids.get(sel) || []) if (lay.parent.get(k) === sel) n[k] = { ...(n[k] || {}), dx: ((n[k] || {}).dx || 0) - delta };
+      return n;
+    });
+  };
+  const littles = sel ? orderedKids(t, adj, sel).filter((c) => lay.parent.get(c) === sel) : [];
+  const first = (k) => ((t.byKey.get(k) || {}).name || '').split(' ')[0];
   const resetHim = (k) => setAdj((m) => { const n = { ...m }; delete n[k]; return n; });
   const resetAll = () => setAdj((m) => { const n = { ...m }; for (const k of lay.pos.keys()) delete n[k]; return n; });
   const norm = (r) => ({ dx: (r && r.dx) || 0, gap: (r && r.gap) || 0, down: (r && r.down) || 0, ord: r && r.ord != null ? r.ord : null });
@@ -184,12 +217,19 @@ export default function FullTree({ fam, roots, t, d, startArrange, onClose, onSa
             <div className="ft-arrange">
               {!selP ? (
                 <>
-                  <p>Tap a brother to move him and his line, spread his littles, or make the lines down to them longer. Drag and pinch still work.</p>
+                  <p>Drag a brother left or right to move him and his line (he snaps right under his big). Tap him for more: line him up, spread his littles, longer lines. Drag the background or pinch to look around.</p>
                   <button className="ft-abtn wide" onClick={resetAll}>Put this family back the way the app draws it</button>
                 </>
               ) : (
                 <>
                   <div className="ft-arrange-name"><b>{selP.name}</b><button className="ft-abtn" onClick={() => setSel(null)}>Done with him</button></div>
+                  {(big || littles.length > 0) && (
+                    <div className="ft-lineup">
+                      <span>Line him up</span>
+                      {big && <button className="ft-abtn" onClick={underBig}>Under his big, {first(big)}</button>}
+                      {littles.slice(0, 6).map((c) => <button key={c} className="ft-abtn" onClick={() => overLittle(c)}>Over {first(c)}</button>)}
+                    </div>
+                  )}
                   <Row label="Move him and his line" a={['◀ Left', () => bump(sel, 'dx', -STEP.dx)]} b={['Right ▶', () => bump(sel, 'dx', STEP.dx)]} />
                   {hasKids && <Row label="Space between his littles" a={['Closer', () => bump(sel, 'gap', -STEP.gap)]} b={['Wider', () => bump(sel, 'gap', STEP.gap)]}
                     aOff={(a(sel).gap || 0) <= -10} />}
