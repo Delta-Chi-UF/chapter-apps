@@ -26,6 +26,7 @@ import { alarmRoutes } from './alarm.js';
 import { scheduleRoutes, calendarsCron } from './schedules.js';
 import { fineRoutes } from './fines.js';
 import { requestRoutes } from './apps/requests/requests.js';
+import { bankRoutes, bankCron } from './apps/requests/bank.js';
 import { concernRoutes } from './apps/requests/concerns.js';
 import { treeRoutes, treeCron } from './apps/tree/tree.js';
 import { rideRoutes } from './apps/rides/rides.js';
@@ -33,7 +34,7 @@ import { lateplateRoutes } from './apps/lateplate/lateplate.js';
 import { dashboardRoutes } from './dashboard.js';
 import { moneyRoutes, moneyCron } from './money.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...outreachRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes, ...treeRoutes, ...rideRoutes, ...lateplateRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...outreachRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...bankRoutes, ...concernRoutes, ...treeRoutes, ...rideRoutes, ...lateplateRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
@@ -120,5 +121,7 @@ export default {
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(moneyCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('money cron', e)));
     // Family tree: one 10 AM reminder a day to A, B, C and D while changes have waited 20+ hours.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(treeCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('tree cron', e)));
+    // Budgets: one 10 AM push to the D when the every-two-days bank check hasn't sent anything in 4 days.
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bankCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('bank cron', e)));
   },
 };
