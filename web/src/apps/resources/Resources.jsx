@@ -12,6 +12,7 @@ const EXAMPLES = ['Reimbursement', 'Who is the treasurer?', 'Miss chapter', 'Byl
 export default function Resources({ active }) {
   const { me, focus, clearFocus } = useApp();
   const admin = me.perms.admin;
+  const isExec = me.perms.isExec;
   const { data, error, reload } = useLoad(() => api('/api/resources'), []);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
@@ -19,6 +20,7 @@ export default function Resources({ active }) {
   const [editing, setEditing] = useState(null); // null | { item } | { kind }
   const [missesOpen, setMissesOpen] = useState(false);
   const [membersOf, setMembersOf] = useState(null);
+  const [dirOpen, setDirOpen] = useState(false);
   const inputRef = useRef();
 
   useEffect(() => { if (active) reload(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -68,6 +70,16 @@ export default function Resources({ active }) {
             ))}
           </div>
         </div>
+
+        {isExec && !searching && (
+          <div className="list" style={{ marginTop: 4 }}>
+            <button className="row" onClick={() => setDirOpen(true)}>
+              <span className="kind-ico people"><Icon name="users" /></span>
+              <div className="grow">Member directory<div className="sub">Everyone&apos;s phone numbers · exec only</div></div>
+              <Icon name="right" className="chev" />
+            </button>
+          </div>
+        )}
 
         {error && !data ? <div className="empty">{error.message}</div> : !data ? <Spinner /> : searching ? (
           shown.length ? (
@@ -130,6 +142,7 @@ export default function Resources({ active }) {
           onSaved={() => { if (editing.seed) api('/api/resources/misses/clear', { method: 'POST', body: { q: editing.seed } }).catch(() => {}); saved(); }}
           onDeleted={() => { setEditing(null); setOpenId(null); reload(); }} />
       )}
+      {dirOpen && <Directory onClose={() => setDirOpen(false)} />}
       {membersOf && <CommitteeMembers item={membersOf} onClose={() => setMembersOf(null)} onSaved={() => { setMembersOf(null); reload(); }} />}
       {missesOpen && <Misses onClose={() => setMissesOpen(false)} onPick={(text) => { setMissesOpen(false); setFilter('all'); setQ(text); }}
         onAnswer={(text) => { setMissesOpen(false); setEditing({ kind: 'info', seed: text }); }} />}
@@ -145,6 +158,37 @@ function groupBySection(items) {
     m.get(i.section).push(i);
   }
   return [...m.entries()].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1));
+}
+
+// Member directory (exec only): every active brother with his phone number, tap to call.
+// The server only puts phone numbers in /api/users for exec (directory() in worker/auth.js),
+// so a non-exec who reached this would see dashes; the launch row is hidden from them anyway.
+function Directory({ onClose }) {
+  const { data: users } = useLoad(() => api('/api/users'), []);
+  const [q, setQ] = useState('');
+  const list = (users || [])
+    .filter((u) => u.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <Page title="Member directory" back="Resources" onBack={onClose}>
+      <p className="muted small" style={{ margin: '0 4px 12px' }}>Active brothers. Phone numbers are visible to exec only.</p>
+      <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+        placeholder="Search names" autoComplete="off" aria-label="Search names" />
+      {!users ? <Spinner /> : !list.length ? <div className="empty">No one found.</div> : (
+        <div className="list">
+          {list.map((u) => (
+            <div key={u.id} className="row">
+              <Avatar user={u} size={36} />
+              <div className="grow">{u.name}{u.roles.length > 0 && <div className="sub">{u.roles.join(', ')}</div>}</div>
+              {u.phone
+                ? <a className="val" href={`tel:${u.phone.replace(/[^0-9+]/g, '')}`}>{u.phone}</a>
+                : <span className="val muted">—</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </Page>
+  );
 }
 
 function summary(item) {
