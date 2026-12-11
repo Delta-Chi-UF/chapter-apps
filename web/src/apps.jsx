@@ -110,7 +110,7 @@ export const APPS = [
     badge: (me) => (me.badges.receipts || 0) + (me.badges.concerns || 0),
   },
   {
-    // Big/little families. Anyone suggests changes; A, B or C approve them (worker/apps/tree/tree.js).
+    // Big/little families. Anyone suggests changes; A, B, C or D approve them (worker/apps/tree/tree.js).
     id: 'tree',
     name: 'Family tree',
     short: 'Family',

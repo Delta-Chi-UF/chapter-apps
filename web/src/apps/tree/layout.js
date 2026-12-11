@@ -1,7 +1,7 @@
 // Where everyone sits on a drawn tree. Each pledge class is one row, oldest at the top, so a big who took littles in
 // different years has them on different rows, each joined to him by one line. Brothers with no pledge class sit one
 // row over their highest little, or one row under their big. Sideways: each big centered over his littles, lines
-// side by side. A, B and C's hand tuning from GET /api/tree `layout` ({ [key]: { dx, gap, ord } }):
+// side by side. A, B, C and D's hand tuning from GET /api/tree `layout` ({ [key]: { dx, gap, ord } }):
 //   dx   moves him and everyone under him sideways
 //   gap  adds space between his littles
 //   ord  his place among his big's littles, left to right

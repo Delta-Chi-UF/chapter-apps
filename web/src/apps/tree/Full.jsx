@@ -8,7 +8,7 @@ import { layoutTree, orderedKids } from './layout.js';
 
 // A frat family full screen: pinch to zoom, drag to move, Fit shows the whole family. Sideways turns the drawing
 // so he can turn the phone and take a landscape screenshot (the app itself stays portrait). Tapping the background
-// hides the buttons for a clean screenshot. A, B and C get Arrange: tap a brother, move him and his line, spread his
+// hides the buttons for a clean screenshot. A, B, C and D get Arrange: tap a brother, move him and his line, spread his
 // littles, change their order (rows come from pledge classes); Save writes one undoable history row.
 const STEP = { dx: 20, gap: 16, down: 16 };
 const MAX_S = 3;

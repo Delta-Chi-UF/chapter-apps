@@ -431,7 +431,7 @@ async function deleteExcuse(ctx) {
 async function excusePhoto(ctx) {
   const x = await ctx.env.DB.prepare('SELECT user_id, photo FROM excuses WHERE id = ?').bind(int(ctx.params.id, 'id')).first();
   if (!x || !x.photo) throw new HttpError(404, 'No photo');
-  if (x.user_id !== ctx.user.id && !holds(ctx, 'A', 'B', 'C')) throw new HttpError(403, 'Only he and the C see this');
+  if (x.user_id !== ctx.user.id && !holds(ctx, 'A', 'B', 'C', 'D')) throw new HttpError(403, 'Only he, A, B, C and D see this');
   const [, type, b64] = x.photo.match(/^data:([^;]+);base64,(.*)$/);
   return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { 'content-type': type, 'cache-control': 'private, no-store' } });
 }

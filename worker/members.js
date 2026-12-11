@@ -124,12 +124,12 @@ async function setMember(ctx) {
   return { ok: true };
 }
 
-// ---------- A, B and C edit a brother's profile (round 2) ----------
+// ---------- A, B, C and D edit a brother's profile (round 2) ----------
 // Name, photo, pledge class (from the list), grad year, phone. Logged and undoable; no push to him.
 // Email, password and member status are not here. Blank grad year, phone or pledge class are allowed
 // (A may not know them); his own profile screen still asks him for them.
 async function editProfile(ctx) {
-  if (!holds(ctx, 'A', 'B', 'C')) throw new HttpError(403, "Only A, B and C edit brothers' profiles");
+  if (!holds(ctx, 'A', 'B', 'C', 'D')) throw new HttpError(403, "Only A, B, C and D edit brothers' profiles");
   const db = ctx.env.DB, b = ctx.body;
   const id = int(ctx.params.id, 'id');
   const u = await db.prepare('SELECT id, email, name, grad_year, phone, pledge_class, pledge_class_id, photo FROM users WHERE id = ?').bind(id).first();

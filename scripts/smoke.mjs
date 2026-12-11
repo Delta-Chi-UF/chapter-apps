@@ -1295,6 +1295,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const bigOf = (t, k) => (t.people.find((p) => p.key === k) || {}).big;
   const t0 = await tree();
   check('everyone is listed on the tree', t0.people.some((p) => p.key === U(broId)) && t0.can_review === false && Array.isArray(t0.classes));
+  check('the D reviews family tree changes', (await tree(dee)).can_review === true);
   const old = `Old Timer ${run}`;
   const draft = [{ op: 'new', ref: 'n:1', name: old, pc: 'Alpha' }, { op: 'big', who: U(broId), big: 'n:1' }, { op: 'big', who: U(askerId), big: U(broId) }];
   check("he can't be his own big", (await bro2.put('/api/tree/draft', { items: [{ op: 'big', who: U(broId), big: U(broId) }] })).status === 400);

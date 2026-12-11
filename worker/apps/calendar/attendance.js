@@ -37,12 +37,12 @@ export async function expectedIds(db, e) {
   return e.mandatory ? audienceIds(db, e) : [];
 }
 
-// Run check-in (code screen, mark by hand, set the spot): A, B, C, the brother who made the event, its runners.
+// Run check-in (code screen, mark by hand, set the spot): A, B, C, D, the brother who made the event, its runners.
 async function access(ctx, e) {
   const runner = await isRunner(ctx.env.DB, e.id, ctx.user.id);
   const owner = e.created_by === ctx.user.id;
-  const run = runner || owner || holds(ctx, 'A', 'B', 'C');
-  return { run, assign: owner || holds(ctx, 'A', 'B', 'C'), see: run || holds(ctx, 'D', 'F'), runner };
+  const run = runner || owner || holds(ctx, 'A', 'B', 'C', 'D');
+  return { run, assign: owner || holds(ctx, 'A', 'B', 'C', 'D'), see: run || holds(ctx, 'D', 'F'), runner };
 }
 
 export function windowOf(e, day) {
@@ -72,7 +72,7 @@ async function code(ctx) {
   const db = ctx.env.DB;
   const e = await loadEvent(ctx, ctx.params.id);
   if (!e.checkin) throw new HttpError(400, "Check-in isn't on for this event. Edit the event to turn it on.");
-  if (!(await access(ctx, e)).run) throw new HttpError(403, "Only A, B, C, the event's owner and its check-in runners can run check-in");
+  if (!(await access(ctx, e)).run) throw new HttpError(403, "Only A, B, C, D, the event's owner and its check-in runners can run check-in");
   const win = currentWindow();
   const c = await codeFor(await secretOf(db, e), e.id, win);
   const ms = (win + 1) * WINDOW_SEC * 1000 - Date.now();
@@ -224,7 +224,7 @@ async function attendanceView(ctx) {
 async function mark(ctx) {
   const db = ctx.env.DB;
   const e = await loadEvent(ctx, ctx.params.id);
-  if (!(await access(ctx, e)).run) throw new HttpError(403, "Only A, B, C, the event's owner and its runners can mark attendance");
+  if (!(await access(ctx, e)).run) throw new HttpError(403, "Only A, B, C, D, the event's owner and its runners can mark attendance");
   const userId = int(ctx.params.user, 'user');
   const u = await db.prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active'").bind(userId).first();
   if (!u) throw new HttpError(404, 'Brother not found');
@@ -254,7 +254,7 @@ async function mark(ctx) {
 async function putRunners(ctx) {
   const db = ctx.env.DB;
   const e = await loadEvent(ctx, ctx.params.id);
-  if (!(await access(ctx, e)).assign) throw new HttpError(403, "Only A, B, C and the event's owner pick check-in runners");
+  if (!(await access(ctx, e)).assign) throw new HttpError(403, "Only A, B, C, D and the event's owner pick check-in runners");
   const raw = Array.isArray(ctx.body.user_ids) ? ctx.body.user_ids : [];
   if (raw.length > 10) throw new HttpError(400, 'At most 10 runners');
   const ids = [...new Set(raw.map((v) => int(v, 'Person')))];
@@ -336,7 +336,7 @@ async function myRuns(ctx) {
   const { results } = await db.prepare(
     `SELECT e.id, e.title, e.start_at, e.end_at, e.created_by FROM events e
      WHERE e.deleted_at IS NULL AND e.checkin = 1 AND e.end_at > ? AND e.start_at < ?
-       AND (e.created_by = ? OR EXISTS (SELECT 1 FROM event_runners r WHERE r.event_id = e.id AND r.user_id = ?)${holds(ctx, 'A', 'B', 'C') ? ' OR 1' : ''})
+       AND (e.created_by = ? OR EXISTS (SELECT 1 FROM event_runners r WHERE r.event_id = e.id AND r.user_id = ?)${holds(ctx, 'A', 'B', 'C', 'D') ? ' OR 1' : ''})
      ORDER BY e.start_at LIMIT 10`
   ).bind(new Date(t - CLEANING_AFTER).toISOString(), new Date(t + 12 * 3600000).toISOString(), ctx.user.id, ctx.user.id).all();
   return results.map((e) => ({ id: e.id, title: e.title, start_at: e.start_at }));

@@ -10,8 +10,8 @@ import './tree.css';
 
 // Family tree app (spring update phase 10, round 2; worker/apps/tree/tree.js).
 // Families are drawn from big/little lines. Anyone suggests changes: they sit in his draft, drawn on his own
-// tree as a preview (dashed lines, Pending tags), until he taps Send for review and A, B or C approve or deny
-// them. A, B and C tap Save to tree instead and their changes apply at once.
+// tree as a preview (dashed lines, Pending tags), until he taps Send for review and A, B, C or D approve or deny
+// them. A, B, C and D tap Save to tree instead and their changes apply at once.
 // Tabs: Families (each line) · Frat families (Frat.jsx) · Pledge classes.
 
 const surname = (n) => { const w = (n || '').trim().split(/\s+/); return w.length > 1 ? w[w.length - 1] : w[0]; };
@@ -138,7 +138,7 @@ export default function Tree({ active }) {
               </>
             )}
             {d.mine.length > 0 && <Sent mine={d.mine} onChange={refresh} />}
-            <p className="muted small ft-foot">{d.can_review ? 'Your changes go on the tree when you tap Save to tree. Everyone else\'s wait for A, B or C.' : 'Anyone can suggest a change. A, B or C approve it before it shows on the tree for everyone.'}</p>
+            <p className="muted small ft-foot">{d.can_review ? 'Your changes go on the tree when you tap Save to tree. Everyone else\'s wait for A, B, C or D.' : 'Anyone can suggest a change. A, B, C or D approve it before it shows on the tree for everyone.'}</p>
             {bar}
           </>
         )}
@@ -451,7 +451,7 @@ function DraftPage({ items, nameOf, famName, save, review, onBack, onSent }) {
     setBusy(true);
     try {
       if (review) { await api('/api/tree/draft/save', { method: 'POST' }); toast('Saved. The tree is updated.'); }
-      else { await api('/api/tree/draft/submit', { method: 'POST', body: { note } }); toast('Sent to A, B and C'); }
+      else { await api('/api/tree/draft/submit', { method: 'POST', body: { note } }); toast('Sent to A, B, C and D'); }
       onSent();
     }
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
@@ -459,7 +459,7 @@ function DraftPage({ items, nameOf, famName, save, review, onBack, onSent }) {
   return (
     <Page title="Your changes" back="Family tree" onBack={onBack}>
       <div className="ft">
-        <p className="muted small" style={{ margin: '0 4px 10px' }}>{review ? 'Only you see these so far (dashed on the tree). Save to tree puts them on for everyone. Undo is in Admin › History.' : 'Only you see these so far (dashed on the tree). Send them and A, B or C will approve or deny them. Keep adding as many as you like first.'}</p>
+        <p className="muted small" style={{ margin: '0 4px 10px' }}>{review ? 'Only you see these so far (dashed on the tree). Save to tree puts them on for everyone. Undo is in Admin › History.' : 'Only you see these so far (dashed on the tree). Send them and A, B, C or D will approve or deny them. Keep adding as many as you like first.'}</p>
         <div className="list">
           {shown.map(({ it, i }) => (
             <div key={i} className="row">
@@ -470,7 +470,7 @@ function DraftPage({ items, nameOf, famName, save, review, onBack, onSent }) {
         </div>
         {!review && (
           <div className="list">
-            <label className="row stack"><span className="sub">Note for A, B and C (optional)</span>
+            <label className="row stack"><span className="sub">Note for A, B, C and D (optional)</span>
               <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="How you know, like: I'm his little." /></label>
           </div>
         )}

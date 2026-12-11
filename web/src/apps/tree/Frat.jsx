@@ -16,7 +16,7 @@ export const famBg = (f) => (f.bg_photo
   : { backgroundColor: f.bg_color || '#7a5230' });
 
 export function FratTab({ d, t, onOpen, onAdd, onLine, onChanged }) {
-  const [colors, setColors] = useState(false); // A, B, C: pick a family, then its color
+  const [colors, setColors] = useState(false); // A, B, C, D: pick a family, then its color
   const [bgFam, setBgFam] = useState(null);
   const mine = t.famOf(d.me);
   const myFam = mine && d.families.find((f) => f.id === mine);
@@ -168,7 +168,7 @@ export function ChooseSheet({ title, list, hint, extra, onPick, onClose, left = 
   );
 }
 
-// Patriarch, A, B or C (A, B and C also from Change family colors on the tab): a photo (square, like a profile photo) or a plain color. Applies at once.
+// Patriarch, A, B, C or D (A, B, C and D also from Change family colors on the tab): a photo (square, like a profile photo) or a plain color. Applies at once.
 export function BgSheet({ fam, onClose, onDone }) {
   const { toast } = useApp();
   const [busy, setBusy] = useState(false);

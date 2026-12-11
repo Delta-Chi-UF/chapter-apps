@@ -24,8 +24,8 @@ const SECTIONS = [
 
 const MEMBER = { active: 'Active', inactive: 'Inactive', alumni: 'Alumni' };
 const isAB = (me) => me.perms.pos.includes('A') || me.perms.pos.includes('B');
-// A, B and C edit brothers' profiles (round 2; PUT /api/admin/users/:id/profile).
-const editsProfiles = (me) => ['A', 'B', 'C'].some((k) => me.perms.pos.includes(k));
+// A, B, C and D edit brothers' profiles (round 2; PUT /api/admin/users/:id/profile).
+const editsProfiles = (me) => ['A', 'B', 'C', 'D'].some((k) => me.perms.pos.includes(k));
 // A, B, C and D see each brother's money flag (phase 8, /api/money/flags).
 const seesMoney = (me) => ['A', 'B', 'C', 'D'].some((k) => me.perms.pos.includes(k));
 
@@ -235,7 +235,7 @@ function Graduate({ onChanged }) {
   );
 }
 
-// A, B and C edit a brother's name, photo, pledge class, grad year and phone. No push to him; undo in Edit history.
+// A, B, C and D edit a brother's name, photo, pledge class, grad year and phone. No push to him; undo in Edit history.
 // In fix-up mode (step) it shows "3 of 12" with Skip, and Save moves to the next brother.
 function ProfileEdit({ user: u, step, onClose, onSaved, onSkip }) {
   const { toast } = useApp();

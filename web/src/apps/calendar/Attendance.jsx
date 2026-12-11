@@ -9,7 +9,7 @@ import { ExcuseRow } from '../../Money.jsx';
 import { dateKey, fmtDate, fmtTime, todayKey } from '../../../../shared/time.js';
 
 // Spring update phase 5: an event's Check-in section (worker/apps/calendar/attendance.js).
-// Everyone: his own status, Check in, who's expected. Runners, the owner, A, B, C: Run check-in (QR + 4 digits,
+// Everyone: his own status, Check in, who's expected. Runners, the owner, A, B, C, D: Run check-in (QR + 4 digits,
 // live list, mark by hand, where the location check counts). D and F also see who's in and who's missing.
 
 export function QRCode({ text, size = 240 }) {

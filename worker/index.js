@@ -118,7 +118,7 @@ export default {
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(bulletinCron(env).catch((e) => console.error('bulletin cron', e)));
     // Fines: draft from attendance, then the 10 AM fines and dues reminders.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(moneyCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('money cron', e)));
-    // Family tree: one 10 AM reminder a day to A, B and C while changes have waited 20+ hours.
+    // Family tree: one 10 AM reminder a day to A, B, C and D while changes have waited 20+ hours.
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) execCtx.waitUntil(treeCron(env, new Date(event.scheduledTime || Date.now())).catch((e) => console.error('tree cron', e)));
   },
 };

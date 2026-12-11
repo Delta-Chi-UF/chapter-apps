@@ -1,7 +1,7 @@
 // Family tree app (spring update phase 10, migration 0030; round 2).
 // Big/little lines drawn from tree_people. Anyone may suggest changes: they wait in his draft (the app draws
-// it on his own tree as a preview) until he taps Send, then A, B or C approve or deny them. A, B and C tap
-// Save to tree instead, which applies their own draft at once. Pushes: A, B and C get ONE push when changes
+// it on his own tree as a preview) until he taps Send, then A, B, C or D approve or deny them. A, B, C and D tap
+// Save to tree instead, which applies their own draft at once. Pushes: A, B, C and D get ONE push when changes
 // start waiting for them (more sends while some still wait add none), then one reminder a day at 10 AM while
 // any have waited 20+ hours (treeCron); never about their own. A decision tells only the sender. The only other push: a new frat family patriarch is told.
 // Frat families (migration 0032): four fixed families; a line's family sits on its top person
@@ -17,7 +17,7 @@ import { REF, applyItems, findLoop, describe, rootOf } from '../../../shared/tre
 const LINK = '/?tab=tree';
 const MAX_ITEMS = 1000;         // a whole line at once; no real cap
 const SENDS_PER_HOUR = 30;
-const canReview = (ctx) => holds(ctx, 'A', 'B', 'C');
+const canReview = (ctx) => holds(ctx, 'A', 'B', 'C', 'D');
 const keyOf = (r) => (r.user_id ? `u:${r.user_id}` : `p:${r.id}`);
 const photoUrl = (u) => (u.has_photo ? `/api/users/${u.id}/photo?v=${u.photo_version}` : null);
 
@@ -125,7 +125,7 @@ async function home(ctx) {
     mine: mine.map((c) => changeOut(c, st)),
     can_review: rev,
     waiting: waiting.n,
-    // A, B and C's hand tuning of the drawing (everyone sees it).
+    // A, B, C and D's hand tuning of the drawing (everyone sees it).
     layout: Object.fromEntries(lay.map((r) => [r.key, { dx: r.dx, gap: r.gap, down: r.down, ord: r.ord }])),
   };
 }
@@ -186,7 +186,7 @@ async function takeBack(ctx) {
 }
 
 async function review(ctx) {
-  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C review family tree changes');
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B, C and D review family tree changes');
   const db = ctx.env.DB, st = await load(db);
   const { results } = await db.prepare(`SELECT c.*, u.name AS user_name FROM tree_changes c JOIN users u ON u.id = c.user_id
     WHERE c.status IN ('submitted', 'approving') ORDER BY c.submitted_at LIMIT 100`).all();
@@ -262,14 +262,14 @@ async function applyChange(ctx, c, { note, action, summary, undo }) {
 }
 
 async function decide(ctx) {
-  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C review family tree changes');
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B, C and D review family tree changes');
   const db = ctx.env.DB, id = int(ctx.params.id, 'Change');
   const approve = !!ctx.body.approve;
   const note = str(ctx.body.note, 'Reason', { max: 300, required: false }) || null;
   const c = await db.prepare('SELECT * FROM tree_changes WHERE id = ?').bind(id).first();
   if (!c || c.status === 'draft') throw new HttpError(404, 'Not found');
   if (c.status !== 'submitted') throw new HttpError(409, 'Someone already reviewed these changes');
-  // A, B and C may decide their own batches too (round 2). Nobody gets a push about his own decision.
+  // A, B, C and D may decide their own batches too (round 2). Nobody gets a push about his own decision.
   const own = c.user_id === ctx.user.id;
   const t = now();
   const sender = await db.prepare('SELECT name FROM users WHERE id = ?').bind(c.user_id).first();
@@ -296,9 +296,9 @@ async function decide(ctx) {
   return { ok: true };
 }
 
-// A, B and C: Save to tree. His own draft goes straight on the tree, logged and undoable like an approval. No push.
+// A, B, C and D: Save to tree. His own draft goes straight on the tree, logged and undoable like an approval. No push.
 async function saveOwn(ctx) {
-  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B and C save straight to the tree. Send yours for review.');
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B, C and D save straight to the tree. Send yours for review.');
   const db = ctx.env.DB;
   const key = `tree:u:${ctx.user.id}`;
   if (await isLimited(db, key, SENDS_PER_HOUR, 3600)) throw new HttpError(429, 'Too many saves this hour. Try again later.');
@@ -323,13 +323,13 @@ async function family(db, id) {
   return f;
 }
 
-// A, B or C choose the patriarch (any brother with an account). The patriarch passes it down to a brother in
+// A, B, C or D choose the patriarch (any brother with an account). The patriarch passes it down to a brother in
 // his family's tree. The new patriarch gets one push; nobody else is told.
 async function setPatriarch(ctx) {
   const db = ctx.env.DB, id = int(ctx.params.id, 'Family');
   const f = await family(db, id);
   const admin = canReview(ctx);
-  if (!admin && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B or C change the patriarch');
+  if (!admin && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B, C or D change the patriarch');
   const uid = ctx.body.user_id == null ? null : int(ctx.body.user_id, 'Brother');
   if (uid === null && !admin) throw new HttpError(400, 'Pick who gets it');
   let u = null;
@@ -358,11 +358,11 @@ async function setPatriarch(ctx) {
   return { ok: true };
 }
 
-// The patriarch, A, B or C: a photo (square JPEG, made on the phone like a profile photo) or a plain color.
+// The patriarch, A, B, C or D: a photo (square JPEG, made on the phone like a profile photo) or a plain color.
 async function setBackground(ctx) {
   const db = ctx.env.DB, id = int(ctx.params.id, 'Family');
   const f = await family(db, id);
-  if (!canReview(ctx) && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B or C change the background');
+  if (!canReview(ctx) && f.patriarch_id !== ctx.user.id) throw new HttpError(403, 'Only the patriarch, A, B, C or D change the background');
   const t = now();
   const stmts = [];
   let after;
@@ -397,8 +397,8 @@ async function familyPhoto(ctx) {
   });
 }
 
-// For /api/me: changes waiting for A, B or C (not counting his own). Clears for all three once one decides.
-// A, B or C fine-tune the drawing: move a brother (and his line) sideways, spread his littles, lengthen the lines
+// For /api/me: changes waiting for A, B, C or D (not counting his own). Clears for all of them once one decides.
+// A, B, C or D fine-tune the drawing: move a brother (and his line) sideways, spread his littles, lengthen the lines
 // down to them, or change their order. The whole set of changed people comes in one save, one undoable history row.
 const LAYOUT_KEY = /^[up]:\d{1,9}$/;
 const within = (v, lo, hi, label) => {
@@ -410,7 +410,7 @@ const within = (v, lo, hi, label) => {
 const sameLay = (a, b) => a.dx === b.dx && a.gap === b.gap && a.down === b.down && (a.ord ?? null) === (b.ord ?? null);
 
 async function saveLayout(ctx) {
-  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B or C arrange the tree');
+  if (!canReview(ctx)) throw new HttpError(403, 'Only A, B, C or D arrange the tree');
   const db = ctx.env.DB, rows = ctx.body.rows;
   if (!Array.isArray(rows) || !rows.length || rows.length > 600) throw new HttpError(400, 'Nothing to save');
   const want = new Map();
@@ -447,10 +447,10 @@ async function saveLayout(ctx) {
 }
 
 async function reviewerIds(db) {
-  return [...new Set([...(await holderIds(db, 'A')), ...(await holderIds(db, 'B')), ...(await holderIds(db, 'C'))])];
+  return [...new Set([...(await holderIds(db, 'A')), ...(await holderIds(db, 'B')), ...(await holderIds(db, 'C')), ...(await holderIds(db, 'D'))])];
 }
 
-// 10 AM New York, once a day (claimed): each of A, B and C with changes from others that have waited 20+ hours
+// 10 AM New York, once a day (claimed): each of A, B, C and D with changes from others that have waited 20+ hours
 // gets one reminder with how many brothers are waiting. Run from the 15-minute cron.
 export async function treeCron(env, at = new Date()) {
   const db = env.DB;

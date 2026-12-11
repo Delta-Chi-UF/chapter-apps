@@ -337,7 +337,7 @@ async function me(ctx) {
       pledge_class: u.pledge_class, pledge_class_id: u.pledge_class_id, phone: u.phone, member: u.member, created_at: u.created_at,
     },
     setup,
-    // receipts = receipts waiting on his approval plus reimbursements to pay (D); concerns = new forms for the G; tree = family tree changes for A/B/C to review; rides = waiting ride requests while he is driving.
+    // receipts = receipts waiting on his approval plus reimbursements to pay (D); concerns = new forms for the G; tree = family tree changes for A/B/C/D to review; rides = waiting ride requests while he is driving.
     badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin, receipts: reqs.todo, concerns, tree, rides },
     perms: {
       roles: p.roles, pos: [...p.pos], isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { layoutTree, W, H } from './layout.js';
 
 // Lines drawn top-down, one row per pledge class (labeled ΑΛ, ΑΜ… down the left): each big above his littles, lines between them. Several lines (a frat family) sit side
-// by side. Scrolls sideways when wide. Dashed = in his draft, not on the tree yet. A, B and C's hand tuning
+// by side. Scrolls sideways when wide. Dashed = in his draft, not on the tree yet. A, B, C and D's hand tuning
 // (t.layout) moves people; see layout.js.
 export default function TreeCanvas({ roots, t, focus, me, onPick, frat }) {
   const box = useRef();
