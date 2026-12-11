@@ -292,6 +292,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 11 | Tab bar: an app with only one tab (Late Plate, Resources, Family tree and others) no longer shows its big red tab button at the bottom; only Apps, Profile and Admin show. Apps with two tabs keep both buttons. | Zack: "It only needs to be there if there's multiple options" |
 | Dec 10 | **Rides** (in a new **More** folder) and **Late Plate** (last icon), rebuilt in the main app from the chapter's old Rides and Late Plate apps; public ride form at `/ride`; Home icons now 5 across. Migration `0034_rides_lateplates.sql`; live on production Dec 10 | Zack: "make this app and add it to delta app" |
 | Dec 9 | Family tree (live on production Dec 9): pledge class suggestions for typed names go back to **Alpha Alpha** (Alpha Alpha, Alpha Beta … Alpha Nu; the chapter's classes are always two words), and those older classes get their own rows. Profiles keep the official list. | Older brothers who aren't in the app need their real class |
 | Dec 9 | Family tree (live on production Dec 9): **one row per pledge class** on every drawing, oldest on top, rows shaded and labeled in Greek letters at the left; littles from later years sit lower with one long line each, rounded corners. Arrange loses "Lines down to his littles" (rows set that now). Every active brother now has a pledge class (set from the brother masterfile and the accepted bids list; Alpha Epsilon added). No database change. | Zack: "each pledge class is row by row" |

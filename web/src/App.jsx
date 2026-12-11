@@ -170,10 +170,11 @@ function Main({ me, refreshMe }) {
   }), [me, refreshMe, showToast, openEventId, focus, dataVersion, go, openApp, goHome, appId]);
 
   const app = appById(appId);
-  // Inside an app its own tabs get their own bigger row on top; Apps, Profile and Admin sit smaller underneath.
+  // Inside an app with 2 tabs they get their own bigger row on top; Apps, Profile and Admin sit smaller underneath.
+  // An app with one tab (Late Plate, Resources) has nothing to switch between, so only the bottom row shows.
   const own = app ? app.tabs.filter((t) => !t.show || t.show(me)) : [];
   const shared = [{ id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' }, ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin)];
-  const two = own.length > 0;
+  const two = own.length > 1;
   useEffect(() => { document.documentElement.classList.toggle('in-app', two); }, [two]);
   const badge = (t) => (t.badge ? t.badge(me) : t.id === 'admin' ? me.pendingResets + me.pendingRoles : 0);
   const tabButton = (t, kind) => {
