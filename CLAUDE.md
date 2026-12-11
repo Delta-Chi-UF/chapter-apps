@@ -1,6 +1,6 @@
 # Delta Chi main app — read this first
 
-This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 4, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush**, **Housing** (cleaning and repairs) **Requests** (reimbursements and budgets, concern forms to the G) and **Family tree**. Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). The More folder was removed in the spring update. More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
+This repo is the **main app** for the Florida Chapter of Delta Chi: one installable phone web app (PWA) that holds every chapter app. Brothers install the main app once, log in once, allow notifications once, and every app shows up as a tile on its Home screen (Home follows the spring update mockup: search, icons in rows of 5, announcements, Your week, one week of events). **Calendar** is the first app inside it, then **Announcements** (Important + Bulletin), **Resources** (exec, committees, forms and info with a smart search), **Rush**, **Housing** (cleaning and repairs) **Requests** (reimbursements and budgets, concern forms to the G), **Family tree** and **Late Plate** (always the last icon, after the folders). Game apps sit in a folder at the end of the Home icon row (`folder:` in apps.jsx, folders listed in `FOLDERS` in Home.jsx): **Games** holds **Pool** (Erik Sandler's ranked pool ladder, its own page at `/pool`), **Dodgebeer** (chapter Elo rankings) and **Delta Die** (the chapter die league, moved in from deltadie.netlify.app with all of its data by `scripts/import-deltadie.mjs`; the old site stays up until Zack retires it). **More** (back since Dec 10) holds **Rides** (ride requests from a public form at `/ride`). More apps will be added the same way. To add one, follow [docs/adding-an-app.md](docs/adding-an-app.md). [docs/handbook.md](docs/handbook.md) is the full handbook Zack pastes into other Claude chats: when you change the app (features, tables, roles, URLs, status), update it and its change log in the same commit.
 
 Owner: Zack Farbstein (zfarbstein@gmail.com), holds role A. He is not a professional developer: explain things in plain language and give exact commands.
 
@@ -27,7 +27,7 @@ web/src/
   main.jsx            entry; registers /sw.js
   App.jsx             MAIN APP SHELL: login gate, notification gate, tab bar, app switching, deep links, inbox, AppCtx (useApp)
   apps.jsx            APP REGISTRY: one entry per app (tile, path, tabs, badge)
-  Home.jsx            main app Home (the mockup): search (events + Resources), icons in rows of 4 ending in the Games folder, alarm card, Important + Bulletin (/api/home), Your week card, one week of events with ‹ › (weeks cached on the phone in dc-weeks)
+  Home.jsx            main app Home (the mockup): search (events + Resources), icons in rows of 5 (apps, then the Games and More folders, then `last:` apps: Late Plate), alarm card, Important + Bulletin (/api/home), Your week card, one week of events with ‹ › (weeks cached on the phone in dc-weeks)
   Week.jsx            Your week page and Home card (/api/me/week)
   Alarm.jsx           Emergency alarm: red bar on every screen + its sheet (AlarmBar, in App.jsx), start sheet in Profile (AlarmStart)
   Money.jsx           Profile › Fines and dues (MoneyPage) and the event excuse row (ExcuseRow)
@@ -41,6 +41,8 @@ web/src/
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
   apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
+  apps/rides/         Rides.jsx (Requests and My Car tabs), RideForm.jsx (public /ride form + rider status page), ride.css, look.jsx + look.css (dark crimson/gold look shared with Late Plate: DkPage, DkHead, DkSeg, useLive)
+  apps/lateplate/     LatePlate.jsx (Lunch/Dinner list, request sheet)
   apps/tree/          Tree.jsx (tabs, person sheet, pickers, Add yourself, draft, review), Frat.jsx (Frat families tab, family page, patriarch, background), Canvas.jsx (TreeCanvas + TreeDraw), layout.js (where everyone sits: one row per pledge class + A/B/C's tuning), Full.jsx (frat family full screen: zoom, Sideways, Arrange), preview.js (his draft drawn on his tree), tree.css
   apps/announce/      Announce.jsx (Important and Bulletin boards, post form, polls in posts, who can post), announce.css (its newspaper look)
   apps/resources/     Resources.jsx (search, browse, editor; Missed searches with Answer it), search.js (search engine), synonyms.js ("same idea" word groups)
@@ -67,6 +69,8 @@ worker/
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
   apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
   apps/requests/      requests.js (receipts, approvals, payback, budgets, CSV; budgetTotals()), concerns.js (forms only the G reads)
+  apps/rides/         rides.js (public request + status, list, Driving switch, take/give back/dropped off/remove; ridesMe() for the badge)
+  apps/lateplate/     lateplate.js (today's late plates: ask, saved, got it, cancel)
   apps/tree/          tree.js (tree data, drafts, submit, Save to tree, review and apply, frat family patriarch/background, layout (Arrange); treeMe() for the badge)
   apps/pool/          pool.html (Erik's single-file app, kept byte-for-byte), pool.js (serves /pool with DC_POOL injected + its own CSP; GET /api/pool, POST /api/pool/changes)
 shared/time.js        UTC <-> America/New_York, date math, repeat rules (used by app and Worker); weeks start Monday
@@ -74,7 +78,7 @@ shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never
 shared/tree.js        Family tree draft items: applyItems, findLoop, describe, withBig (used by app and Worker); treeClasses() (pledge classes back to Alpha Alpha for the tree)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0033 (all live on production; 0033 = tree layout, Dec 8), applied in order; never edit one that has run, add a new number
+migrations/           0001–0034 (all live on production; 0034 = rides and late plates, Dec 10), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), load.mjs (launch-night load test on staging: 150 log in + check in, cleans up), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -151,6 +155,13 @@ Tile **Family tree** (`/family`, short "Family"), one tab `tree` (badge = change
   - **Arrange** (A/B/C, `holds`; from full screen or ··· › Arrange the tree; migration 0033 `tree_layout`, key = the `u:`/`p:` tree key): per brother `dx` (moves him and his whole line), `gap` (space between his littles), `ord` (his spot among his big's littles); `down` is still stored but ignored since rows come from pledge classes. In Arrange a finger on a brother drags his `dx` (snaps within 14 screen px of right under his big); **Line him up**: under his big (sets his `dx`) or over one of his littles (his `dx` +d and each little's `dx` −d, so only he moves). `layoutTree()` in layout.js applies it everywhere the tree is drawn (Families tab too). `PUT /api/tree/layout {rows, family_id}` saves only changed rows (all-zero rows are deleted), one undoable `tree.layout` history row; no push. `mergeAccounts` moves `u:<old>` keys.
 - **Checks:** the phase 10 block and the "round 2: frat families" block of `scripts/smoke.mjs` (Arrange checks are at its end).
 
+## Rides and Late Plate (web/src/apps/rides/, web/src/apps/lateplate/, worker/apps/rides/, worker/apps/lateplate/, migration 0034)
+
+Built Dec 10 from screenshots of the chapter's old Rides (dchi-rides.djbhatt1408.workers.dev) and Late Plate apps; no data or code moved. Both use the dark crimson/gold look (`className: 'dk'`, look.css) and are for active members.
+- **Rides** (tile in the **More** folder, `/rides`, tabs `rides` Requests and `rides-car` My Car). The **public form** `/ride` (main.jsx, no login, Google-Forms look in red): name, how many people (1–5, 6+), pickup, optional phone (10 digits). `POST /api/rides/request` (public, 20 an hour per address) returns a `token` the phone keeps (`dc-ride` in localStorage); the page then polls `GET /api/rides/status/:token` (waiting, driving with the driver's first name, done, canceled, expired after 8 hours) and can `POST …/cancel`. Brothers: **Driving** switch (`PUT /api/rides/driving {on}`, `ride_drivers.until` = 8 hours) = a push for every new request; `POST /api/rides/:id/take` (compare-and-set, 409 names who has it), `/give-back`, `/done` (driver only), `/remove` (any brother, waiting only). My Car shows Maps / Call / Text and rides dropped off in the last 12 hours. Badge `badges.rides` = waiting requests, only while he's driving. Form link button shares `<origin>/ride`. Edit history rows for take, give back, done, remove.
+- **Late Plate** (`last: true` in apps.jsx: the last Home icon, `/lateplate`, one tab `lateplate`). One row per brother per NY day per meal (`late_plates`, unique). Lunch/Dinner switch (Dinner after 3 PM). `POST /api/lateplates {meal, note}` (asking again replaces the note and puts him back on the list), `POST /:id/ready` (anyone, "Plate saved", push to him), `/unready`, `/picked` (him: Got it, leaves the list), `DELETE /:id` (him). Each day starts empty.
+- **Checks:** the "Rides and Late Plate" block of `scripts/smoke.mjs`.
+
 ## Rush app (web/src/apps/rush/, worker/apps/rush/rush.js + core.js + night.js, shared/rush.js, migrations 0014, 0015, 0027)
 
 Rebuilt inside the main app on 2026-11-12 (the old Netlify/Supabase rush app is untouched and no PNMs were moved). Tile **Rush** (`/rush`).
@@ -174,7 +185,7 @@ Rebuilt inside the main app on 2026-11-12 (the old Netlify/Supabase rush app is 
 
 ## Housing app (web/src/apps/housing/, worker/apps/housing/, shared/housing.js, migrations 0016–0018)
 
-Started 2026-11-30 by Daniel Perez on branch `danny-changes` (PR #1); reviewed by Zack and released to production the same day. Tile **Housing** (`/housing`, in the More folder), tabs **Cleaning** (`housing`, the main tab) and **Repairs** (`housing-repairs`). An app may have only 2 tabs, so room assignments open from an **Edit** button on Cleaning instead of a third tab.
+Started 2026-11-30 by Daniel Perez on branch `danny-changes` (PR #1); reviewed by Zack and released to production the same day. Tile **Housing** (`/housing`, its own icon since the spring update), tabs **Cleaning** (`housing`, the main tab) and **Repairs** (`housing-repairs`). An app may have only 2 tabs, so room assignments open from an **Edit** button on Cleaning instead of a third tab.
 - **Access levels** (`housingLevel()` in housing.js, also returned by `/api/me` as `housing.level`):
   - `h`: the brother with the chapter role **H** (role switch on). Full access; the only one who picks the housing team.
   - `internal_h`, `external_h`: appointed by the H. Full access. One of each: giving the spot to someone new takes it from the old one.

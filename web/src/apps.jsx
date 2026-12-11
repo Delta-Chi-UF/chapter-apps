@@ -14,13 +14,16 @@ import { Important, Bulletin } from './apps/announce/Announce.jsx';
 import Receipts from './apps/requests/Receipts.jsx';
 import Concerns from './apps/requests/Concerns.jsx';
 import Tree from './apps/tree/Tree.jsx';
+import { RideRequests, MyCar } from './apps/rides/Rides.jsx';
+import LatePlate from './apps/lateplate/LatePlate.jsx';
 
 // Every chapter app the hub contains. Adding an app = one entry here plus its folder in apps/.
 // Each app gets a tile on Home, its own path (/calendar), and its own tabs next to the shared Profile and Admin tabs.
 // iOS allows 5 tabs, so an app can have at most 2 of its own.
 // href: a link-only app (opens another site in a new tab; no path or tabs here).
 // link: an app that is its own page on this site (e.g. /pool); opening it loads that page in the same window.
-// folder: puts the tile in a folder at the end of the Home icons instead of its own icon: 'games' (FOLDERS in Home.jsx).
+// folder: puts the tile in a folder at the end of the Home icons instead of its own icon: 'games' or 'more' (FOLDERS in Home.jsx).
+// last: the tile goes after the folders, in the last spot on Home (Late Plate).
 export const APPS = [
   {
     id: 'calendar',
@@ -155,6 +158,36 @@ export const APPS = [
       { id: 'die-games', label: 'Games', icon: 'cal', render: (active) => <DieGames active={active} />, badge: (me) => me.badges.deltadie },
     ],
     badge: (me) => me.badges.deltadie,
+  },
+  {
+    // Rides home: people ask on the public form at /ride; brothers take a request and drive (worker/apps/rides/rides.js).
+    id: 'rides',
+    name: 'Rides',
+    blurb: 'Ride requests and your car',
+    icon: '/icons/app-rides.png',
+    path: '/rides',
+    folder: 'more',
+    className: 'dk',
+    show: (me) => me.user.member === 'active',
+    tabs: [
+      { id: 'rides', label: 'Requests', icon: 'list', render: (active) => <RideRequests active={active} />, badge: (me) => me.badges.rides },
+      { id: 'rides-car', label: 'My Car', icon: 'car', render: (active) => <MyCar active={active} /> },
+    ],
+    badge: (me) => me.badges.rides,
+  },
+  {
+    // Save me a plate from today's lunch or dinner (worker/apps/lateplate/lateplate.js). Last spot on Home.
+    id: 'lateplate',
+    name: 'Late Plate',
+    blurb: 'Save me a plate from lunch or dinner',
+    icon: '/icons/app-lateplate.png',
+    path: '/lateplate',
+    last: true,
+    className: 'dk',
+    show: (me) => me.user.member === 'active',
+    tabs: [
+      { id: 'lateplate', label: 'Late Plate', icon: 'plate', render: (active) => <LatePlate active={active} /> },
+    ],
   },
 ];
 

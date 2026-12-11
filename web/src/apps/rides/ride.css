@@ -1,0 +1,16 @@
+/* Public ride request form: the welcome desk's Google Form look (rush/desk.css) in Delta Chi red. */
+html:has(.desk.ride), html:has(.desk.ride) body { background: #fbeef0; }
+.ride .desk-head { border-top-color: #c8102e; }
+.ride .desk-card input:not([type="radio"]):focus { border-bottom-color: #c8102e; }
+.ride .desk-radio input[type="radio"] { accent-color: #c8102e; }
+.ride .desk-submit { background: #c8102e; }
+.ride-status.driving { border-top-color: #1e8e3e; }
+.ride-status.done { border-top-color: #1e8e3e; }
+.ride-status.canceled, .ride-status.expired { border-top-color: #80868b; }
+.ride-status h1 { font-size: 28px; }
+.ride-row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid #f1f3f4; }
+.ride-row:last-child { border-bottom: 0; }
+.ride-row span { color: #5f6368; }
+.ride-row b { font-weight: 500; text-align: right; }
+.ride-cancel { background: #fff; color: #c8102e; border: 1px solid #dadce0; border-radius: 4px; padding: 10px 24px; font-size: 14px; font-weight: 500; font-family: inherit; }
+.ride-cancel:disabled { opacity: 0.6; }

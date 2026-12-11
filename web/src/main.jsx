@@ -14,4 +14,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 
 // The welcome desk sign-up form is public: a PNM opens it from the QR code with no account.
 if (location.pathname === '/desk') import('./apps/rush/Desk.jsx').then((m) => createRoot(document.getElementById('root')).render(<m.default />));
+// The ride request form is public too: anyone who needs a ride opens /ride.
+else if (location.pathname === '/ride') import('./apps/rides/RideForm.jsx').then((m) => createRoot(document.getElementById('root')).render(<m.default />));
 else createRoot(document.getElementById('root')).render(<App />);

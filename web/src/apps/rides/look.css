@@ -1,0 +1,92 @@
+/* Rides and Late Plate: dark brown with a crimson header and gold accents (from the original apps' screenshots).
+   Every tab is a .screen.dk, so its sheets (rendered in the tab's layer) get these tokens too. */
+.screen.dk {
+  --bg: #17110e; --bg2: #17110e; --card: #241b17; --elev: #2c221d; --text: #f6ede2; --text2: #c9b79a; --text3: #8f7d66;
+  --sep: #3a2e27; --fill: #2c221d; --fill2: #3a2e27; --accent: #e8c27a; --accent-soft: rgba(232, 194, 122, 0.16);
+  --dk-red: #d94a63; --dk-red2: #a3213c; --dk-gold: #e8c27a; --dk-sand: #e8d4b0; --bar: rgba(23, 17, 14, 0.94);
+  --dk-num: 'Big Shoulders Display', 'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif;
+  color-scheme: dark; color: var(--text); background: var(--bg);
+}
+.screen.dk .btn { background: var(--dk-red); color: #fff; }
+.screen.dk .btn.secondary { background: var(--fill2); color: var(--text); }
+.screen.dk .btn.danger { background: var(--fill2); color: #ff8a8a; }
+.screen.dk input, .screen.dk textarea { font-size: 16px; }
+
+.dkpage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dkscroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 24px; }
+.dkfoot { flex: none; padding: 10px 16px 12px; background: linear-gradient(transparent, var(--bg) 30%); }
+
+/* header */
+.dkhead { padding: calc(var(--safe-top, 0px) + 16px) 18px 18px; background: linear-gradient(120deg, var(--dk-red2) 0%, #c23a55 55%, var(--dk-red) 100%);
+  border-bottom: 4px solid var(--dk-gold); color: #fff; }
+.dkhead-top { display: flex; align-items: center; gap: 14px; }
+.dkhead-top .grow { flex: 1; min-width: 0; }
+.dkseal { width: 58px; height: 58px; flex: none; border-radius: 50%; background: #8e1630; border: 3px solid var(--dk-gold); color: var(--dk-sand);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 22px; letter-spacing: 1px; font-family: Georgia, 'Times New Roman', serif; }
+.dkhead h1 { margin: 0; font-family: var(--dk-num); font-weight: 900; font-size: 36px; line-height: 0.95; letter-spacing: 0.5px; text-transform: uppercase; }
+.dksub { margin-top: 5px; color: var(--dk-gold); font-size: 11.5px; font-weight: 700; letter-spacing: 1.4px; line-height: 1.35; text-transform: uppercase; }
+.dkhead-right { display: flex; align-items: center; gap: 2px; align-self: flex-start; }
+.dkhead-right .icon-btn { color: #fff; }
+.dkhead-right .badge-dot { background: #fff; color: var(--dk-red2); box-shadow: 0 0 0 2px #c23a55; }
+.dklink { height: 32px; padding: 0 12px; border-radius: 16px; background: rgba(60, 6, 20, 0.35); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff;
+  font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; }
+.dklink svg { width: 15px; height: 15px; }
+.dkpill { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; height: 36px; padding: 0 16px; border-radius: 18px;
+  background: rgba(60, 6, 20, 0.35); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 16px; font-weight: 600; }
+.dkpill i { width: 9px; height: 9px; border-radius: 50%; background: var(--dk-gold); }
+.dkpill.busy i { background: #fff; box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); animation: dkpulse 1.6s infinite; }
+@keyframes dkpulse { 70% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+
+/* body */
+.dkbody { padding: 16px; }
+.dkseg { display: flex; background: #2a211c; border: 1px solid var(--sep); border-radius: 14px; padding: 5px; gap: 4px; margin-bottom: 8px; }
+.dkseg button { flex: 1; height: 42px; border-radius: 10px; font-size: 17px; font-weight: 700; color: var(--dk-sand); }
+.dkseg button.on { background: var(--dk-red); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.dklabel { display: flex; align-items: center; justify-content: space-between; margin: 22px 2px 12px; }
+.dklabel > span:first-child { font-size: 14px; font-weight: 800; letter-spacing: 2.2px; text-transform: uppercase; color: var(--dk-sand); }
+.dkcount { min-width: 34px; height: 30px; padding: 0 10px; border-radius: 15px; background: #2a211c; border: 1px solid var(--sep); display: inline-flex;
+  align-items: center; justify-content: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dkempty { text-align: center; padding: 34px 12px 20px; }
+.dkempty b { display: block; font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 64px; color: #3d3029; letter-spacing: 2px; line-height: 1; }
+.dkempty p { margin: 16px 0 0; color: var(--text2); font-size: 16px; line-height: 1.4; }
+.dkbig { display: block; width: 100%; height: 54px; border-radius: 18px; background: var(--dk-red); color: #fff; font-size: 18px; font-weight: 800;
+  box-shadow: 0 6px 20px rgba(217, 74, 99, 0.28); }
+.dkbig:active { opacity: 0.8; }
+.dkbig:disabled { opacity: 0.5; }
+
+/* cards */
+.dkcard { background: var(--card); border: 1px solid var(--sep); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+.dkcard.live { border-color: rgba(217, 74, 99, 0.6); }
+.dkcard-top { display: flex; align-items: flex-start; gap: 12px; }
+.dkcard-top .grow { flex: 1; min-width: 0; }
+.dkname { font-size: 17px; font-weight: 700; }
+.dkmeta { font-size: 14px; color: var(--text2); margin-top: 2px; }
+.dkwhere { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; font-size: 15px; color: var(--text); }
+.dkwhere svg { width: 17px; height: 17px; flex: none; margin-top: 1px; color: var(--dk-gold); }
+.dknote { margin-top: 6px; font-size: 15px; color: var(--dk-sand); font-style: italic; }
+.dkchip { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--accent-soft); color: var(--dk-gold); font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 4px; }
+.dkchip svg { width: 14px; height: 14px; }
+.dkmore { width: 32px; height: 32px; border-radius: 16px; color: var(--text2); display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 20px; line-height: 1; }
+.dkbtns { display: flex; gap: 8px; margin-top: 12px; }
+.dkbtns > * { flex: 1; height: 42px; border-radius: 12px; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.dkbtns svg { width: 17px; height: 17px; }
+.dkgo { background: var(--dk-red); color: #fff; }
+.dkalt { background: var(--fill2); color: var(--text); }
+.dkgo:active, .dkalt:active { opacity: 0.75; }
+.dkgo:disabled, .dkalt:disabled { opacity: 0.5; }
+.dkavatar { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; flex: none; background: var(--fill2); color: var(--dk-sand);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+
+/* driving switch */
+.dkdrive { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--sep); border-radius: 16px; padding: 12px 14px; margin-top: 4px; }
+.dkdrive .grow { flex: 1; min-width: 0; }
+.dkdrive .dkname { font-size: 16px; }
+.dkdrive.on { border-color: rgba(232, 194, 122, 0.55); }
+.screen.dk .toggle.on { background: var(--dk-red); }
+
+/* sheets */
+.dkform label.dkf { display: block; font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text2); margin: 16px 2px 8px; }
+.dkform textarea { width: 100%; min-height: 84px; border-radius: 12px; border: 1px solid var(--sep); background: var(--card); color: var(--text); padding: 12px; font: inherit; resize: none; }
+.dkform .dkbig { margin-top: 18px; }
+.dkhint { font-size: 14px; color: var(--text2); margin: 10px 2px 0; line-height: 1.4; }

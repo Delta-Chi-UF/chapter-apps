@@ -525,3 +525,14 @@ Choices Claude made: Arrange is A, B and C (the same people who run the tree; Za
 4. ⤢ Full screen and Sideways: the rows and letters show there too, white on the family background.
 5. As A, B or C: Arrange no longer has "Lines down to his littles"; Left / Right, Closer / Wider, Earlier / Later and Line him up still work.
 6. Older classes: on any brother, Add a little › type a new name › "not in the app". The pledge class box suggests every class back to Alpha Alpha (type "Alpha G" to see Alpha Gamma), all two words. An older brother given, say, Alpha Gamma gets his own ΑΓ row above Alpha Epsilon. Profiles (Admin › People › Edit profile) still list only Alpha Epsilon and newer.
+
+### Rides and Late Plate (live, Dec 10)
+
+1. **Home:** icons are 5 across. After Family tree come Games, **More** and **Late Plate** last. More opens with Rides inside.
+2. **Ride form:** on another phone (or a private Safari tab, not logged in) open https://deltachi-staging.delta-chi-calendar.workers.dev/ride. Fill in a name, how many people, a pickup spot and (optionally) a phone number, Submit. The page says "Waiting for a driver".
+3. **Rides › Requests:** turn on **Driving as <you>** first, then send another request from the form: you get a "Ride needed" push and the Rides icon shows a badge. Both requests are listed under Needs a ride.
+4. Tap **I'll get them**: the rider's page changes to "<your first name> is on the way" within 10 seconds. A second brother tapping I'll get them on the same ride is told you have it.
+5. **My Car:** Maps opens the pickup spot; Call and Text show when the rider gave a phone. Tap **Dropped off**: the rider's page says Dropped off and the ride moves to Dropped off tonight. ··· › Give it back puts a ride back on Requests.
+6. On Requests, ··· › **Remove this request** takes down a fake one. On the form, **Cancel my ride** removes it from the list (the driver gets a push if someone had it).
+7. **Form link** (top right) shares or copies the /ride address.
+8. **Late Plate:** tap **+ Request a Late Plate**, pick Dinner, type "No onions", send: you're under Needs a plate and the pill says 1 waiting. On another brother's phone tap **Plate saved**: you get "Your late plate is saved", and your plate moves to Saved. Tap **Got it**: it leaves the list. ··· on your own plate cancels it.

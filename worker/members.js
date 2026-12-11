@@ -254,6 +254,7 @@ const USER_REFS = [
   ['fine_batches', 'posted_by'], ['excuses', 'user_id', 1], ['excuses', 'decided_by'], ['fine_appeals', 'user_id'], ['fine_appeals', 'decided_by'],
   ['money_reports', 'uploaded_by'], ['money_payments', 'user_id'], ['money_balances', 'user_id', 1], ['money_extensions', 'user_id', 1],
   ['money_extensions', 'granted_by'], ['money_deadlines', 'created_by'],
+  ['rides', 'driver_id'], ['rides', 'canceled_by'], ['ride_drivers', 'user_id', 1], ['late_plates', 'user_id', 1], ['late_plates', 'made_by'],
   ['budgets', 'created_by'], ['budgets', 'updated_by'], ['receipts', 'user_id'], ['receipts', 'paid_by'], ['receipt_approvals', 'user_id'],
   ['concerns', 'user_id'], ['concerns', 'seen_by'], ['concerns', 'closed_by'], ['concerns', 'replied_by'], ['housing_repair_photos', 'created_by'],
   ['tree_people', 'user_id'], ['tree_people', 'created_by'], ['tree_changes', 'user_id'], ['tree_changes', 'decided_by'],

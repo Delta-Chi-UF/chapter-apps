@@ -703,7 +703,7 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .hm-search input::-webkit-search-cancel-button { display: none; }
 .hm-search-x { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text2); }
 .hm-card { display: block; width: 100%; background: var(--card); border-radius: 16px; text-align: left; margin: 0 0 8px; }
-.hm-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 4px; padding: 14px 6px 12px; margin-bottom: 18px; }
+.hm-apps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 2px; padding: 14px 6px 12px; margin-bottom: 18px; }
 .hm-section { margin: 0 0 18px; }
 .hm-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px; margin: 0 0 8px; }
 .hm-head h2 { margin: 0; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }

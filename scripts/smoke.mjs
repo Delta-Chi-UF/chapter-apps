@@ -1597,6 +1597,51 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   sql(`DELETE FROM rush_pnms WHERE phone = '${ph}'; DELETE FROM rush_outreach_team; DELETE FROM rush_roles WHERE user_id = ${adminId};`);
 }
 
+// ---- Rides and Late Plate ----
+{
+  sql('DELETE FROM rate_limits;');
+  const pub = new Client();
+  check('a stranger can not see the ride list', (await pub.get('/api/rides')).status === 401);
+  check('the ride form wants a party size', (await pub.post('/api/rides/request', { name: 'Riley Rider', party: '9', pickup: 'Midtown' })).status === 400);
+  check('a brother turns Driving on', (await bro2.put('/api/rides/driving', { on: true })).data.me.driving === true);
+  const rq = await pub.post('/api/rides/request', { name: `Riley Rider ${run}`, party: '3', pickup: 'Midtown, by the Swamp', phone: '(352) 555-0142' });
+  check('anyone sends a ride request without logging in', rq.status === 200 && !!rq.data.token, JSON.stringify(rq.data));
+  check('drivers get a push for it', (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Ride needed' && n.body.includes(`Riley Rider ${run}`)));
+  check('the Rides badge counts it for drivers', (await bro2.get('/api/me')).data.badges.rides >= 1);
+  check('the rider sees Waiting', (await pub.get(`/api/rides/status/${rq.data.token}`)).data.ride.status === 'waiting');
+  const rid = rq.data.id;
+  check('a brother takes it', (await asker.post(`/api/rides/${rid}/take`)).status === 200);
+  check('a second brother can not take it too', (await bro2.post(`/api/rides/${rid}/take`)).status === 409);
+  const st = (await pub.get(`/api/rides/status/${rq.data.token}`)).data.ride;
+  check('the rider sees who is on the way', st.status === 'driving' && st.driver === 'Andy', JSON.stringify(st));
+  check('his car shows the phone number', (await asker.get('/api/rides')).data.driving.some((r) => r.id === rid && r.mine && r.phone === '3525550142'));
+  check('only the driver drops off', (await bro2.post(`/api/rides/${rid}/done`)).status === 409 && (await asker.post(`/api/rides/${rid}/done`)).status === 200);
+  check('the rider sees Dropped off', (await pub.get(`/api/rides/status/${rq.data.token}`)).data.ride.status === 'done');
+  const r2 = await pub.post('/api/rides/request', { name: 'Prank Call', party: '6+', pickup: 'Nowhere' });
+  check('any brother removes a fake request', (await bro2.post(`/api/rides/${r2.data.id}/remove`)).status === 200
+    && (await pub.get(`/api/rides/status/${r2.data.token}`)).data.ride.status === 'canceled');
+  const r3 = await pub.post('/api/rides/request', { name: 'Changed Mind', party: '1', pickup: 'Library' });
+  check('the rider cancels his own request', (await pub.post(`/api/rides/status/${r3.data.token}/cancel`)).status === 200
+    && !(await bro2.get('/api/rides')).data.waiting.some((r) => r.id === r3.data.id));
+  check('Driving turns off', (await bro2.put('/api/rides/driving', { on: false })).data.me.driving === false);
+
+  const lp = await bro2.post('/api/lateplates', { meal: 'dinner', note: 'No onions' });
+  const plate = lp.data && lp.data.dinner.find((p) => p.mine);
+  check('a brother asks for a late plate', lp.status === 200 && plate && plate.note === 'No onions' && plate.status === 'waiting', JSON.stringify(lp.data));
+  check('the meal must be lunch or dinner', (await bro2.post('/api/lateplates', { meal: 'brunch' })).status === 400);
+  check('others can not cancel his plate', (await asker.del(`/api/lateplates/${plate.id}`)).status === 403);
+  check('someone in the kitchen marks it saved', (await asker.post(`/api/lateplates/${plate.id}/ready`)).status === 200
+    && (await bro2.get('/api/inbox')).data.some((n) => n.title === 'Your late plate is saved'));
+  check('it can not be saved twice', (await admin.post(`/api/lateplates/${plate.id}/ready`)).status === 409);
+  check('he picks it up and it leaves the list', (await bro2.post(`/api/lateplates/${plate.id}/picked`)).status === 200
+    && !(await bro2.get('/api/lateplates')).data.dinner.some((p) => p.id === plate.id));
+  const again = await bro2.post('/api/lateplates', { meal: 'dinner', note: '' });
+  const p2 = again.data.dinner.find((p) => p.mine);
+  check('asking again puts him back on the list', p2 && p2.status === 'waiting');
+  check('he cancels his own plate', (await bro2.del(`/api/lateplates/${p2.id}`)).status === 200);
+  sql("DELETE FROM rides; DELETE FROM ride_drivers; DELETE FROM late_plates;");
+}
+
 // ---- deactivation ----
 const broId = broMe.user.id;
 await admin.post(`/api/admin/users/${broId}/status`, { status: 'deactivated' });

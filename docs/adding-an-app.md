@@ -154,7 +154,7 @@ import Dues from './apps/dues/Dues.jsx';
 },
 ```
 
-- **Folders:** add `folder: 'games'` or `folder: 'more'` (`more: true` is the same as `'more'`) and the app goes in that folder at the end of the Home icon row instead of getting its own icon. A new folder is one line in `FOLDERS` in Home.jsx. A link-only app (an outside site, not rebuilt) has `href`, a folder and `tabs: []`, and no `path`. An app that is its own self-contained page on this site (like Pool at `/pool`) has `link` and `tabs: []`; the Worker serves that page (see "Pool app" in CLAUDE.md).
+- **Folders:** add `folder: 'games'` or `folder: 'more'` (`more: true` is the same as `'more'`) and the app goes in that folder at the end of the Home icon row instead of getting its own icon. `last: true` puts an app's own icon after the folders, in the last spot (Late Plate). A new folder is one line in `FOLDERS` in Home.jsx. A link-only app (an outside site, not rebuilt) has `href`, a folder and `tabs: []`, and no `path`. An app that is its own self-contained page on this site (like Pool at `/pool`) has `link` and `tabs: []`; the Worker serves that page (see "Pool app" in CLAUDE.md).
 - **Tab ids must be unique across all apps** (the shell finds an app by tab id), so prefix them if needed (`dues`, `dues-history`).
 - **Tab badges:** a tab can have its own `badge: (me) => n`.
 - **Home badge numbers:** these come from `/api/me`. Add a count to `badges` in `me()` in worker/auth.js (e.g. `badges: { polls: pollCount, dues: unpaidCount }`). Keep that query cheap, because `/api/me` runs every time the app opens.

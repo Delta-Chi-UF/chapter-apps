@@ -58,6 +58,16 @@ const announceArt = `<path d="M118 220h60l150-88v248l-150-88h-60a24 24 0 0 1-24-
 // Requests tile: a receipt with a check mark.
 const requestsArt = `<path d="M150 84h212v344l-35-24-35 24-36-24-35 24-36-24-35 24z" fill="#fff"/><rect x="190" y="140" width="132" height="20" rx="10" fill="#F3D9A4"/><rect x="190" y="186" width="96" height="20" rx="10" fill="#F3D9A4"/><path d="M200 290l40 40 80-86" fill="none" stroke="#7A0A1C" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`;
 const treeArt = `<path d="M256 150v70M256 220H150v64M256 220h106v64M150 334v40M106 374h88M362 334v40M318 374h88" fill="none" stroke="#F3D9A4" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="120" r="44" fill="#fff"/><circle cx="150" cy="300" r="38" fill="#fff"/><circle cx="362" cy="300" r="38" fill="#fff"/><circle cx="106" cy="400" r="26" fill="#fff"/><circle cx="194" cy="400" r="26" fill="#fff"/><circle cx="318" cy="400" r="26" fill="#fff"/><circle cx="406" cy="400" r="26" fill="#fff"/>`;
+// Rides tile: a car seen from the front.
+const ridesArt = `<path d="M150 250l34-82a36 36 0 0 1 33-22h78a36 36 0 0 1 33 22l34 82" fill="none" stroke="#fff" stroke-width="30" stroke-linejoin="round"/>
+  <rect x="110" y="240" width="292" height="120" rx="36" fill="#fff"/>
+  <rect x="138" y="340" width="58" height="74" rx="20" fill="#fff"/><rect x="316" y="340" width="58" height="74" rx="20" fill="#fff"/>
+  <circle cx="176" cy="298" r="24" fill="#F3D9A4"/><circle cx="336" cy="298" r="24" fill="#F3D9A4"/>
+  <rect x="226" y="286" width="60" height="22" rx="11" fill="#7A0A1C"/>`;
+// Late Plate tile: a plate with a fork and knife.
+const plateArt = `<circle cx="256" cy="266" r="118" fill="#fff"/><circle cx="256" cy="266" r="72" fill="none" stroke="#F3D9A4" stroke-width="16"/>
+  <path d="M92 140v66a22 22 0 0 0 44 0v-66M114 140v250" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M412 390V140c-30 18-42 60-42 112h42" fill="#fff" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`;
 const icon = (scale = 1, inner = hubArt) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9213F"/><stop offset="1" stop-color="#A50C25"/></linearGradient></defs>
   <rect width="512" height="512" fill="url(#g)"/>
@@ -83,5 +93,7 @@ await Promise.all([
   sharp(icon(1, announceArt)).resize(180).png().toFile(`${out}/app-announce.png`),
   sharp(icon(1, requestsArt)).resize(180).png().toFile(`${out}/app-requests.png`),
   sharp(icon(1, treeArt)).resize(180).png().toFile(`${out}/app-tree.png`),
+  sharp(icon(1, ridesArt)).resize(180).png().toFile(`${out}/app-rides.png`),
+  sharp(icon(1, plateArt)).resize(180).png().toFile(`${out}/app-lateplate.png`),
 ]);
 console.log('Icons written to', out);

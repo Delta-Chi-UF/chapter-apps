@@ -9,7 +9,7 @@ import { useBanners, BannerCard } from './apps/calendar/Extras.jsx';
 import { buildIndex, search } from './apps/resources/search.js';
 import { todayKey, addDays, startOfWeek, dateKey, dayOfWeek, fmtDate, fmtTime } from '../../shared/time.js';
 
-// The main app's Home (the Home mockup look): search, app icons in rows of 4, the emergency alarm,
+// The main app's Home (the Home mockup look): search, app icons in rows of 5, the emergency alarm,
 // Important and Bulletin, Your week, then one week of events with ‹ › to move between weeks.
 // The last week and announcements it loaded stay on the phone, so Home still works without signal.
 
@@ -22,7 +22,8 @@ export default function Home() {
   const [weekOpen, setWeekOpen] = useState(false);
 
   const visible = APPS.filter((a) => !a.show || a.show(me));
-  const main = visible.filter((a) => !a.folder);
+  const main = visible.filter((a) => !a.folder && !a.last);
+  const last = visible.filter((a) => !a.folder && a.last);
   const folders = FOLDERS.map((f) => ({ ...f, apps: visible.filter((a) => a.folder === f.id) })).filter((f) => f.apps.length);
   const folder = folders.find((f) => f.id === openFolder);
   const open = (a) => {
@@ -67,6 +68,7 @@ export default function Home() {
                 </button>
               );
             })}
+            {last.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
           </div>
 
           {me.alarm && <AlarmCard alarm={me.alarm} />}
@@ -108,7 +110,7 @@ export default function Home() {
 const badgeOf = (a, me) => (a.badge ? a.badge(me) : 0);
 
 // Folders at the end of the Home icons. An app joins one with folder: '<id>' in apps.jsx.
-const FOLDERS = [{ id: 'games', name: 'Games' }];
+const FOLDERS = [{ id: 'games', name: 'Games' }, { id: 'more', name: 'More' }];
 
 function AppIcon({ app, me, onOpen }) {
   const n = badgeOf(app, me);

@@ -28,16 +28,18 @@ import { fineRoutes } from './fines.js';
 import { requestRoutes } from './apps/requests/requests.js';
 import { concernRoutes } from './apps/requests/concerns.js';
 import { treeRoutes, treeCron } from './apps/tree/tree.js';
+import { rideRoutes } from './apps/rides/rides.js';
+import { lateplateRoutes } from './apps/lateplate/lateplate.js';
 import { dashboardRoutes } from './dashboard.js';
 import { moneyRoutes, moneyCron } from './money.js';
 
-const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...outreachRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes, ...treeRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
+const routes = [...authRoutes, ...extraRoutes, ...attendanceRoutes, ...signupRoutes, ...eventRoutes, ...auditRoutes, ...adminRoutes, ...pollRoutes, ...feedRoutes, ...resourceRoutes, ...dodgebeerRoutes, ...deltadieRoutes, ...outreachRoutes, ...rushRoutes, ...nightRoutes, ...housingRoutes, ...repairRoutes, ...cleaningRoutes, ...poolRoutes, ...notifyRoutes, ...memberRoutes, ...announceRoutes, ...homeRoutes, ...alarmRoutes, ...scheduleRoutes, ...fineRoutes, ...moneyRoutes, ...requestRoutes, ...concernRoutes, ...treeRoutes, ...rideRoutes, ...lateplateRoutes, ...dashboardRoutes].map(([method, path, handler, opts = {}]) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return k === 'id' ? '(\\d+)' : '([^/]+)'; }) + '$');
   return { method, re, keys, handler, opts };
 });
 
-const CALENDAR_RE = /^\/api\/(events|event-types|checkin|polls|availability|school-days|me\/calendar-link|me\/events|posts|bulletin)(\/|$)/;
+const CALENDAR_RE = /^\/api\/(events|event-types|checkin|polls|availability|school-days|me\/calendar-link|me\/events|posts|bulletin|lateplates|rides(?!\/(?:request|status)))(\/|$)/;
 
 async function handleApi(req, env, execCtx) {
   const url = new URL(req.url);
