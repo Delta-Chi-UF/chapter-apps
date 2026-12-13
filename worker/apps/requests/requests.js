@@ -1,4 +1,4 @@
-// Requests app › Budgets (Dec 2026, Erik; replaced Reimbursements; migrations 0029 and 0035).
+// Requests app › Budgets (Dec 2026, Erik; replaced Reimbursements; migrations 0029 and 0036).
 // Every brother logs a purchase: what it was for, cost, the budget (required), the day, and how he paid: the chapter
 // card or his own money. His own money needs a receipt photo (the D pays him back from it); a card purchase may add one.
 // Approval: the brother holding D, or an approver the D names (budget_approvers). One decision settles it. Nobody

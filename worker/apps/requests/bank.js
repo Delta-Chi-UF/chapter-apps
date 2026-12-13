@@ -1,4 +1,4 @@
-// Requests › Budgets › Discrepancies (Dec 2026, Erik; migration 0035). Only the brother holding D sees any of it.
+// Requests › Budgets › Discrepancies (Dec 2026, Erik; migration 0036). Only the brother holding D sees any of it.
 // The chapter's Wells Fargo checking transactions come from MyGreek's Transactions register. MyGreek has no API the
 // Worker can call, so a scheduled Claude task reads them with the MyGreek connector every two days and sends them to
 // POST /api/bank/ingest with the D's bank feed key. The D can also upload a CSV by hand (POST /api/bank/import).

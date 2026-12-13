@@ -170,7 +170,7 @@ Migrations, applied in order (never edit one that has run; add a new number):
 | `0032` | Round 2 (live Dec 8): `frat_families` (the four frat families: name, patriarch, background color or photo), `frat_family_photos` (every background photo, kept for undo), `tree_people.family_id` (a line's frat family, read on the top person only) |
 | `0033` | Tree layout (live Dec 8): `tree_layout` (A, B and C's hand tuning of the drawing, one row per brother: moved sideways, space between his littles, line length, order) |
 | `0034` | Rides and Late Plate (live Dec 10): `rides` (requests from the public form: name, party, pickup, phone, status, driver), `ride_drivers` (who is driving and until when), `late_plates` (one per brother per day per meal) |
-| `0035` | Budgets (Dec 11, not live yet): `budget_approvers` (who the D lets approve purchases), `bank_txns` (Wells Fargo rows from MyGreek, matched to purchases), `bank_rules` (bills the D always expects), `receipts.paid_how` and `receipts.bank_ok_*`, setting `bank_check_from` |
+| `0036` | Budgets (Dec 11, not live yet): `budget_approvers` (who the D lets approve purchases), `bank_txns` (Wells Fargo rows from MyGreek, matched to purchases), `bank_rules` (bills the D always expects), `receipts.paid_how` and `receipts.bank_ok_*`, setting `bank_check_from` |
 | `0019_pool.sql` | Pool tables (`pool_players`, `pool_matches`, `pool_meta` with its one season row) |
 | `0016`–`0018` | Housing tables (team, repairs, cleaning) |
 | `0014`–`0015` | Rush tables and flags |
