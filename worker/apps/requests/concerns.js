@@ -1,4 +1,4 @@
-// Requests app › Concerns (spring update phase 9).
+// Concerns app (spring update phase 9; its own tile since Dec 2026, when Requests split into Money and Concerns).
 // The brotherhood concern form and the exec complaint form go only to the G (whoever holds the G position),
 // including complaints about the G himself. The G marks them seen, answers the sender and closes them.
 // Choice: these forms are private messages, so they are left out of Edit history (only the sender and the G
@@ -48,7 +48,7 @@ async function create(ctx) {
   const r = await db.prepare('INSERT INTO concerns (kind, user_id, about, body, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
     .bind(b.kind, ctx.user.id, about, body, now()).first();
   await bump(db, key, 3600);
-  push(ctx, gs, `New ${KINDS[b.kind].toLowerCase()}`, 'A brother sent you a form. Open Requests › Concerns to read it.');
+  push(ctx, gs, `New ${KINDS[b.kind].toLowerCase()}`, 'A brother sent you a form. Open Concerns to read it.');
   return { id: r.id };
 }
 
@@ -71,7 +71,7 @@ async function reply(ctx) {
   const t = now();
   await ctx.env.DB.prepare(`UPDATE concerns SET reply = ?, replied_at = ?, replied_by = ?, status = CASE WHEN status = 'new' THEN 'seen' ELSE status END,
     seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, ?) WHERE id = ?`).bind(text, t, ctx.user.id, t, ctx.user.id, c.id).run();
-  push(ctx, [c.user_id], 'The G answered your form', 'Open Requests › Concerns to read it.');
+  push(ctx, [c.user_id], 'The G answered your form', 'Open Concerns to read it.');
   return { ok: true };
 }
 

@@ -1,4 +1,4 @@
-// Requests › Budgets › Discrepancies (Dec 2026, Erik; migration 0036). Only the brother holding D sees any of it.
+// Money › Activity (and its Bank check page) (Dec 2026, Erik; migration 0036; was Requests › Budgets › Discrepancies). Only the brother holding D sees any of it.
 // The chapter's Wells Fargo checking transactions come from MyGreek's Transactions register. MyGreek has no API the
 // Worker can call, so a scheduled Claude task reads them with the MyGreek connector every two days and sends them to
 // POST /api/bank/ingest with the D's bank feed key. The D can also upload a CSV by hand (POST /api/bank/import).
@@ -11,12 +11,12 @@
 import { HttpError, now, str, int, auditStmt, firstName, getSetting, randomToken, sha256Hex, isLimited, bump } from '../../lib.js';
 import { holds } from '../../members.js';
 import { sendSystemNotification } from '../../notify.js';
-import { holderIds } from '../../fines.js';
+import { holderIds, termOf } from '../../fines.js';
 import { csvRows } from '../../schedules.js';
 import { parseMoney, parseDate, claimSetting } from '../../money.js';
 import { todayKey, addDays, nyParts } from '../../../shared/time.js';
 
-const LINK = '/?tab=requests';
+const LINK = '/?tab=money'; // Money › Budgets (Activity lives there)
 const money = (c) => `$${(Math.abs(c) / 100).toFixed(2).replace(/\.00$/, '')}`;
 const needD = (ctx) => { if (!holds(ctx, 'D')) throw new HttpError(403, 'Only the D sees the discrepancy queue'); };
 const CARD_DAYS = 5, PAYBACK_DAYS = 7, LATE_DAYS = 7, STALE_DAYS = 4;
@@ -93,6 +93,55 @@ export async function bankMe(ctx) {
   return (await queue(ctx.env.DB)).count;
 }
 
+// ---------- Money › Activity (A, B and D) ----------
+
+// Bank text like "PURCHASE AUTHORIZED ON 01/12 PUBLIX #1432 GAINESVILLE FL S386012345678901 CARD 1234" → "Publix".
+// Best effort for the list; the raw text is always shown on the row's sheet.
+export function merchant(desc) {
+  let s = String(desc || '')
+    .replace(/^(recurring payment|purchase|pos purchase|pos|debit card purchase|checkcard|card purchase)( authorized| return)?( on)?\s*(\d{1,2}\/\d{1,2}(\/\d{2,4})?)?\s*/i, '')
+    .replace(/\s+ref\b.*$/i, '').replace(/\bcard\s*\d{4}\b.*$/i, '').replace(/\b[SP]\d{9,}\b.*$/, '').replace(/#\s*\d+/g, '').replace(/\b\d{4,}\b/g, '')
+    .replace(/\s+/g, ' ').trim();
+  const words = s.split(' ');
+  // Drop a trailing "CITY ST" when there's a name before it.
+  if (words.length > 2 && /^[A-Z]{2}$/.test(words.at(-1))) s = words.slice(0, -2).join(' ');
+  s = s.replace(/[*]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return String(desc || '').slice(0, 40);
+  return s.toLowerCase().replace(/(^|[\s/&-])([a-z])/g, (m) => m.toUpperCase()).slice(0, 40);
+}
+
+// Every Wells Fargo row of a semester, money in and out, with the purchase or payback it matched. A, B and D only:
+// brothers' Activity is the public purchase list (/api/requests/public), which never shows names or the bank's text.
+// Spring = January through July, fall = August through December (termOf in fines.js).
+async function activity(ctx) {
+  if (!holds(ctx, 'A', 'B', 'D')) throw new HttpError(403, 'Only A, B and D see the bank feed');
+  const db = ctx.env.DB;
+  const term = ctx.url.searchParams.get('term') || termOf(now());
+  if (!/^\d{4}[SF]$/.test(term)) throw new HttpError(400, 'Pick a semester');
+  const y = term.slice(0, 4), spring = term.endsWith('S');
+  const d = holds(ctx, 'D');
+  if (d) await reconcile(db);
+  const [{ results }, last, from] = await Promise.all([
+    db.prepare(`SELECT t.id, t.posted_on, t.amount_cents, t.description, t.status, t.note, t.receipt_id,
+        r.item, r.status AS receipt_status, r.method, u.name AS user_name, b.name AS budget_name
+      FROM bank_txns t LEFT JOIN receipts r ON r.id = t.receipt_id LEFT JOIN users u ON u.id = r.user_id LEFT JOIN budgets b ON b.id = r.budget_id
+      WHERE t.posted_on BETWEEN ? AND ? ORDER BY t.posted_on DESC, t.id DESC LIMIT 1500`).bind(spring ? `${y}-01-01` : `${y}-08-01`, spring ? `${y}-07-31` : `${y}-12-31`).all(),
+    getSetting(db, 'bank_last_import', ''),
+    getSetting(db, 'bank_check_from', '2027-01-01'),
+  ]);
+  const [at, source] = last ? last.split('|') : [null, null];
+  return {
+    term, d, last_import: at, last_source: source || null,
+    rows: results.map((t) => ({
+      id: t.id, date: t.posted_on, amount_cents: t.amount_cents, description: t.description, merchant: merchant(t.description),
+      status: t.status, note: t.note, receipt_id: t.receipt_id, item: t.item, receipt_status: t.receipt_status, method: t.method,
+      user_name: t.user_name, budget: t.budget_name,
+      // The D's to-do: money out nobody logged, since the bank check started.
+      needs: d && t.status === 'open' && t.amount_cents < 0 && t.posted_on >= from,
+    })),
+  };
+}
+
 // ---------- taking rows in ----------
 
 function cleanRow(x, i) {
@@ -124,7 +173,7 @@ async function afterImport(env, db, source, before) {
   const after = (await queue(db)).count;
   if (after > before) {
     const ids = await holderIds(db, 'D');
-    if (ids.length) await sendSystemNotification(env, { title: 'Bank check: something to look at', body: `${after - before} new ${after - before === 1 ? 'discrepancy' : 'discrepancies'} in Budgets.`, link: LINK, userIds: ids, label: 'Budgets' }).catch((e) => console.error('bank push', e));
+    if (ids.length) await sendSystemNotification(env, { title: 'Bank check: something to look at', body: `${after - before} new ${after - before === 1 ? 'charge needs' : 'charges need'} a look in Money › Activity.`, link: LINK, userIds: ids, label: 'Money' }).catch((e) => console.error('bank push', e));
   }
   return after;
 }
@@ -335,12 +384,13 @@ export async function bankCron(env, at = new Date()) {
   if (Date.now() - when < STALE_DAYS * 86400000) return;
   if (!(await claimSetting(db, 'bank_stale_day', todayKey()))) return;
   const ids = await holderIds(db, 'D');
-  if (ids.length) await sendSystemNotification(env, { title: 'The bank check stopped', body: `Nothing from MyGreek in ${STALE_DAYS}+ days. Open Budgets › Discrepancies.`, link: LINK, userIds: ids, label: 'Budgets' });
+  if (ids.length) await sendSystemNotification(env, { title: 'The bank check stopped', body: `Nothing from MyGreek in ${STALE_DAYS}+ days. Open Money › Activity › Bank check.`, link: LINK, userIds: ids, label: 'Money' });
 }
 
 export const bankRoutes = [
   ['POST', '/api/bank/ingest', ingest, { public: true }],
   ['GET', '/api/bank', page],
+  ['GET', '/api/bank/activity', activity],
   ['POST', '/api/bank/import', importCsv],
   ['POST', '/api/bank/key', newKey],
   ['PUT', '/api/bank/settings', settings],

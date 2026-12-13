@@ -1,4 +1,4 @@
-// Requests app › Budgets (Dec 2026, Erik; replaced Reimbursements; migrations 0029 and 0036).
+// Money app: Budgets and Refunds (Dec 2026, Erik; replaced Reimbursements; migrations 0029 and 0036; was the Requests app).
 // Every brother logs a purchase: what it was for, cost, the budget (required), the day, and how he paid: the chapter
 // card or his own money. His own money needs a receipt photo (the D pays him back from it); a card purchase may add one.
 // Approval: the brother holding D, or an approver the D names (budget_approvers). One decision settles it. Nobody
@@ -17,7 +17,7 @@ import { bankMe } from './bank.js';
 const METHODS = { card: 'Chapter card', personal: 'My own money (pay me back)' };
 const METHOD_LABELS = { ...METHODS, other: 'Other' };
 export const PAID_HOW = ['Zelle', 'Check', 'Venmo', 'Cash', 'Other'];
-const LINK = '/?tab=requests';
+const LINK = '/?tab=requests'; // Money › Refunds (the tab kept this id)
 const money = (c) => `$${(c / 100).toFixed(2).replace(/\.00$/, '')}`;
 const isD = (ctx) => holds(ctx, 'D');
 const manages = (ctx) => holds(ctx, 'A', 'B', 'D');
@@ -29,7 +29,7 @@ const curTerm = () => termOf(now());
 function push(ctx, userIds, title, body) {
   const ids = [...new Set(userIds)].filter((id) => id !== ctx.user.id);
   if (!ids.length) return;
-  ctx.waitUntil(sendSystemNotification(ctx.env, { title, body, link: LINK, userIds: ids, label: 'Budgets' }).catch((e) => console.error('budgets push', e)));
+  ctx.waitUntil(sendSystemNotification(ctx.env, { title, body, link: LINK, userIds: ids, label: 'Money' }).catch((e) => console.error('budgets push', e)));
 }
 
 // Who approves: whoever holds D, plus the D's named approvers (active accounts only).
@@ -300,7 +300,7 @@ async function setApprovers(ctx) {
     ...added.map((u) => db.prepare('INSERT INTO budget_approvers (user_id, added_by, added_at) VALUES (?, ?, ?)').bind(u.id, ctx.user.id, t)),
     auditStmt(ctx, { action: 'budget.approvers', entity_type: 'budget', summary: `${firstName(ctx.user.name)} changed who approves purchases: ${found.map((u) => u.name).join(', ') || 'only the D'}` }),
   ]);
-  push(ctx, added.map((u) => u.id), 'You approve purchases now', 'The D added you as a purchase approver. Requests › Budgets shows what waits on you.');
+  push(ctx, added.map((u) => u.id), 'You approve purchases now', 'The D added you as a purchase approver. Money › Refunds shows what waits on you.');
   return { ok: true };
 }
 
@@ -377,13 +377,14 @@ async function copyBudgets(ctx) {
 export async function requestsMe(ctx) {
   const db = ctx.env.DB;
   const canApprove = await approves(ctx);
-  if (!canApprove && !isD(ctx)) return { todo: 0 };
+  if (!canApprove && !isD(ctx)) return { todo: 0, bank: 0 };
   const [w, p, bank] = await Promise.all([
     canApprove ? db.prepare("SELECT COUNT(*) AS n FROM receipts r WHERE r.status = 'pending' AND r.deleted_at IS NULL AND r.user_id != ?").bind(ctx.user.id).first() : { n: 0 },
     isD(ctx) ? db.prepare("SELECT COUNT(*) AS n FROM receipts WHERE status = 'approved' AND method = 'personal' AND deleted_at IS NULL").first() : { n: 0 },
     bankMe(ctx),
   ]);
-  return { todo: w.n + p.n + bank };
+  // todo = the Refunds tab (waiting on him + to pay back); bank = the D's unmatched bank rows (Budgets tab, Activity).
+  return { todo: w.n + p.n, bank };
 }
 
 // For the A's dashboard.

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { cls, haptic } from './lib.js';
+import { bindSwipe, setStyle, rubber, commits, after, reduced, MS, NO_DRAG } from './gesture.js';
 import { fmtMinutes } from '../../shared/time.js';
 
 const P = {
@@ -78,54 +79,107 @@ function useExit(onDone, ms) {
   return [closing, close];
 }
 
-// Modal sheet from the bottom (create/edit tasks). Drag the header down to dismiss.
-export function Sheet({ title, onClose, children, full, left = 'Cancel', right, onRight, rightDisabled }) {
+// Modal sheet from the bottom (create/edit tasks). Drag it down from anywhere (once its content is scrolled to the top)
+// and it follows the finger; let go past a third of its height, or flick, and it closes (gesture.js).
+export function Sheet({ title, onClose, children, full, left = 'Cancel', onLeft, right, onRight, rightDisabled }) {
   const [closing, close] = useExit(onClose, 220);
-  const [drag, setDrag] = useState(0);
-  const startY = useRef(null);
+  const sheet = useRef(null), overlay = useRef(null), body = useRef(null), head = useRef(null);
+  const done = useRef(onClose);
+  done.current = onClose;
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
-  const touch = {
-    onTouchStart: (e) => { startY.current = e.touches[0].clientY; },
-    onTouchMove: (e) => { if (startY.current !== null) setDrag(Math.max(0, e.touches[0].clientY - startY.current)); },
-    onTouchEnd: () => { startY.current = null; if (drag > 100) close(); else setDrag(0); },
-  };
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return undefined;
+    let fromHead = false;
+    return bindSwipe(el, {
+      axis: 'y',
+      start: (t, e) => {
+        if (e.target.closest(NO_DRAG)) return false;
+        fromHead = !!(head.current && head.current.contains(e.target));
+        return true;
+      },
+      allow: (dx, dy) => fromHead || (dy > 0 && (!body.current || body.current.scrollTop <= 0)),
+      move: (d) => {
+        const h = el.offsetHeight || 1;
+        setStyle(el, { transform: `translateY(${d >= 0 ? d : rubber(d, 36)}px)` });
+        setStyle(overlay.current, { backgroundColor: `rgba(0, 0, 0, ${(0.35 * Math.max(0, 1 - d / h)).toFixed(3)})` });
+      },
+      end: (d, v) => {
+        if (d > 0 && commits(d, v, el.offsetHeight || 1)) {
+          setStyle(el, { transform: 'translateY(105%)' }, 240);
+          setStyle(overlay.current, { opacity: '0' }, 240);
+          after(240, () => done.current());
+        } else {
+          setStyle(el, { transform: '' }, MS);
+          setStyle(overlay.current, { backgroundColor: '' }, MS);
+        }
+      },
+    });
+  }, []);
   return useLayer(
-    <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className={cls('sheet', full && 'full', closing && 'closing')} role="dialog" aria-label={title}
-        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
-        <div className="sheet-head" {...touch}>
+    <div ref={overlay} className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={sheet} className={cls('sheet', full && 'full', closing && 'closing')} role="dialog" aria-label={title}>
+        <div className="sheet-head" ref={head}>
           <div className="grabber" />
-          <button className="left" onClick={close}>{left}</button>
+          <button className="left" onClick={onLeft || close}>{left}</button>
           <h2>{title}</h2>
           {right && <button className="right" onClick={onRight} disabled={rightDisabled}>{right}</button>}
         </div>
-        <div className="sheet-body">{children}</div>
+        <div className="sheet-body" ref={body}>{children}</div>
       </div>
     </div>
   );
 }
 
-// Pushed page (drill-down). Slides in from the right; swipe from the left edge or tap Back to go back.
+// Pushed page (drill-down). Slides in from the right while the screen under it slides a quarter left, like iOS.
+// Swipe right from anywhere on it (rows with their own swipe excepted) and it follows the finger; let go past a third
+// of the width, or flick, and it goes back.
 export function Page({ title, back = 'Back', onBack, right, children }) {
-  const [closing, close] = useExit(onBack, 260);
-  const [dx, setDx] = useState(0);
-  const start = useRef(null);
-  const touch = {
-    onTouchStart: (e) => { const t = e.touches[0]; start.current = t.clientX < 30 ? t.clientX : null; },
-    onTouchMove: (e) => { if (start.current !== null) setDx(Math.max(0, e.touches[0].clientX - start.current)); },
-    onTouchEnd: () => {
-      if (start.current === null) return;
-      start.current = null;
-      if (dx > window.innerWidth * 0.3) close(); else setDx(0);
-    },
+  const [closing, setClosing] = useState(false);
+  const el = useRef(null), under = useRef([]), done = useRef(onBack);
+  done.current = onBack;
+  const shift = (frac, ms) => {
+    if (reduced()) return;
+    for (const u of under.current) setStyle(u, { transform: frac ? `translateX(${(-25 * frac).toFixed(2)}%)` : '' }, ms);
+  };
+  useEffect(() => {
+    const p = el.current;
+    under.current = underOf(p);
+    const id = requestAnimationFrame(() => shift(1, 420));
+    const off = bindSwipe(p, {
+      axis: 'x',
+      start: (t, e) => !e.target.closest(`${NO_DRAG}, [data-swipe], .hscroll`),
+      allow: (dx) => dx > 0,
+      move: (d) => {
+        const w = p.offsetWidth || 1;
+        setStyle(p, { transform: `translateX(${d >= 0 ? d : rubber(d, 24)}px)` });
+        shift(1 - Math.max(0, Math.min(1, d / w)), 0);
+      },
+      end: (d, v) => {
+        const w = p.offsetWidth || 1;
+        if (d > 0 && commits(d, v, w)) {
+          setStyle(p, { transform: 'translateX(100%)' }, 240);
+          shift(0, 240);
+          after(240, () => done.current());
+        } else {
+          setStyle(p, { transform: '' }, MS);
+          shift(1, MS);
+        }
+      },
+    });
+    return () => { cancelAnimationFrame(id); off(); shift(0, 300); };
+  }, []);
+  const close = () => {
+    setClosing(true);
+    shift(0, 260);
+    after(260, () => done.current());
   };
   return useLayer(
-    <div className={cls('push-page', closing && 'closing')} {...touch}
-      style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}>
+    <div ref={el} className={cls('push-page', closing && 'closing')}>
       <div className="navbar">
         <button className="nav-back" onClick={close}><Icon name="left" />{back}</button>
         <div className="nav-title">{title}</div>
@@ -134,6 +188,131 @@ export function Page({ title, back = 'Back', onBack, right, children }) {
       <div className="scroll page"><div className="page-pad scroll-inner">{children}</div></div>
     </div>
   );
+}
+
+// What a page covers: the page pushed before it, else the tab screen's own content (everything but its layer).
+function underOf(p) {
+  if (!p) return [];
+  let s = p.previousElementSibling;
+  while (s && !s.classList.contains('push-page')) s = s.previousElementSibling;
+  if (s) return [s];
+  const layer = p.parentElement;
+  if (!layer || !layer.classList.contains('layer') || !layer.parentElement) return [];
+  return [...layer.parentElement.children].filter((c) => c !== layer);
+}
+
+// A list row with swipe actions, like Mail. right = what swiping right does, left = swiping left:
+// { label, icon, tone: 'good' | 'bad' | 'accent', run, keep }. Past the line the action's icon grows; let go
+// (or flick) and it runs. keep: the row springs back first (for actions that open a sheet), else it slides away.
+export function SwipeRow({ children, right, left, className }) {
+  const wrap = useRef(null), front = useRef(null), ra = useRef(null), la = useRef(null);
+  const acts = useRef({ right, left });
+  acts.current = { right, left };
+  useEffect(() => {
+    const w = wrap.current;
+    let armed = false;
+    const show = (d) => {
+      const a = d > 0 ? ra.current : la.current, other = d > 0 ? la.current : ra.current;
+      if (other) other.style.opacity = '0';
+      if (!a) return;
+      a.style.opacity = '1';
+      const on = Math.abs(d) > w.offsetWidth * 0.35;
+      if (on !== armed) { armed = on; a.classList.toggle('armed', on); if (on) haptic(); }
+    };
+    const reset = (ms) => {
+      setStyle(front.current, { transform: '' }, ms);
+      armed = false;
+      for (const a of [ra.current, la.current]) if (a) { a.classList.remove('armed'); setStyle(a, { opacity: '0' }, ms); }
+    };
+    return bindSwipe(w, {
+      axis: 'x',
+      start: (t, e) => !e.target.closest(NO_DRAG),
+      move: (d) => {
+        const act = d > 0 ? acts.current.right : acts.current.left;
+        setStyle(front.current, { transform: `translateX(${act ? d : rubber(d, 28)}px)` });
+        if (act) show(d);
+      },
+      end: (d, v) => {
+        const act = d > 0 ? acts.current.right : acts.current.left;
+        if (!act || !commits(d, v, w.offsetWidth || 1)) { reset(MS); return; }
+        if (act.keep) { reset(MS); after(120, act.run); return; }
+        setStyle(front.current, { transform: `translateX(${d > 0 ? 105 : -105}%)` }, 220);
+        after(220, () => Promise.resolve(act.run()).catch(() => {}).finally(() => reset(MS)));
+      },
+    });
+  }, []);
+  return (
+    <div ref={wrap} className={cls('swipe', className)} data-swipe>
+      {right && <div ref={ra} className={`swipe-act r ${right.tone || 'good'}`}><Icon name={right.icon} /><span>{right.label}</span></div>}
+      {left && <div ref={la} className={`swipe-act l ${left.tone || 'bad'}`}><span>{left.label}</span><Icon name={left.icon} /></div>}
+      <div ref={front} className="swipe-front">{children}</div>
+    </div>
+  );
+}
+
+// Pull down at the top of a screen to refresh. The content follows the finger with resistance; past the line it
+// holds while onRefresh() runs, then springs back.
+export function PullRefresh({ onRefresh, children }) {
+  const wrap = useRef(null), spin = useRef(null), run = useRef(onRefresh);
+  run.current = onRefresh;
+  useEffect(() => {
+    const scroller = wrap.current && wrap.current.closest('.scroll');
+    if (!scroller) return undefined;
+    let busy = false;
+    const pull = (y) => rubber(Math.max(0, y), 150);
+    return bindSwipe(scroller, {
+      axis: 'y',
+      start: (t, e) => !busy && scroller.scrollTop <= 0 && !e.target.closest(`${NO_DRAG}, .layer`),
+      allow: (dx, dy) => dy > 0 && scroller.scrollTop <= 0,
+      move: (d) => {
+        const y = pull(d);
+        setStyle(wrap.current, { transform: `translateY(${y}px)` });
+        setStyle(spin.current, { opacity: String(Math.min(1, y / 60)), transform: `rotate(${y * 4}deg)` });
+      },
+      end: (d) => {
+        if (pull(d) < 64) {
+          setStyle(wrap.current, { transform: '' }, MS);
+          setStyle(spin.current, { opacity: '0' }, MS);
+          return;
+        }
+        busy = true;
+        haptic();
+        setStyle(wrap.current, { transform: 'translateY(52px)' }, MS);
+        spin.current.classList.add('on');
+        Promise.resolve(run.current()).catch(() => {}).finally(() => {
+          busy = false;
+          spin.current && spin.current.classList.remove('on');
+          setStyle(wrap.current, { transform: '' }, MS);
+          setStyle(spin.current, { opacity: '0' }, MS);
+        });
+      },
+    });
+  }, []);
+  return (
+    <div ref={wrap} className="pull">
+      <div ref={spin} className="pull-spin" aria-hidden="true" />
+      {children}
+    </div>
+  );
+}
+
+// A number that counts up to its value (eased), for the one big figure on a screen. Skipped under reduced motion.
+export function useCountUp(value, ms = 700) {
+  const [v, setV] = useState(() => (reduced() ? value : 0));
+  const from = useRef(reduced() ? value : 0);
+  useEffect(() => {
+    if (reduced()) { setV(value); from.current = value; return undefined; }
+    const a = from.current, t0 = performance.now();
+    let id = 0;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(a + (value - a) * e));
+      if (k < 1) id = requestAnimationFrame(step); else from.current = value;
+    };
+    id = requestAnimationFrame(step);
+    return () => { cancelAnimationFrame(id); };
+  }, [value, ms]);
+  return v;
 }
 
 // Top-level tab screen with an iOS large title that shrinks into the bar on scroll.

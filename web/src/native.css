@@ -97,3 +97,45 @@ html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: n
 /* One pixel taller than the screen so short pages still give the small tug, like UIScrollView. */
 .auth { min-height: calc(100% + 1px); }
 .scroll-inner { min-height: calc(100% + 1px); }
+
+/* ---------- motion kit (gesture.js, Dec 2026): sheets, pages, swipe rows, pull to refresh, tab pill ---------- */
+.sheet { animation: up 0.42s var(--spring); }
+.sheet.closing { transition: transform 0.22s ease-in; }
+.overlay { transition: opacity 0.22s ease, background-color 0.22s ease; }
+.push-page { will-change: transform; }
+.press { transition: transform 0.18s var(--spring), opacity 0.18s ease; }
+.press:active { transform: scale(0.97); transition-duration: 0.08s; }
+
+/* Swipe rows: the row slides over its action; past the line the icon grows. */
+.swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.swipe + .swipe::before, .swipe + .row::before, .row + .swipe::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 0.5px solid var(--sep); z-index: 2; }
+.swipe-front { position: relative; z-index: 1; background: var(--card); will-change: transform; }
+.swipe-front > .row::before { display: none; }
+.swipe-act { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 22px; color: #fff; font-weight: 700; font-size: 15px; opacity: 0; }
+.swipe-act.r { justify-content: flex-start; }
+.swipe-act.l { justify-content: flex-end; }
+.swipe-act.good { background: var(--good); }
+.swipe-act.bad { background: #ff3b30; }
+.swipe-act.accent { background: var(--accent); }
+.swipe-act svg { width: 22px; height: 22px; stroke-width: 2.6; transition: transform 0.22s var(--spring); }
+.swipe-act.armed svg { transform: scale(1.35); }
+
+/* Pull to refresh */
+.pull { position: relative; will-change: transform; }
+.pull-spin { position: absolute; left: calc(50% - 13px); top: -42px; width: 26px; height: 26px; border-radius: 50%; opacity: 0;
+  border: 2.5px solid var(--fill2); border-top-color: var(--text2); }
+.pull-spin.on { animation: spin 0.7s linear infinite; }
+
+/* Two-tab apps: one sliding pill under the app's own tabs. It follows the finger in swipe-tab apps (App.jsx). */
+.tabbar-app.pill { position: relative; }
+.tabbar-app.pill .tab-track { position: absolute; top: 7px; bottom: 3px; left: 12px; right: 12px; border-radius: 16px; background: var(--fill); }
+.tabbar-app.pill .tab-pill { position: absolute; top: 7px; height: 44px; left: 12px; width: calc((100% - 24px - 8px * (var(--n) - 1)) / var(--n));
+  border-radius: 14px; background: var(--accent); transform: translateX(calc(var(--i) * (100% + 8px))); transition: transform 0.38s var(--spring); }
+.tabbar-app.pill .tab.app, .tabbar-app.pill .tab.app.on { position: relative; z-index: 1; background: transparent; }
+.tabbar-app.pill .tab.app { transition: color 0.2s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .action-sheet, .push-page, .overlay { animation-duration: 0.01s !important; }
+  .tab-pill, .seg-thumb { transition: none !important; }
+  .press:active { transform: none; }
+}

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, ago, pushStatus, haptic, setAppBadge } from './lib.js';
 import { Icon, Sheet, Spinner, LayerContext } from './ui.jsx';
 import Auth, { ProfileSetup, NotifyGate } from './Auth.jsx';
@@ -9,6 +10,7 @@ import Admin from './Admin.jsx';
 import { AlarmBar } from './Alarm.jsx';
 import { useBanners, EventBar } from './apps/calendar/Extras.jsx';
 import { ScanSheet, CheckinLanding, parseCheckin } from './Scan.jsx';
+import { bindSwipe, setStyle, rubber, commits, after, MS, NO_DRAG } from './gesture.js';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -79,7 +81,7 @@ const SHARED_TABS = [{ id: 'profile', label: 'Profile', icon: 'person' }, { id: 
 
 function Main({ me, refreshMe }) {
   // appId = the app that is open (null = hub Home). Opening /calendar directly works like the old calendar link.
-  const [appId, setAppId] = useState(() => (appByPath(location.pathname) || {}).id || null);
+  const [appId, setAppId] = useState(() => (appByPath(oldPath(location.pathname)) || {}).id || null);
   const [tab, setTab] = useState(() => { const a = appById(appId); return a ? a.tabs[0].id : 'home'; });
   const [opened, setOpened] = useState(() => new Set(appId ? [appId] : []));
   const [toast, setToast] = useState(null);
@@ -122,7 +124,7 @@ function Main({ me, refreshMe }) {
   const follow = useCallback((href) => {
     const u = new URL(href, location.origin);
     const l = readLink(href);
-    const a = appByPath(u.pathname);
+    const a = appByPath(oldPath(u.pathname));
     if (l.checkin) setScan(l.checkin);
     else if (l.event) { go('calendar'); setOpenEventId(Number(l.event)); }
     else if (l.poll) go('mine', { poll: Number(l.poll) });
@@ -191,22 +193,32 @@ function Main({ me, refreshMe }) {
     if (id !== tab) haptic();
     if (id === 'home') goHome(); else setTab(id);
   };
+  const appEl = useRef(null);
+  const live = useRef(null);
+  live.current = { app, own, tab, two, pick };
+  useTabSwipe(appEl, live);
+  const pillAt = own.findIndex((t) => t.id === tab);
 
   // Every tab stays mounted so switching back keeps your place, like a native tab bar.
   return (
     <AppCtx.Provider value={ctx}>
-      <div className="app">
+      <div className="app" ref={appEl}>
         {me.alarm ? <AlarmBar alarm={me.alarm} refreshMe={refreshMe} toast={showToast} open={alarmOpen} setOpen={setAlarmOpen} />
           : banners.length > 0 && tab !== 'home' ? <EventBar banner={banners[0]} onDismiss={dismissBanner} onOpen={(id) => { openApp('calendar'); setOpenEventId(id); }} />
             : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
         <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
-          <TabScreen key={`${a.id}:${t.id}`} className={a.className} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
+          <TabScreen key={`${a.id}:${t.id}`} tab={t.id} className={a.className} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
         )))}
         <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
         {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
         <nav className={`tabbar${two ? ' two' : ''}`}>
-          {two && <div className="tabbar-app" aria-label={app.name}>{own.map((t) => tabButton(t, 'app'))}</div>}
+          {two && (
+            <div className="tabbar-app pill" aria-label={app.name} style={{ '--n': own.length, '--i': Math.max(0, pillAt) }}>
+              <span className="tab-track" /><span className="tab-pill" style={pillAt < 0 ? { opacity: 0 } : undefined} />
+              {own.map((t) => tabButton(t, 'app'))}
+            </div>
+          )}
           <div className="tabbar-main">{shared.map((t) => tabButton(t, ''))}</div>
         </nav>
       </div>
@@ -215,6 +227,69 @@ function Main({ me, refreshMe }) {
       <Toast toast={toast} />
     </AppCtx.Provider>
   );
+}
+
+// The Requests app split in two (Dec 2026): /requests links now open Money.
+const oldPath = (p) => (p === '/requests' || p.startsWith('/requests/') ? '/money' : p);
+
+// Apps with swipeTabs (apps.jsx): drag sideways anywhere on the screen and the tab under the finger slides over to the
+// next one, with the tab bar's pill following along. Let go past 30% of the width, or flick, and it switches.
+// Pages, sheets, swipe rows and sideways scrollers keep their own gestures.
+function useTabSwipe(appEl, live) {
+  useEffect(() => {
+    const root = appEl.current;
+    if (!root) return undefined;
+    let g = null;
+    const clear = (el) => el && Object.assign(el.style, { position: '', top: '', left: '', width: '', height: '', zIndex: '', transform: '', transition: '' });
+    return bindSwipe(root, {
+      axis: 'x',
+      start: (t, e) => {
+        const { app, two } = live.current;
+        return !!(app && app.swipeTabs && two) && !e.target.closest(`${NO_DRAG}, [data-swipe], .hscroll, .layer > *, .tabbar, input, .overlay`);
+      },
+      allow: (dx) => {
+        const { own, tab } = live.current;
+        const i = own.findIndex((t) => t.id === tab);
+        const cur = root.querySelector(`.screen[data-tab="${tab}"]`);
+        if (i < 0 || !cur) return false;
+        const n = own[i + (dx < 0 ? 1 : -1)];
+        const next = n ? root.querySelector(`.screen[data-tab="${n.id}"]`) : null;
+        g = { i, cur, next, nextId: n && n.id, dir: dx < 0 ? -1 : 1, w: cur.offsetWidth || 1, pill: root.querySelector('.tab-pill') };
+        if (next) {
+          next.removeAttribute('hidden');
+          Object.assign(next.style, { position: 'absolute', top: `${cur.offsetTop}px`, left: '0px', width: `${g.w}px`, height: `${cur.offsetHeight}px`, zIndex: '1' });
+        }
+        return true;
+      },
+      move: (d) => {
+        if (!g) return;
+        const ok = g.next && Math.sign(d) === g.dir;
+        setStyle(g.cur, { transform: `translateX(${ok ? d : rubber(d, 50)}px)` });
+        if (g.next) setStyle(g.next, { transform: `translateX(${(ok ? d : 0) - g.dir * g.w}px)` });
+        if (g.pill && ok) { g.pill.style.transition = 'none'; g.pill.style.setProperty('--i', String(g.i - d / g.w)); }
+      },
+      end: (d, v) => {
+        if (!g) return;
+        const { cur, next, w, dir, pill, i, nextId } = g;
+        g = null;
+        if (next && Math.sign(d) === dir && commits(d, v, w, 0.3)) {
+          setStyle(cur, { transform: `translateX(${dir * w}px)` }, 300);
+          setStyle(next, { transform: 'translateX(0px)' }, 300);
+          if (pill) { pill.style.transition = ''; pill.style.setProperty('--i', String(i - dir)); }
+          after(300, () => {
+            flushSync(() => live.current.pick(nextId));
+            clear(cur); clear(next);
+            if (pill) pill.style.removeProperty('--i');
+          });
+        } else {
+          setStyle(cur, { transform: '' }, MS);
+          if (next) setStyle(next, { transform: `translateX(${-dir * w}px)` }, MS);
+          if (pill) { pill.style.transition = ''; pill.style.removeProperty('--i'); }
+          after(MS, () => { if (next) { next.setAttribute('hidden', ''); clear(next); } clear(cur); });
+        }
+      },
+    });
+  }, [appEl, live]);
 }
 
 // Shown only on the old calendar address: this phone should move to the main app's address.
@@ -240,10 +315,10 @@ function LegacyBar({ mainUrl }) {
   );
 }
 
-function TabScreen({ hidden, children, className }) {
+function TabScreen({ hidden, children, className, tab }) {
   const [layer, setLayer] = useState(null);
   return (
-    <div className={className ? `screen ${className}` : 'screen'} hidden={hidden}>
+    <div className={className ? `screen ${className}` : 'screen'} hidden={hidden} data-tab={tab}>
       <LayerContext.Provider value={layer}>{children}</LayerContext.Provider>
       <div className="layer" ref={setLayer} />
     </div>

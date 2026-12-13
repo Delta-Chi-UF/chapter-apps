@@ -11,8 +11,9 @@ import RushJob, { jobLabel } from './apps/rush/Job.jsx';
 import Housing from './apps/housing/Housing.jsx';
 import Repairs from './apps/housing/Repairs.jsx';
 import { Important, Bulletin } from './apps/announce/Announce.jsx';
-import Budgets from './apps/requests/Budgets.jsx';
-import Concerns from './apps/requests/Concerns.jsx';
+import Budgets from './apps/money/Budgets.jsx';
+import Refunds from './apps/money/Refunds.jsx';
+import Concerns from './apps/concerns/Concerns.jsx';
 import Tree from './apps/tree/Tree.jsx';
 import { RideRequests, MyCar } from './apps/rides/Rides.jsx';
 import LatePlate from './apps/lateplate/LatePlate.jsx';
@@ -96,19 +97,36 @@ export const APPS = [
     ],
   },
   {
-    // Budgets (purchases logged against a budget; the D or his named approvers approve; public progress and spending list;
-    // reimbursements; the D's bank discrepancy queue) and the concern forms to the G.
-    id: 'requests',
-    name: 'Requests',
-    blurb: 'Budgets, purchases and concern forms',
-    icon: '/icons/app-requests.png',
-    path: '/requests',
+    // Money (Dec 2026, split from Requests): Budgets (hero total with a pace tick, budget cards, recent activity and the
+    // Activity feed; A/B/D get the Wells Fargo feed, the D his unmatched charges) and Refunds (request one, approve or
+    // deny by swiping, the D pays back). The Refunds tab keeps the id 'requests' so old notification links still land.
+    // worker/apps/requests/requests.js and bank.js.
+    id: 'money',
+    name: 'Money',
+    blurb: 'Budgets, refunds and chapter spending',
+    icon: '/icons/app-money.png',
+    path: '/money',
+    swipeTabs: true, // drag sideways between Budgets and Refunds (useTabSwipe in App.jsx)
     show: (me) => me.user.member === 'active',
     tabs: [
-      { id: 'requests', label: 'Budgets', icon: 'money', render: (active) => <Budgets active={active} />, badge: (me) => me.badges.receipts },
+      { id: 'money', label: 'Budgets', icon: 'poll', render: (active) => <Budgets active={active} />, badge: (me) => me.badges.bank },
+      { id: 'requests', label: 'Refunds', icon: 'money', render: (active) => <Refunds active={active} />, badge: (me) => me.badges.receipts },
+    ],
+    badge: (me) => (me.badges.receipts || 0) + (me.badges.bank || 0),
+  },
+  {
+    // The brotherhood concern and exec complaint forms. Only the G reads them, even ones about the G.
+    // Its own tile since Dec 2026 (it was the second tab of Requests). worker/apps/requests/concerns.js.
+    id: 'concerns',
+    name: 'Concerns',
+    blurb: 'Forms only the G reads',
+    icon: '/icons/app-concerns.png',
+    path: '/concerns',
+    show: (me) => me.user.member === 'active',
+    tabs: [
       { id: 'concerns', label: 'Concerns', icon: 'flag', render: (active) => <Concerns active={active} />, badge: (me) => me.badges.concerns },
     ],
-    badge: (me) => (me.badges.receipts || 0) + (me.badges.concerns || 0),
+    badge: (me) => me.badges.concerns,
   },
   {
     // Big/little families. Anyone suggests changes; A, B, C or D approve them (worker/apps/tree/tree.js).

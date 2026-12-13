@@ -4,7 +4,7 @@ import { api } from '../../lib.js';
 import { ActionSheet, Icon, Page, Sheet, Spinner, useLoad } from '../../ui.jsx';
 import { fmtDate } from '../../../../shared/time.js';
 
-// Requests › Budgets › Discrepancies: only the D (worker/apps/requests/bank.js).
+// Money › Activity › Bank check: only the D (worker/apps/requests/bank.js).
 // Bank rows from MyGreek (the scheduled check every two days, or a CSV he uploads) against logged purchases and paybacks.
 
 const cents = (c) => `$${(Math.abs(c) / 100).toFixed(2).replace(/\.00$/, '')}`;
@@ -28,7 +28,7 @@ export default function BankPage({ onBack }) {
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
-    <Page title="Discrepancies" back="Budgets" onBack={onBack} right={<button className="link-btn" onClick={() => setSetup(true)}>Setup</button>}>
+    <Page title="Bank check" back="Activity" onBack={onBack} right={<button className="link-btn" onClick={() => setSetup(true)}>Setup</button>}>
       <div className="rq">
         {error ? <div className="empty">{error.message}</div> : !q ? <Spinner /> : (
           <>
@@ -116,7 +116,7 @@ export default function BankPage({ onBack }) {
   );
 }
 
-function TxnSheet({ t, onClose, onDone }) {
+export function TxnSheet({ t, onClose, onDone }) {
   const { toast } = useApp();
   const { data: c } = useLoad(() => api(`/api/bank/txns/${t.id}/candidates`), [t.id]);
   const [note, setNote] = useState('');
@@ -183,7 +183,7 @@ function SetupPage({ q, onBack }) {
   };
   const delRule = async (id) => { try { await call(`/api/bank/rules/${id}`, 'DELETE'); setRules(rules.filter((x) => x.id !== id)); } catch (e) { toast(e.message, 'error'); } };
   return (
-    <Page title="Bank check setup" back="Discrepancies" onBack={onBack}>
+    <Page title="Bank check setup" back="Bank check" onBack={onBack}>
       <div className="rq">
         <div className="list-title">Start counting from</div>
         <div className="list">
