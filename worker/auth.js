@@ -338,7 +338,7 @@ async function me(ctx) {
     },
     setup,
     // receipts = purchases waiting on his approval, plus reimbursements to pay and bank discrepancies (D); concerns = new forms for the G; tree = family tree changes for A/B/C/D to review; rides = waiting ride requests while he is driving.
-    badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin, receipts: reqs.todo, concerns, tree, rides },
+    badges: { polls: pollCount, deltadie: dieCount, important: announce.important, bulletin: announce.bulletin, receipts: reqs.todo, bank: reqs.bank, concerns, tree, rides },
     perms: {
       roles: p.roles, pos: [...p.pos], isExec: p.isExec, admin: p.admin, canPoll: p.canPoll, editCats: [...p.editCats],
       canAvail: canStartAvailability(p, availSetting),

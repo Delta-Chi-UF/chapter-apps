@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, ago } from '../../lib.js';
 import { ActionSheet, Icon, Page, Screen, Sheet, Spinner, useLoad } from '../../ui.jsx';
-import './requests.css';
+import '../money/money.css';
 
-// Requests app › Concerns (spring update phase 9; worker/apps/requests/concerns.js).
+// Concerns app (spring update phase 9; its own tile since Dec 2026, when Requests split into Money and Concerns;
+// worker/apps/requests/concerns.js).
 // The brotherhood concern form and the exec complaint form go only to the G, even when they're about the G.
 
 const STATUS = { new: 'Sent', seen: 'Read by the G', closed: 'Closed' };
@@ -21,7 +22,7 @@ export default function Concerns({ active }) {
   const refresh = () => { reload(); refreshMe(); };
   return (
     <Screen title="Concerns" right={<BellButton />}>
-      <div className="rq">
+      <div className="rq cn">
         {error ? <div className="empty">{error.message}</div> : !d ? <Spinner /> : (
           <>
             <p className="rq-intro">Only the G reads these forms, even ones about the G. He can answer you here.</p>

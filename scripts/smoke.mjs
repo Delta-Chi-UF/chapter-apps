@@ -1297,7 +1297,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('an approved card purchase never charged after 7 days is flagged', bq.missing.some((r) => r.id === r6.data.id) && !bq.missing.some((r) => r.id === r5.data.id));
   check('deposits are never flagged', !bq.charges.some((t) => t.amount_cents > 0));
   check('the D gets a push when the queue grows', (await dee.get('/api/inbox')).data.some((n) => n.title === 'Bank check: something to look at'));
-  check('his badge counts the queue', (await dee.get('/api/me')).data.badges.receipts >= bq.count);
+  check('his Budgets badge counts the queue (Refunds keeps its own)', (await dee.get('/api/me')).data.badges.bank >= bq.count);
   const lawn = bq.charges.find((t) => /LAWN/.test(t.description));
   check('a rule sets aside an expected bill', (await dee.post('/api/bank/rules', { match: "master's lawn", note: 'Lawn service' })).status === 200
     && !(await dee.get('/api/bank')).data.charges.some((t) => t.id === lawn.id));
@@ -1312,6 +1312,25 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('approving the waiting purchase clears its flag', (await asker.post(`/api/receipts/${pending.data.id}/decide`, { approve: true })).status === 200
     && !(await dee.get('/api/bank')).data.unapproved.some((t) => t.receipt_id === pending.data.id));
   await dee.put('/api/budgets/approvers', { user_ids: [] });
+
+  // Money › Activity (Dec 2026): the Wells Fargo feed for A, B and D only; the D's unmatched charges are marked.
+  check('brothers never get the bank feed', (await bro2.get('/api/bank/activity')).status === 403);
+  const actB = (await asker.get('/api/bank/activity')).data;
+  check('B sees the bank feed with matches, cleaned names and deposits', actB.rows.some((t) => t.amount_cents === 52000)
+    && actB.rows.some((t) => t.amount_cents === -7777 && t.item === `Not approved yet ${run}`) && actB.rows.every((t) => !t.needs), JSON.stringify(actB.rows.slice(0, 3)));
+  const actD = (await dee.get('/api/bank/activity')).data;
+  check("the D's unmatched charge needs a look; deposits and matches don't", actD.d && actD.rows.some((t) => t.id === mystery.id && t.needs)
+    && !actD.rows.some((t) => t.amount_cents === 52000 && t.needs) && !actD.rows.some((t) => t.amount_cents === -7777 && t.needs));
+  check('a bad semester is refused', (await asker.get('/api/bank/activity?term=nope')).status === 400);
+
+  // Planning next semester's budgets before it starts.
+  const cur = (await dee.get('/api/requests')).data.term;
+  const next = cur.endsWith('S') ? `${cur.slice(0, 4)}F` : `${Number(cur.slice(0, 4)) + 1}S`;
+  const nb = await dee.post('/api/budgets', { name: `Next ${run}`, allocated_cents: 150000, term: next });
+  check("next semester's budget is saved there, not on this one", nb.status === 200
+    && !(await dee.get('/api/requests')).data.budgets.some((b) => b.id === nb.data.id)
+    && (await dee.get(`/api/requests/all?term=${next}`)).data.budgets.some((b) => b.id === nb.data.id && b.allocated_cents === 150000));
+  await dee.del(`/api/budgets/${nb.data.id}`);
 
   check('budget changes go in edit history', (await admin.get('/api/admin/audit')).data.some((h) => h.action === 'budget.edit'));
   check('A removes the budget; purchases keep it', (await admin.del(`/api/budgets/${bud.data.id}`)).status === 200

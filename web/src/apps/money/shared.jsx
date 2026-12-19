@@ -1,29 +1,25 @@
-import React, { useState } from 'react';
-import { useApp, BellButton } from '../../App.jsx';
-import { api, resizePhoto } from '../../lib.js';
-import { ActionSheet, Icon, Page, Screen, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
+import React, { useRef, useState } from 'react';
+import { useApp } from '../../App.jsx';
+import { api, resizePhoto, haptic } from '../../lib.js';
+import { ActionSheet, Icon, Page, Sheet, Spinner, useLoad } from '../../ui.jsx';
 import { PeoplePicker } from '../calendar/Events.jsx';
 import { fmtDate, todayKey } from '../../../../shared/time.js';
-import BankPage from './Bank.jsx';
-import './requests.css';
+import './money.css';
 
-// Requests app › Budgets (Dec 2026; replaced Reimbursements; worker/apps/requests/requests.js and bank.js).
-// Everyone: budget progress bars, the public spending list (date, amount, budget, what it was for), log a purchase
-// (budget required; chapter card or his own money, and his own money needs a receipt), his own purchases and paybacks.
-// The D and the approvers he names: approve or deny. The D: pay back, name approvers, the discrepancy queue.
-// A, B and D: add and change budgets, every purchase with names, CSV.
+// Money app: pieces both tabs use (Dec 2026; split from the Requests app; worker/apps/requests/requests.js and bank.js).
+// A request's page (approve, deny, pay back), budget rows, the budget editor, Who approves, and Every request + CSV.
 
-export const cents = (c) => `$${(c / 100).toFixed(2).replace(/\.00$/, '')}`;
-const STATUS = { pending: 'Waiting', approved: 'Approved', denied: 'Denied', paid: 'Paid back' };
-const termName = (t) => `${t.endsWith('S') ? 'Spring' : 'Fall'} ${t.slice(0, 4)}`;
+export const cents = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '')}`;
+export const STATUS = { pending: 'Waiting', approved: 'Approved', denied: 'Denied', paid: 'Paid back' };
+export const termName = (t) => `${t.endsWith('S') ? 'Spring' : 'Fall'} ${t.slice(0, 4)}`;
 
-function Chip({ r }) {
+export function Chip({ r }) {
   // His own money, approved but not paid yet: say so plainly.
   const label = r.status === 'approved' && r.method === 'personal' ? 'Approved, D to pay you' : STATUS[r.status];
   return <span className={`rq-chip ${r.status}`}>{label}</span>;
 }
 
-function PurchaseRow({ r, who, onOpen }) {
+export function PurchaseRow({ r, who, onOpen }) {
   return (
     <button className="row rq-row" onClick={() => onOpen(r)}>
       <div className="grow">
@@ -37,7 +33,7 @@ function PurchaseRow({ r, who, onOpen }) {
   );
 }
 
-function SpendRow({ s }) {
+export function SpendRow({ s }) {
   return (
     <div className="row rq-row">
       <div className="grow"><div className="rq-item">{s.item}</div><div className="sub">{s.budget} · {fmtDate(s.date, { dow: false })}</div></div>
@@ -61,134 +57,7 @@ export function BudgetRow({ b, onClick }) {
   );
 }
 
-export default function Budgets({ active }) {
-  const { refreshMe, toast } = useApp();
-  const { data: d, error, reload } = useLoad(() => api('/api/requests'), [active]);
-  const [send, setSend] = useState(false);
-  const [open, setOpen] = useState(null);
-  const [page, setPage] = useState(null); // 'all' | 'spending' | 'bank' | 'approvers'
-  const [budget, setBudget] = useState(null);
-  const refresh = () => { reload(); refreshMe(); };
-  const copy = async () => {
-    try { const r = await api('/api/budgets/copy', { method: 'POST' }); toast(`Copied the ${termName(r.from)} budgets`); reload(); } catch (e) { toast(e.message, 'error'); }
-  };
-  const owed = d ? d.mine.filter((r) => r.status === 'approved' && r.method === 'personal').reduce((s, r) => s + r.cost_cents, 0) : 0;
-  return (
-    <Screen title="Budgets" right={<BellButton />}>
-      <div className="rq">
-        {error ? <div className="empty">{error.message}</div> : !d ? <Spinner /> : (
-          <>
-            <button className="btn rq-send" onClick={() => setSend(true)} disabled={!d.budget_names.length}><Icon name="plus" size={20} />Log a purchase</button>
-            {!d.budget_names.length && <p className="list-foot">No budgets are set up for {termName(d.term)} yet.</p>}
-
-            {d.me.d && (
-              <div className="list">
-                <button className="row" onClick={() => setPage('bank')}><Icon name="flag" className="ico" /><div className="grow">Discrepancies<div className="sub">Bank vs. purchases. Only you see this.</div></div><Icon name="right" className="chev" /></button>
-              </div>
-            )}
-
-            {d.waiting.length > 0 && (
-              <>
-                <div className="list-title">Waiting on you ({d.waiting.length})</div>
-                <div className="list">{d.waiting.map((r) => <PurchaseRow key={r.id} r={r} who onOpen={setOpen} />)}</div>
-              </>
-            )}
-
-            {d.reimburse.length > 0 && (
-              <>
-                <div className="list-title">To pay back ({d.reimburse.length} · {cents(d.reimburse.reduce((s, r) => s + r.cost_cents, 0))})</div>
-                <div className="list">{d.reimburse.map((r) => <PurchaseRow key={r.id} r={r} who onOpen={setOpen} />)}</div>
-                <p className="list-foot">{d.me.pays ? 'Pay him back, then open it and tap Paid back.' : 'The D pays these back and marks them paid.'}</p>
-              </>
-            )}
-
-            <div className="list-title">{termName(d.term)} budgets</div>
-            <div className="list">
-              {!d.budgets.length && <div className="row"><div className="grow sub">No budgets yet this semester.</div></div>}
-              {d.budgets.map((b) => <BudgetRow key={b.id} b={b} onClick={d.me.manages ? () => setBudget(b) : undefined} />)}
-              {d.me.manages && <button className="row" onClick={() => setBudget({})}><Icon name="plus" className="ico" /><div className="grow rq-link">Add a budget</div></button>}
-              {d.me.manages && !d.budgets.length && <button className="row" onClick={copy}><Icon name="repeat" className="ico" /><div className="grow rq-link">Copy last semester's budgets</div></button>}
-              {d.me.manages && <button className="row" onClick={() => setPage('all')}><Icon name="list" className="ico" /><div className="grow">Every purchase and CSV</div><Icon name="right" className="chev" /></button>}
-              {d.me.d && <button className="row" onClick={() => setPage('approvers')}><Icon name="users" className="ico" /><div className="grow">Who approves</div><Icon name="right" className="chev" /></button>}
-            </div>
-            <p className="list-foot">Spent counts approved purchases. Everyone in the chapter sees these bars.</p>
-
-            <div className="list-title">Recent spending</div>
-            <div className="list">
-              {!d.spending.length && <div className="row"><div className="grow sub">Nothing approved yet this semester.</div></div>}
-              {d.spending.map((s) => <SpendRow key={s.id} s={s} />)}
-              <button className="row" onClick={() => setPage('spending')}><Icon name="list" className="ico" /><div className="grow">All spending</div><Icon name="right" className="chev" /></button>
-            </div>
-            <p className="list-foot">Shows the date, amount, budget and what it was for. Never who bought it.</p>
-
-            <div className="list-title">Your purchases{owed ? ` · ${cents(owed)} owed to you` : ''}</div>
-            <div className="list">
-              {!d.mine.length && <div className="row"><div className="grow sub">None yet. Bought something for the chapter? Log it here.</div></div>}
-              {d.mine.map((r) => <PurchaseRow key={r.id} r={r} onOpen={setOpen} />)}
-            </div>
-            <p className="list-foot">The D or an approver he names approves it. Paid with your own money? The D pays you back once it's approved.</p>
-          </>
-        )}
-      </div>
-      {send && d && <SendSheet d={d} onClose={() => setSend(false)} onSent={() => { setSend(false); refresh(); }} />}
-      {open && <PurchasePage r={open} d={d} onBack={() => setOpen(null)} onChanged={() => { setOpen(null); refresh(); }} />}
-      {page === 'all' && <AllPage onBack={() => { setPage(null); reload(); }} />}
-      {page === 'spending' && <SpendingPage onBack={() => setPage(null)} />}
-      {page === 'bank' && <BankPage onBack={() => { setPage(null); refresh(); }} />}
-      {page === 'approvers' && <ApproversPage onBack={() => { setPage(null); reload(); }} />}
-      {budget && <BudgetSheet b={budget} onClose={() => setBudget(null)} onDone={() => { setBudget(null); reload(); }} />}
-    </Screen>
-  );
-}
-
-function SendSheet({ d, onClose, onSent }) {
-  const { toast } = useApp();
-  const [f, setF] = useState({ item: '', cost: '', budget_id: '', method: '', purchased_on: todayKey(), note: '' });
-  const [photo, setPhoto] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const set = (o) => setF({ ...f, ...o });
-  const costCents = Math.round(parseFloat(f.cost.replace(/[$,]/g, '')) * 100);
-  const needPhoto = f.method === 'personal' && !photo;
-  const ok = f.item.trim().length >= 2 && costCents > 0 && f.purchased_on && f.budget_id && f.method && !needPhoto;
-  const send = async () => {
-    setBusy(true);
-    try {
-      await api('/api/receipts', { method: 'POST', body: { ...f, cost_cents: costCents, photo } });
-      toast('Sent for approval');
-      onSent();
-    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
-  };
-  return (
-    <Sheet title="Log a purchase" onClose={onClose} right={busy ? 'Sending…' : 'Send'} onRight={send} rightDisabled={busy || !ok}>
-      <div className="list">
-        <label className="row stack"><span className="sub">What it was for</span><input value={f.item} onChange={(e) => set({ item: e.target.value })} placeholder="Ice and cups for the mixer" maxLength={120} /></label>
-        <label className="row"><span className="label">Cost</span><input inputMode="decimal" value={f.cost} onChange={(e) => set({ cost: e.target.value.replace(/[^\d.$,]/g, '') })} placeholder="$0.00" /></label>
-        <label className="row"><span className="label">Budget</span>
-          <select value={f.budget_id} onChange={(e) => set({ budget_id: e.target.value })}>
-            <option value="" disabled>Pick one</option>
-            {d.budget_names.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
-        </label>
-        <label className="row"><span className="label">Bought on</span><input type="date" value={f.purchased_on} max={todayKey()} onChange={(e) => set({ purchased_on: e.target.value })} /></label>
-      </div>
-      <div className="list-title">How you paid</div>
-      <Segmented options={[['card', 'Chapter card'], ['personal', 'My own money']]} value={f.method} onChange={(v) => set({ method: v })} />
-      <div className="list-title" style={{ marginTop: 14 }}>{f.method === 'personal' ? 'Receipt photo (required)' : 'Receipt photo, if you have one'}</div>
-      <label className={`rq-photo small${photo ? ' on' : ''}`}>
-        {photo ? <img src={photo} alt="Receipt" /> : <><Icon name="camera" size={24} /><span>Take or pick a photo</span></>}
-        <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && resizePhoto(e.target.files[0], 1600).then(setPhoto, () => toast("Couldn't read that photo", 'error'))} />
-      </label>
-      {photo && <button className="link-btn" style={{ margin: '0 4px 8px' }} onClick={() => setPhoto(null)}>Remove photo</button>}
-      {f.method === 'personal' && <p className="muted small" style={{ margin: '0 4px 8px' }}>Paid with your own money: add the receipt so the D can pay you back once it's approved.</p>}
-      <div className="list" style={{ marginTop: 14 }}>
-        <label className="row stack"><textarea value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="Anything else (optional)" maxLength={400} /></label>
-      </div>
-      <p className="muted small" style={{ margin: '0 4px' }}>The D or an approver he names approves it. Nothing is approved automatically.</p>
-    </Sheet>
-  );
-}
-
-function PurchasePage({ r, d, onBack, onChanged }) {
+export function PurchasePage({ r, d, onBack, onChanged, back = 'Back' }) {
   const { me, toast } = useApp();
   const [deny, setDeny] = useState(false);
   const [note, setNote] = useState('');
@@ -209,7 +78,7 @@ function PurchasePage({ r, d, onBack, onChanged }) {
     try { await api(path, { method, body }); toast(msg); onChanged(); } catch (e) { toast(e.message, 'error'); }
   };
   return (
-    <Page title="Purchase" back="Budgets" onBack={onBack}>
+    <Page title={r.method === 'personal' ? 'Refund' : 'Purchase'} back={back} onBack={onBack}>
       <div className="rq">
         {r.has_photo && <a href={`/api/receipts/${r.id}/photo`} target="_blank" rel="noopener noreferrer"><img className="rq-full" src={`/api/receipts/${r.id}/photo`} alt="Receipt" /></a>}
         {!r.has_photo && mine && r.status === 'pending' && (
@@ -271,39 +140,8 @@ function PurchasePage({ r, d, onBack, onChanged }) {
   );
 }
 
-// Everyone: a semester's budgets and every approved purchase (no names).
-function SpendingPage({ onBack }) {
-  const [term, setTerm] = useState('');
-  const { data: a, error } = useLoad(() => api(`/api/requests/public${term ? `?term=${term}` : ''}`), [term]);
-  const [q, setQ] = useState('');
-  const [only, setOnly] = useState('');
-  const list = a ? a.spending.filter((s) => (!only || s.budget === only) && (!q || `${s.item} ${s.budget}`.toLowerCase().includes(q.toLowerCase()))) : [];
-  return (
-    <Page title="Spending" back="Budgets" onBack={onBack}>
-      <div className="rq">
-        {error ? <div className="empty">{error.message}</div> : !a ? <Spinner /> : (
-          <>
-            <div className="list">
-              <label className="row"><span className="label">Semester</span>
-                <select value={a.term} onChange={(e) => { setTerm(e.target.value); setOnly(''); }}>{a.terms.map((t) => <option key={t} value={t}>{termName(t)}</option>)}</select>
-              </label>
-            </div>
-            {a.budgets.length > 0 && <div className="list">{a.budgets.map((b) => <BudgetRow key={b.id} b={b} onClick={() => setOnly(only === b.name ? '' : b.name)} />)}</div>}
-            {only && <p className="list-foot">Showing {only}. <button className="link-btn" onClick={() => setOnly('')}>Show all</button></p>}
-            <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search spending" />
-            <div className="list">
-              {!list.length && <div className="row"><div className="grow sub">Nothing here.</div></div>}
-              {list.map((s) => <SpendRow key={s.id} s={s} />)}
-            </div>
-          </>
-        )}
-      </div>
-    </Page>
-  );
-}
-
 // A, B and D: every purchase with names.
-function AllPage({ onBack }) {
+export function AllPage({ onBack }) {
   const [term, setTerm] = useState('');
   const [n, setN] = useState(0);
   const { data: a, error } = useLoad(() => api(`/api/requests/all${term ? `?term=${term}` : ''}`), [term, n]);
@@ -313,7 +151,7 @@ function AllPage({ onBack }) {
   const list = a ? a.receipts.filter((r) => !q || `${r.item} ${r.user_name} ${r.budget_name || ''}`.toLowerCase().includes(q.toLowerCase())) : [];
   const spent = a ? a.budgets.reduce((s, b) => s + b.spent_cents, 0) : 0, alloc = a ? a.budgets.reduce((s, b) => s + b.allocated_cents, 0) : 0;
   return (
-    <Page title="Every purchase" back="Budgets" onBack={onBack}>
+    <Page title="Every request" back="Budgets" onBack={onBack}>
       <div className="rq">
         {error ? <div className="empty">{error.message}</div> : !a ? <Spinner /> : (
           <>
@@ -333,13 +171,13 @@ function AllPage({ onBack }) {
           </>
         )}
       </div>
-      {open && d && <PurchasePage r={open} d={d} onBack={() => setOpen(null)} onChanged={() => { setOpen(null); reload(); setN((x) => x + 1); }} />}
+      {open && d && <PurchasePage back="Every request" r={open} d={d} onBack={() => setOpen(null)} onChanged={() => { setOpen(null); reload(); setN((x) => x + 1); }} />}
     </Page>
   );
 }
 
 // The D: who approves purchases besides him.
-function ApproversPage({ onBack }) {
+export function ApproversPage({ onBack }) {
   const { toast } = useApp();
   const { data: a, error, reload } = useLoad(() => api('/api/budgets/approvers'), []);
   const [pick, setPick] = useState(false);
@@ -369,7 +207,7 @@ function ApproversPage({ onBack }) {
   );
 }
 
-function BudgetSheet({ b, onClose, onDone }) {
+export function BudgetSheet({ b, term, onClose, onDone }) {
   const { toast } = useApp();
   const [name, setName] = useState(b.name || '');
   const [amt, setAmt] = useState(b.id ? String(b.allocated_cents / 100) : '');
@@ -377,7 +215,7 @@ function BudgetSheet({ b, onClose, onDone }) {
   const c = Math.round(parseFloat(amt.replace(/[$,]/g, '')) * 100);
   const save = async () => {
     try {
-      await api(b.id ? `/api/budgets/${b.id}` : '/api/budgets', { method: b.id ? 'PUT' : 'POST', body: { name, allocated_cents: c } });
+      await api(b.id ? `/api/budgets/${b.id}` : '/api/budgets', { method: b.id ? 'PUT' : 'POST', body: { name, allocated_cents: c, ...(b.id || !term ? {} : { term }) } });
       toast('Budget saved'); onDone();
     } catch (e) { toast(e.message, 'error'); }
   };
@@ -385,7 +223,7 @@ function BudgetSheet({ b, onClose, onDone }) {
     try { await api(`/api/budgets/${b.id}`, { method: 'DELETE' }); toast('Budget removed'); onDone(); } catch (e) { toast(e.message, 'error'); }
   };
   return (
-    <Sheet title={b.id ? b.name : 'Add a budget'} onClose={onClose} right="Save" onRight={save} rightDisabled={name.trim().length < 2 || !(c >= 0)}>
+    <Sheet title={b.id ? b.name : term ? `Add to ${termName(term)}` : 'Add a budget'} onClose={onClose} right="Save" onRight={save} rightDisabled={name.trim().length < 2 || !(c >= 0)}>
       <div className="list">
         <label className="row stack"><span className="sub">Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Social" maxLength={60} /></label>
         <label className="row"><span className="label">Amount for the semester</span><input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.$,]/g, ''))} placeholder="$0" /></label>
@@ -394,5 +232,104 @@ function BudgetSheet({ b, onClose, onDone }) {
       {b.id && <button className="btn danger" onClick={() => setAsk(true)}>Remove budget</button>}
       {ask && <ActionSheet title={`Remove ${b.name}? Its purchases keep the name. Undo from Edit history.`} onClose={() => setAsk(false)} options={[{ label: 'Remove', destructive: true, onClick: remove }]} />}
     </Sheet>
+  );
+}
+
+// ---------- Money app round (Dec 2026) ----------
+
+// Each budget keeps one color (its dot in Activity, its chip in the request sheet). Picked from its name, so it's stable.
+const HUES = ['#1d6b55', '#2f6fdb', '#c2410c', '#7c3aed', '#0e7490', '#b4235a', '#a16207', '#4d7c0f'];
+export function budgetColor(name) {
+  if (!name) return 'var(--text3)';
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return HUES[h % HUES.length];
+}
+
+// How far through the semester we are, for the pace tick on the bars. Roughly UF's class weeks:
+// spring Jan 12 – Apr 22, fall Aug 24 – Dec 9. Before the start = 0, after the end = 1.
+export function termPace(term, today = todayKey()) {
+  const y = term.slice(0, 4);
+  const [a, b] = term.endsWith('S') ? [`${y}-01-12`, `${y}-04-22`] : [`${y}-08-24`, `${y}-12-09`];
+  const t = Date.parse(`${today}T12:00:00Z`), s = Date.parse(`${a}T12:00:00Z`), e = Date.parse(`${b}T12:00:00Z`);
+  return { frac: Math.max(0, Math.min(1, (t - s) / (e - s))), daysLeft: Math.max(0, Math.round((e - t) / 86400000)) };
+}
+
+export const levelOf = (pct) => (pct >= 100 ? 'over' : pct >= 90 ? 'near' : '');
+
+// A progress bar that grows in when it first shows (staggered by k), with the optional pace tick.
+export function Bar({ pct, k = 0, pace, big }) {
+  const w = Math.max(0, Math.min(100, pct || 0));
+  return (
+    <div className={`m-bar${big ? ' big' : ''}`} role="progressbar" aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100}>
+      <i className={levelOf(pct || 0)} style={{ width: `${w}%`, animationDelay: `${k * 40}ms` }} />
+      {pace !== undefined && pace > 0 && pace < 1 && <b className="m-pace" style={{ left: `${pace * 100}%` }} />}
+    </div>
+  );
+}
+
+// Press and hold (exec: edit a budget). Fires once after 480 ms unless the finger moved.
+export function useHold(onHold) {
+  const t = useRef(0), at = useRef(null), fired = useRef(false);
+  if (!onHold) return { fired };
+  const stop = () => { clearTimeout(t.current); at.current = null; };
+  return {
+    fired,
+    onPointerDown: (e) => { fired.current = false; at.current = [e.clientX, e.clientY]; t.current = setTimeout(() => { fired.current = true; haptic(); onHold(); }, 480); },
+    onPointerMove: (e) => { if (at.current && Math.hypot(e.clientX - at.current[0], e.clientY - at.current[1]) > 8) stop(); },
+    onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
+    onContextMenu: (e) => e.preventDefault(),
+  };
+}
+
+// Sent → Approved → Paid back, like a package tracker. Card purchases stop at Approved.
+export function Tracker({ r }) {
+  const steps = r.method === 'personal' ? ['Sent', 'Approved', 'Paid back'] : ['Sent', 'Approved'];
+  const at = r.status === 'paid' ? 2 : r.status === 'approved' ? 1 : r.status === 'denied' ? 1 : 0;
+  return (
+    <div className="m-track">
+      {steps.map((s, i) => {
+        const bad = r.status === 'denied' && i === 1;
+        const on = i <= at && !(r.status === 'denied' && i > 1);
+        return (
+          <React.Fragment key={s}>
+            {i > 0 && <span className={`m-track-line${on ? ' on' : ''}${bad ? ' bad' : ''}`} />}
+            <span className={`m-track-step${on ? ' on' : ''}${bad ? ' bad' : ''}`}><span className="m-track-dot" />{bad ? 'Denied' : s}</span>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+export const sum = (list, k) => list.reduce((s, x) => s + (x[k] || 0), 0);
+
+export const nextTerm = (t) => (t.endsWith('S') ? `${t.slice(0, 4)}F` : `${Number(t.slice(0, 4)) + 1}S`);
+
+// A, B and D: set next semester's budgets before it starts (they show on the Budgets tab once it does).
+export function PlanPage({ term, onBack }) {
+  const { data: a, error, reload } = useLoad(() => api(`/api/requests/all?term=${term}`), [term]);
+  const [edit, setEdit] = useState(null);
+  const total = a ? sum(a.budgets, 'allocated_cents') : 0;
+  return (
+    <Page title={termName(term)} back="Money" onBack={onBack}>
+      <div className="rq m">
+        {error ? <div className="empty">{error.message}</div> : !a ? <Spinner /> : (
+          <>
+            <p className="rq-intro">These go live on the Budgets tab when {termName(term)} starts. Total planned: <b>{cents(total)}</b>.</p>
+            <div className="list">
+              {!a.budgets.length && <div className="row"><div className="grow sub">Nothing planned yet.</div></div>}
+              {a.budgets.map((b) => (
+                <button key={b.id} className="row m-line" onClick={() => setEdit(b)} style={{ '--c': budgetColor(b.name) }}>
+                  <span className="m-dot" /><div className="grow m-line-title">{b.name}</div><span className="m-line-amt">{cents(b.allocated_cents)}</span><Icon name="right" className="chev" />
+                </button>
+              ))}
+              <button className="row" onClick={() => setEdit({})}><Icon name="plus" className="ico" /><div className="grow rq-link">Add a budget</div></button>
+            </div>
+          </>
+        )}
+      </div>
+      {edit && <BudgetSheet b={edit} term={term} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload(); }} />}
+    </Page>
   );
 }

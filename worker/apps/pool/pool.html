@@ -434,6 +434,10 @@ h1,.hero .who b,.num b,.ph h2,.rc-res,.rc-rk,.rc-n,.rc-d,.rc-ev,.stat b,#pn h3,.
 #bd{position:absolute;inset:0;background:#000;opacity:0}
 #pn{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:calc(100% - env(safe-area-inset-top) - 30px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--surf);border-radius:28px 28px 0 0;padding:8px 18px calc(env(safe-area-inset-bottom) + 22px);transform:translate3d(0,110%,0);touch-action:pan-y;will-change:transform}
 #pn.swap>*{animation:swap .32s var(--ease-out)}
+/* Player picker: a tall sheet with the search pinned on top, so matches appear right under the field and
+   above the iPhone keyboard (like iOS Contacts). --kb = keyboard height, set from visualViewport. */
+#pn.tall{height:calc(100% - env(safe-area-inset-top) - 30px);padding-bottom:calc(var(--kb,0px) + env(safe-area-inset-bottom) + 22px)}
+#pn.tall #pickSearch{position:sticky;top:0;z-index:2;box-shadow:0 -8px 0 var(--surf),0 10px 12px -10px rgba(0,0,0,.6);margin-bottom:12px}
 .grab{width:38px;height:5px;border-radius:3px;background:var(--hair);margin:0 auto 14px}
 #pn h3{font-size:21px;font-weight:800;margin:4px 2px 14px;letter-spacing:-.3px}
 #pn .sub{color:var(--mut);margin:-8px 2px 16px;font-size:15px}
@@ -1499,6 +1503,9 @@ document.addEventListener('contextmenu', e => { if(!e.target.closest('input')) e
 
 /* sheet: springs up, follows your finger down, flick or drag past a third to dismiss; background scales like iOS */
 const sheet = $('#sheet'), pn = $('#pn'), bd = $('#bd');
+// Keyboard height on iPhone (the layout viewport doesn't shrink for it; the visual viewport does).
+if(window.visualViewport){ const kb = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop)) + 'px');
+  visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
 const SH = {open:false, y:0, H:600, anim:null};
 function setSheetY(y){
   SH.y = y; pn.style.transform = `translate3d(0,${y}px,0)`;
@@ -1511,8 +1518,9 @@ function animSheet(to, v, done){
   SH.anim && SH.anim.stop();
   SH.anim = spring({from:SH.y, to, v:v || 0, ...(to === 0 ? SP.soft : SP.close), onUpdate:setSheetY, stopWhen: to > 0 ? (x => x >= to - .5) : null, onDone:() => { SH.anim = null; done && done(); }});
 }
-function openSheet(html){
+function openSheet(html, tall){
   const wasOpen = SH.open;
+  pn.classList.toggle('tall', !!tall);
   pn.innerHTML = '<div class="grab"></div>' + html;
   sheet.classList.add('on'); sqScan(pn); fitNames(pn); pn.scrollTop = 0; SH.H = pn.offsetHeight || 600;
   if(wasOpen){ pn.classList.remove('swap'); void pn.offsetWidth; pn.classList.add('swap'); return; }
@@ -1586,7 +1594,7 @@ function openPicker(slot){
     <div class="card sq list2" id="pickList">${ps.map(p => { const r = rankOf(p.elo);
       return `<button class="row pr" data-act="pick" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">${badge(r, 42)}<span class="who"><b data-sn="${nms(p.id)}">${esc(p.name)}</b><small style="color:${r.color}">${p.elo==null ? p.g+'/'+CFG.PLACEMENTS : r.label}</small></span></button>`; }).join('')}
       <button class="row pr" data-act="pickadd" id="pickAdd" style="display:none"><span class="who"><b style="color:var(--buff)">+ <span id="pickAddName"></span></b></span></button></div>
-    ${cur ? `<button class="btn dg sq pr" style="margin-top:12px" data-act="clearslot">Clear</button>` : ''}`);
+    ${cur ? `<button class="btn dg sq pr" style="margin-top:12px" data-act="clearslot">Clear</button>` : ''}`, true);
   const inp = $('#pickSearch');
   inp.addEventListener('input', () => {
     const q = inp.value.trim().toLowerCase(); let exact = false;

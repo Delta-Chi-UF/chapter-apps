@@ -104,7 +104,26 @@ export async function pushStatus() {
   }
 }
 
-// Light tap on iOS 18+ (toggling a hidden native switch) and a short vibration elsewhere.
+// iPhone haptics come from the native switch control (<input type="checkbox" switch>, iOS 17.4+).
+// One hidden switch lives on <body>; <Tap> in ui.jsx renders controls as labels for it, so the finger's
+// own tap toggles it and the phone ticks. That's the only way that still works on iOS 26.5+.
+const HAPTIC_ID = 'dc-haptic';
+export function hapticSwitch() {
+  if (!document.getElementById(HAPTIC_ID)) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = HAPTIC_ID;
+    input.setAttribute('switch', '');
+    input.setAttribute('aria-hidden', 'true');
+    input.tabIndex = -1;
+    input.style.cssText = 'position:fixed;left:0;bottom:0;opacity:0;pointer-events:none;z-index:-1;margin:0';
+    document.body.appendChild(input);
+  }
+  return HAPTIC_ID;
+}
+
+// Light tap from script: a short vibration on Android; on iPhones before iOS 26.5, clicking the
+// hidden switch from script. Newer iPhones ignore script clicks, so prefer <Tap> for controls.
 let hapticLabel;
 export function haptic() {
   try {
@@ -113,11 +132,8 @@ export function haptic() {
     if (!hapticLabel) {
       hapticLabel = document.createElement('label');
       hapticLabel.setAttribute('aria-hidden', 'true');
+      hapticLabel.htmlFor = hapticSwitch();
       hapticLabel.style.display = 'none';
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.setAttribute('switch', '');
-      hapticLabel.appendChild(input);
       document.body.appendChild(hapticLabel);
     }
     hapticLabel.click();

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { spring, SNAPPY, QUICK, reduceMotion } from './motion.js';
 import { useApp, BellButton } from './App.jsx';
 import { ScanButton } from './Scan.jsx';
 import { api, ago, cls, haptic, store } from './lib.js';
@@ -14,7 +15,7 @@ import { todayKey, addDays, startOfWeek, dateKey, dayOfWeek, fmtDate, fmtTime } 
 // The last week and announcements it loaded stay on the phone, so Home still works without signal.
 
 export default function Home() {
-  const { me, openApp, openEvent, dataVersion, go } = useApp();
+  const { me, openApp, openAppFrom, openEvent, dataVersion, go } = useApp();
   const [banners, dismissBanner] = useBanners(me);
   const active = me.user.member === 'active';
   const [q, setQ] = useState('');
@@ -26,11 +27,12 @@ export default function Home() {
   const last = visible.filter((a) => !a.folder && a.last);
   const folders = FOLDERS.map((f) => ({ ...f, apps: visible.filter((a) => a.folder === f.id) })).filter((f) => f.apps.length);
   const folder = folders.find((f) => f.id === openFolder);
-  const open = (a) => {
+  const [folderFrom, setFolderFrom] = useState(null);
+  const open = (a, icon) => {
     setOpenFolder(null);
     if (a.href) window.open(a.href, '_blank', 'noopener');
     else if (a.link) location.assign(a.link);
-    else openApp(a.id);
+    else openAppFrom(a.id, icon);
   };
 
   // Announcements and Your week, kept on the phone for offline use.
@@ -55,12 +57,12 @@ export default function Home() {
       {searching ? <SearchResults q={q} active={active} /> : (
         <>
           <div className="hm-card hm-apps">
-            {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
+            {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => open(a, icon)} />)}
             {folders.map((f) => {
               const n = f.apps.reduce((sum, a) => sum + badgeOf(a, me), 0);
               return (
-                <button key={f.id} className="app-btn" onClick={() => setOpenFolder(f.id)}>
-                  <span className="app-icon folder">
+                <button key={f.id} className="app-btn" onClick={(e) => { setFolderFrom(e.currentTarget.querySelector('.app-icon')); setOpenFolder(f.id); }}>
+                  <span className="app-icon folder" data-folder={f.id}>
                     {f.apps.slice(0, 4).map((a) => <img key={a.id} src={a.icon} alt="" />)}
                     {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
                   </span>
@@ -68,7 +70,7 @@ export default function Home() {
                 </button>
               );
             })}
-            {last.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={() => open(a)} />)}
+            {last.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => open(a, icon)} />)}
           </div>
 
           {me.alarm && <AlarmCard alarm={me.alarm} />}
@@ -86,23 +88,7 @@ export default function Home() {
       )}
 
       {weekOpen && <YourWeek onBack={() => setWeekOpen(false)} />}
-      {folder && (
-        <Sheet title={folder.name} left="Done" onClose={() => setOpenFolder(null)}>
-          <div className="list">
-            {folder.apps.map((a) => {
-              const n = badgeOf(a, me);
-              return (
-                <button key={a.id} className="row" onClick={() => open(a)}>
-                  <img className="more-icon" src={a.icon} alt="" />
-                  <div className="grow">{a.name}<div className="sub">{a.blurb}</div></div>
-                  {n > 0 && <span className="badge-dot static">{n > 9 ? '9+' : n}</span>}
-                  <Icon name="right" className="chev" />
-                </button>
-              );
-            })}
-          </div>
-        </Sheet>
-      )}
+      {folder && <Folder folder={folder} from={folderFrom} me={me} onClose={() => setOpenFolder(null)} onOpen={open} />}
     </Screen>
   );
 }
@@ -115,13 +101,58 @@ const FOLDERS = [{ id: 'games', name: 'Games' }, { id: 'more', name: 'More' }];
 function AppIcon({ app, me, onOpen }) {
   const n = badgeOf(app, me);
   return (
-    <button className="app-btn" onClick={onOpen}>
-      <span className="app-icon">
+    <button className="app-btn" onClick={(e) => onOpen(e.currentTarget.querySelector('.app-icon'))}>
+      <span className="app-icon" data-app-icon={app.id}>
         <img src={app.icon} alt="" />
         {n > 0 && <span className="badge-dot">{n > 9 ? '9+' : n}</span>}
       </span>
       <span className="app-label">{app.short || app.name}</span>
     </button>
+  );
+}
+
+// A folder opens like on the iPhone Home Screen: the panel grows out of the folder icon while the
+// Home screen blurs behind it, and shrinks back into the icon when you tap outside.
+function Folder({ folder, from, me, onClose, onOpen }) {
+  const overlay = useRef(), box = useRef(), panel = useRef();
+  const st = useRef({ p: 0, anim: null, geo: null });
+  const set = (p) => {
+    st.current.p = p;
+    const g = st.current.geo;
+    overlay.current.style.setProperty('--p', Math.max(0, Math.min(1, p)).toFixed(3));
+    if (!g) return;
+    const k = g.s + (1 - g.s) * p;
+    panel.current.style.transform = `translate3d(${g.dx * (1 - p)}px, ${g.dy * (1 - p)}px, 0) scale(${k})`;
+    panel.current.style.borderRadius = `${38 / k * (0.35 + 0.65 * Math.max(0, Math.min(1, p)))}px`;
+    for (const c of panel.current.children) c.style.opacity = Math.max(0, Math.min(1, p * 1.6 - 0.4)).toFixed(3);
+  };
+  const run = (to, preset, then) => {
+    if (st.current.anim) st.current.anim.stop();
+    st.current.anim = spring(st.current.p, to, { ...preset, onUpdate: set, onDone: then });
+  };
+  useLayoutEffect(() => {
+    const r = from && from.getBoundingClientRect(), f = panel.current.getBoundingClientRect();
+    if (r && r.width && !reduceMotion()) st.current.geo = { s: r.width / f.width, dx: r.left - f.left, dy: r.top - f.top };
+    set(0);
+    run(1, SNAPPY);
+    return () => st.current.anim && st.current.anim.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const close = (then) => run(0, QUICK, then || onClose);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <div ref={overlay} className="folder-overlay" role="dialog" aria-label={folder.name} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={box} className="folder-box" onClick={(e) => e.target === e.currentTarget && close()}>
+        <h2 className="folder-name">{folder.name}</h2>
+        <div ref={panel} className="folder-panel">
+          {folder.apps.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => onOpen(a, icon)} />)}
+        </div>
+      </div>
+    </div>
   );
 }
 

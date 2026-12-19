@@ -57,6 +57,13 @@ const housingArt = `<path d="M256 96L90 236h42v176h248V236h42z" fill="#fff" stro
 const announceArt = `<path d="M118 220h60l150-88v248l-150-88h-60a24 24 0 0 1-24-24v-24a24 24 0 0 1 24-24z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><path d="M150 300l24 92h44l-18-92z" fill="#F3D9A4"/><path d="M372 206q34 50 0 100M404 170q62 86 0 172" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round"/>`;
 // Requests tile: a receipt with a check mark.
 const requestsArt = `<path d="M150 84h212v344l-35-24-35 24-36-24-35 24-36-24-35 24z" fill="#fff"/><rect x="190" y="140" width="132" height="20" rx="10" fill="#F3D9A4"/><rect x="190" y="186" width="96" height="20" rx="10" fill="#F3D9A4"/><path d="M200 290l40 40 80-86" fill="none" stroke="#7A0A1C" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`;
+// Money tile: a bill with a dollar sign (Dec 2026, split from Requests).
+const moneyArt = `<rect x="86" y="150" width="340" height="212" rx="34" fill="#fff"/><circle cx="256" cy="256" r="64" fill="#F3D9A4"/>
+  <path d="M256 210v92M282 228h-34a17 17 0 0 0 0 34h16a17 17 0 0 1 0 34h-36" fill="none" stroke="#7A0A1C" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="140" cy="256" r="14" fill="#F3D9A4"/><circle cx="372" cy="256" r="14" fill="#F3D9A4"/>`;
+// Concerns tile: a speech bubble with a flag (forms to the G).
+const concernsArt = `<path d="M124 112h264a40 40 0 0 1 40 40v168a40 40 0 0 1-40 40H236l-80 64v-64h-32a40 40 0 0 1-40-40V152a40 40 0 0 1 40-40z" fill="#fff"/>
+  <path d="M214 322V178M214 180h96l-22 34 22 34h-96" fill="#F3D9A4" stroke="#7A0A1C" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>`;
 const treeArt = `<path d="M256 150v70M256 220H150v64M256 220h106v64M150 334v40M106 374h88M362 334v40M318 374h88" fill="none" stroke="#F3D9A4" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="120" r="44" fill="#fff"/><circle cx="150" cy="300" r="38" fill="#fff"/><circle cx="362" cy="300" r="38" fill="#fff"/><circle cx="106" cy="400" r="26" fill="#fff"/><circle cx="194" cy="400" r="26" fill="#fff"/><circle cx="318" cy="400" r="26" fill="#fff"/><circle cx="406" cy="400" r="26" fill="#fff"/>`;
 // Rides tile: a car seen from the front.
 const ridesArt = `<path d="M150 250l34-82a36 36 0 0 1 33-22h78a36 36 0 0 1 33 22l34 82" fill="none" stroke="#fff" stroke-width="30" stroke-linejoin="round"/>
@@ -92,6 +99,8 @@ await Promise.all([
   sharp(icon(1, poolArt)).resize(180).png().toFile(`${out}/app-pool.png`),
   sharp(icon(1, announceArt)).resize(180).png().toFile(`${out}/app-announce.png`),
   sharp(icon(1, requestsArt)).resize(180).png().toFile(`${out}/app-requests.png`),
+  sharp(icon(1, moneyArt)).resize(180).png().toFile(`${out}/app-money.png`),
+  sharp(icon(1, concernsArt)).resize(180).png().toFile(`${out}/app-concerns.png`),
   sharp(icon(1, treeArt)).resize(180).png().toFile(`${out}/app-tree.png`),
   sharp(icon(1, ridesArt)).resize(180).png().toFile(`${out}/app-rides.png`),
   sharp(icon(1, plateArt)).resize(180).png().toFile(`${out}/app-lateplate.png`),
