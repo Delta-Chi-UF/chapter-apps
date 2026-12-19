@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { attachDrag, atEdge, project, spring, SNAPPY, SMOOTH } from '../../motion.js';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, catStyle, cls, store } from '../../lib.js';
 import { Icon, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
@@ -17,18 +18,46 @@ const lastDay = (ev) => {
 };
 const minutesOf = (iso) => { const [h, m] = timeOf(iso).split(':').map(Number); return h * 60 + m; };
 
-function useSwipe(onPrev, onNext) {
-  const start = useRef(null);
-  return {
-    onTouchStart: (e) => { const t = e.touches[0]; start.current = [t.clientX, t.clientY]; },
-    onTouchEnd: (e) => {
-      if (!start.current) return;
-      const t = e.changedTouches[0];
-      const dx = t.clientX - start.current[0], dy = t.clientY - start.current[1];
-      start.current = null;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? onNext : onPrev)();
-    },
+// Month, week and day pages follow the finger sideways. Let go past a third of the screen (or flick)
+// and the next page springs in carrying the finger's speed; otherwise it springs back.
+function useSwipe(el, enabled, onPrev, onNext) {
+  const cb = useRef({ onPrev, onNext });
+  cb.current = { onPrev, onNext };
+  const pending = useRef(null);
+  useEffect(() => {
+    const node = el.current;
+    if (!node || !enabled) return undefined;
+    let anim = null;
+    const pager = () => node.querySelector('[data-pager]');
+    const set = (x) => { const p = pager(); if (p) p.style.transform = x ? `translate3d(${x}px, 0, 0)` : ''; };
+    return attachDrag(node, {
+      axis: 'x',
+      claim: (e, dx, dy, target) => Math.abs(dx) > Math.abs(dy) * 1.2 && atEdge(target, node, 'x'),
+      start: () => { if (anim) anim.stop(); },
+      move: set,
+      end: (d, v) => {
+        const w = node.clientWidth, land = d + project(v);
+        if (Math.abs(land) > w / 3 && Math.sign(land) === Math.sign(d)) {
+          set(0);
+          pending.current = { from: (d < 0 ? 1 : -1) * w * 0.4, v };
+          (d < 0 ? cb.current.onNext : cb.current.onPrev)();
+        } else anim = spring(d, 0, { ...SNAPPY, velocity: v, onUpdate: set });
+      },
+    });
+  }, [el, enabled]);
+  // After the swap, slide the new page in from the side it came from.
+  const settle = () => {
+    const go = pending.current;
+    pending.current = null;
+    const p = el.current && el.current.querySelector('[data-pager]');
+    if (!go || !p) return;
+    p.style.opacity = '0.4';
+    spring(go.from, 0, { ...SMOOTH, velocity: go.v, onUpdate: (x) => {
+      p.style.transform = Math.abs(x) > 0.5 ? `translate3d(${x}px, 0, 0)` : '';
+      p.style.opacity = String(Math.min(1, 1 - Math.abs(x / go.from) * 0.6));
+    } });
   };
+  return settle;
 }
 
 export default function Calendar() {
@@ -76,15 +105,16 @@ export default function Calendar() {
     return m;
   }, [events, hidden]);
 
-  const step = (dir) => {
-    setSlide(dir);
+  const step = (dir, swiped) => {
+    setSlide(swiped ? 0 : dir);
     if (view === 'month') {
       const m = addMonths(sel, dir);
       setSel(m.slice(0, 7) === today.slice(0, 7) ? today : m);
     } else if (view === 'week') setSel(addDays(sel, 7 * dir));
     else if (view === 'day') setSel(addDays(sel, dir));
   };
-  const swipe = useSwipe(() => step(-1), () => step(1));
+  const settleSwipe = useSwipe(scrollRef, view !== 'list', () => step(-1, true), () => step(1, true));
+  useLayoutEffect(settleSwipe, [sel, view]);
 
   useEffect(() => {
     if ((view === 'week' || view === 'day') && scrollRef.current) {
@@ -124,19 +154,19 @@ export default function Calendar() {
           <AllDayRow days={view === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(sel), i)) : [sel]} byDay={byDay} onOpen={openEvent} />
         )}
       </div>
-      <div className="scroll" ref={scrollRef} {...(view === 'list' ? {} : swipe)}>
+      <div className="scroll" ref={scrollRef}>
         <div className="scroll-inner">
         {view === 'month' && (
           <>
-            <div key={sel.slice(0, 7)} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} meId={me.user.id} /></div>
+            <div key={sel.slice(0, 7)} data-pager className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><MonthGrid sel={sel} today={today} byDay={byDay} schoolMap={schoolMap} onPick={setSel} meId={me.user.id} /></div>
             <DayAgenda day={sel} events={byDay.get(sel) || []} school={schoolMap.get(sel)} onOpen={openEvent} />
           </>
         )}
-        {view === 'week' && <div key={from} className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(sel), i))} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} /></div>}
+        {view === 'week' && <div key={from} data-pager className={slide > 0 ? 'slide-next' : slide < 0 ? 'slide-prev' : ''}><TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(sel), i))} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} /></div>}
         {view === 'day' && (
           <>
             {schoolMap.get(sel) && <div className={`school-tag school-${schoolMap.get(sel).kind}`} style={{ margin: '8px 12px', display: 'inline-block' }}>{schoolMap.get(sel).label || SCHOOL_LABEL[schoolMap.get(sel).kind]}</div>}
-            <TimeGrid days={[sel]} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} detailed />
+            <div key={sel} data-pager><TimeGrid days={[sel]} byDay={byDay} today={today} schoolMap={schoolMap} onOpen={openEvent} detailed /></div>
           </>
         )}
         {view === 'list' && <ListView events={events.filter((e) => !hidden.has(e.category_id))} today={today} onOpen={openEvent} onMore={() => setListDays(listDays + 120)} />}

@@ -244,7 +244,7 @@ Erik Sandler's ranked pool ladder, live since 2026-12-07. **2v2** (Dec 8): New m
 - **Database changes** only through a new numbered file in `migrations/`. Add every new table to `BACKUP_TABLES` in worker/notify.js (sessions and rate_limits are skipped on purpose).
 - **History:** changes users make should write an `audit_log` row with `auditStmt(ctx, {...})` in the same `db.batch`, with a plain-English `summary`. Undo works only for tables listed in `TABLES` in worker/audit.js.
 - **Time:** store UTC ISO strings and show New York time through `shared/time.js`.
-- **iPhone feel:** use the `ui.jsx` parts. Pages and sheets render into a per-tab layer (`LayerContext`) because a fixed overlay inside a scrolling list moves with the list on iPhone. Use `Screen` for a tab's root, `Page` for pushed screens, `Sheet` for modals.
+- **iPhone feel:** use the `ui.jsx` parts. Pages and sheets render into a per-tab layer (`LayerContext`) because a fixed overlay inside a scrolling list moves with the list on iPhone. Use `Screen` for a tab's root, `Page` for pushed screens, `Sheet` for modals. Motion lives in `web/src/motion.js` (springs, flick projection, `attachDrag`); controls that should give a haptic tick use `<Tap>` (script haptics are silent on iOS 26.5+). Custom drag areas inside a Page or Sheet need `touch-action: none` or `data-nodrag` so the swipe-back/dismiss gesture leaves them alone.
 - **No email** is ever sent. Everything reaches people through push plus the bell inbox.
 - **Style:** plain JavaScript, no TypeScript, no UI library, small focused files. User-facing text is short, plain English.
 
