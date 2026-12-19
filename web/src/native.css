@@ -1,7 +1,21 @@
 /* iOS-style interaction layer: touch feedback, navigation stack, sheets, large titles. */
 :root {
   --tabbar-h: calc(54px + var(--safe-bottom));
+  /* Motion tokens. Apple-style springs (SwiftUI .smooth and .snappy, sampled into linear()), with a
+     close cubic-bezier for engines without linear(). Gestures use the real springs in motion.js. */
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-smooth: var(--spring);
+  --ease-snappy: cubic-bezier(0.25, 0.9, 0.3, 1.04);
+  --dur-smooth: 0.5s;
+  --dur-snappy: 0.42s;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-smooth: linear(0, 0.028, 0.094, 0.178, 0.27, 0.362, 0.449, 0.528, 0.6, 0.663, 0.717, 0.764, 0.804, 0.838, 0.866, 0.89, 0.91, 0.926, 0.94, 0.951, 0.96, 0.967, 0.974, 0.979, 0.983, 0.986, 0.989, 0.991, 0.993, 0.994, 1);
+    --ease-snappy: linear(0, 0.03, 0.095, 0.185, 0.285, 0.381, 0.478, 0.566, 0.641, 0.711, 0.77, 0.817, 0.859, 0.892, 0.918, 0.94, 0.957, 0.969, 0.979, 0.987, 0.992, 0.996, 0.999, 1, 1.001, 1.002, 1.002, 1.002, 1.002, 1.002, 1);
+    --dur-smooth: 0.6s;
+    --dur-snappy: 0.5s;
+  }
 }
 
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
@@ -12,6 +26,14 @@ input, textarea, select, .desc, .selectable { -webkit-user-select: text; user-se
 /* ---------- touch feedback: instant on press, eased on release ---------- */
 button { transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }
 button:active { transition-duration: 0s; }
+/* Inside scrolling lists the highlight waits a beat (like UIScrollView), so rows don't flash when a
+   finger lands to scroll. The tap itself is never delayed. */
+.scroll button:active, .sheet-body button:active, .dkscroll button:active { transition-delay: 60ms; }
+/* Cards shrink a little under the finger and spring back. */
+.hm-card, .dash-tile, .rq-form { transition: transform var(--dur-snappy) var(--ease-snappy), opacity 0.18s ease, background-color 0.18s ease; }
+.hm-card:active, .dash-tile:active, .rq-form:active { transform: scale(0.975); transition-duration: 0.12s; }
+.app-btn .app-icon { transition: filter 0.25s ease; }
+.app-btn:active .app-icon { opacity: 1; filter: brightness(0.7); transition-duration: 0s; }
 .icon-btn:active, .link-btn:active, .nav-back:active, .nav-btn:active, .sheet-head button:active, .pill-btn:active { opacity: 0.3; background: none; }
 button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .fchip:active, .chip:active { background-color: var(--fill2); }
 .btn:active { opacity: 0.75; transform: scale(0.98); }
@@ -28,8 +50,9 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 .seg-thumb {
   position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n));
   transform: translateX(calc(var(--i) * 100%)); background: var(--elev); border-radius: 7px;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); transition: transform 0.32s var(--spring);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); transition: transform var(--dur-snappy) var(--ease-snappy), width 0.2s ease;
 }
+.seg:active .seg-thumb { transform: translateX(calc(var(--i) * 100%)) scale(0.96); }
 .seg button, .seg button.on { position: relative; z-index: 1; background: none; box-shadow: none; }
 
 /* ---------- navigation bar ---------- */
@@ -54,24 +77,58 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 /* ---------- pushed pages ---------- */
 .push-page {
   position: fixed; top: 0; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 40; display: flex; flex-direction: column;
-  background: var(--bg2); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.18); animation: push-in 0.42s var(--spring);
-  transition: transform 0.26s var(--spring);
+  background: var(--bg2); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.18); will-change: transform;
 }
-.push-page.closing { transform: translateX(100%); }
-@keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
+/* Dims the screen underneath a pushed page; motion.js sets its opacity as the page moves. */
+.push-shade { position: fixed; top: 0; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 40; background: #000; opacity: 0; pointer-events: none; }
 
-/* ---------- sheets ---------- */
-.overlay { transition: opacity 0.22s ease; }
-.overlay.closing { opacity: 0; }
-.sheet { animation: up 0.42s var(--spring); transition: transform 0.22s ease-in; }
-.sheet.closing { transform: translateY(100%); }
-.action-sheet { animation: up 0.38s var(--spring); transition: transform 0.2s ease-in; }
-.action-sheet.closing { transform: translateY(110%); }
+/* ---------- sheets (motion.js moves them; the dim behind follows the sheet) ---------- */
+.overlay { animation: none; background: rgba(0, 0, 0, var(--dim, 0)); }
+.sheet, .action-sheet { animation: none; will-change: transform; transform: translateY(110vh); }
 .sheet-head { touch-action: none; }
 
+/* ---------- folders open out of their icon, like the iPhone Home Screen ---------- */
+.folder-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 0 28px;
+  background: rgba(0, 0, 0, calc(var(--p, 0) * 0.25)); -webkit-backdrop-filter: blur(calc(var(--p, 0) * 24px)); backdrop-filter: blur(calc(var(--p, 0) * 24px)); }
+.folder-box { width: 100%; max-width: 340px; }
+.folder-name { text-align: center; color: #fff; font-size: 28px; font-weight: 700; margin: 0 0 18px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); opacity: var(--p, 0); }
+.folder-panel { background: color-mix(in srgb, var(--card) 72%, transparent); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  border-radius: 38px; transform-origin: 0 0; will-change: transform; padding: 22px 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 6px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); }
+.folder-panel .app-icon, .folder-panel .app-icon img { width: 64px; height: 64px; }
+.folder-panel .app-label { font-size: 12.5px; }
+
+/* ---------- toasts spring up into place ---------- */
+.toast { animation: toast-in var(--dur-snappy) var(--ease-snappy); }
+@keyframes toast-in { from { transform: translate(-50%, 24px) scale(0.92); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+
+/* ---------- switch: the knob stretches while pressed, like UISwitch ---------- */
+.toggle { transition: background-color 0.25s ease; }
+.toggle::after { transition: transform var(--dur-snappy) var(--ease-snappy), width 0.2s var(--ease-smooth); }
+.toggle:active::after { width: 33px; }
+.toggle.on:active::after { transform: translateX(14px); }
+
+/* ---------- opening an app zooms it out of its icon (View Transitions) ---------- */
+::view-transition-group(*) { animation-duration: var(--dur-smooth); animation-timing-function: var(--ease-smooth); }
+html.vt-app .screen:not([hidden]) { view-transition-name: app-zoom; background: var(--bg); }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: vt-fade-in 0.3s ease both; }
+::view-transition-old(app-zoom) { animation: vt-fade-out 0.2s ease both; }
+::view-transition-new(app-zoom) { animation: vt-fade-in 0.25s ease both; height: 100%; object-fit: cover; object-position: top; }
+::view-transition-group(app-zoom) { overflow: clip; border-radius: 22px; z-index: 30; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
+/* ---------- Reduce Motion: slides become short fades, nothing bounces ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root { --ease-snappy: ease; --ease-smooth: ease; --dur-snappy: 0.2s; --dur-smooth: 0.2s; }
+  .slide-next, .slide-prev, .toast { animation: fade 0.2s ease both; }
+  .hm-card:active, .dash-tile:active, .rq-form:active { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01s !important; }
+}
+
 /* ---------- calendar paging ---------- */
-.slide-next { animation: slide-next 0.3s var(--spring); }
-.slide-prev { animation: slide-prev 0.3s var(--spring); }
+.slide-next { animation: slide-next var(--dur-snappy) var(--ease-snappy); }
+.slide-prev { animation: slide-prev var(--dur-snappy) var(--ease-snappy); }
 @keyframes slide-next { from { transform: translateX(24%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes slide-prev { from { transform: translateX(-24%); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -97,3 +154,25 @@ html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: n
 /* One pixel taller than the screen so short pages still give the small tug, like UIScrollView. */
 .auth { min-height: calc(100% + 1px); }
 .scroll-inner { min-height: calc(100% + 1px); }
+
+/* ---------- iPhone haptic controls (<Tap> renders a label for the hidden native switch) ---------- */
+.tap-label { cursor: pointer; -webkit-user-select: none; user-select: none; transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }
+.tap-label:active { transition-duration: 0s; }
+.toggle.tap-label { display: inline-block; }
+.toggle[aria-disabled] { opacity: 0.4; }
+.seg > .tap-label { flex: 1; height: 30px; border-radius: 7px; font-size: 14px; font-weight: 500; color: var(--text); display: flex; align-items: center; justify-content: center;
+  position: relative; z-index: 1; background: none; box-shadow: none; }
+.seg > .tap-label.on { font-weight: 600; }
+.ft .seg > .tap-label { font-size: 13.5px; }
+
+/* ---------- squircles: Apple's continuous corners on app icons (SVG mask works in Safari today) ---------- */
+:root { --squircle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100.0 50.0L100.0 65.4L99.9 70.3L99.8 73.8L99.6 76.7L99.3 79.1L99.0 81.3L98.6 83.2L98.2 84.9L97.7 86.5L97.2 87.9L96.6 89.2L95.9 90.4L95.2 91.5L94.4 92.6L93.5 93.5L92.6 94.4L91.5 95.2L90.4 95.9L89.2 96.6L87.9 97.2L86.5 97.7L84.9 98.2L83.2 98.6L81.3 99.0L79.1 99.3L76.7 99.6L73.8 99.8L70.3 99.9L65.4 100.0L50.0 100.0L34.6 100.0L29.7 99.9L26.2 99.8L23.3 99.6L20.9 99.3L18.7 99.0L16.8 98.6L15.1 98.2L13.5 97.7L12.1 97.2L10.8 96.6L9.6 95.9L8.5 95.2L7.4 94.4L6.5 93.5L5.6 92.6L4.8 91.5L4.1 90.4L3.4 89.2L2.8 87.9L2.3 86.5L1.8 84.9L1.4 83.2L1.0 81.3L0.7 79.1L0.4 76.7L0.2 73.8L0.1 70.3L0.0 65.4L0.0 50.0L0.0 34.6L0.1 29.7L0.2 26.2L0.4 23.3L0.7 20.9L1.0 18.7L1.4 16.8L1.8 15.1L2.3 13.5L2.8 12.1L3.4 10.8L4.1 9.6L4.8 8.5L5.6 7.4L6.5 6.5L7.4 5.6L8.5 4.8L9.6 4.1L10.8 3.4L12.1 2.8L13.5 2.3L15.1 1.8L16.8 1.4L18.7 1.0L20.9 0.7L23.3 0.4L26.2 0.2L29.7 0.1L34.6 0.0L50.0 0.0L65.4 0.0L70.3 0.1L73.8 0.2L76.7 0.4L79.1 0.7L81.3 1.0L83.2 1.4L84.9 1.8L86.5 2.3L87.9 2.8L89.2 3.4L90.4 4.1L91.5 4.8L92.6 5.6L93.5 6.5L94.4 7.4L95.2 8.5L95.9 9.6L96.6 10.8L97.2 12.1L97.7 13.5L98.2 15.1L98.6 16.8L99.0 18.7L99.3 20.9L99.6 23.3L99.8 26.2L99.9 29.7L100.0 34.6Z'/%3E%3C/svg%3E"); }
+@supports ((mask-image: none) or (-webkit-mask-image: none)) {
+  .app-icon img, .more-icon, .brand img, .splash img {
+    border-radius: 0; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat;
+  }
+}
+/* Browsers with CSS corner-shape (Chrome and Android today, Safari later) smooth the big cards too. */
+@supports (corner-shape: squircle) {
+  .hm-card, .card, .list, .note, .btn, .action-group, .sheet, .folder-panel, .dash-tile { corner-shape: superellipse(1.4); }
+}

@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { cls, haptic } from './lib.js';
+import { cls, haptic, hapticSwitch, isIOS } from './lib.js';
+import { spring, project, rubber, atEdge, attachDrag, reduceMotion, SMOOTH, QUICK } from './motion.js';
 import { fmtMinutes } from '../../shared/time.js';
 
 const P = {
@@ -68,38 +69,31 @@ function useLayer(node) {
   return layer ? createPortal(node, layer) : node;
 }
 
-// Animate out, then unmount. Returns [closing, close].
-function useExit(onDone, ms) {
-  const [closing, setClosing] = useState(false);
-  const close = useCallback(() => {
-    setClosing(true);
-    setTimeout(onDone, ms);
-  }, [onDone, ms]);
-  return [closing, close];
-}
-
-// Modal sheet from the bottom (create/edit tasks). Drag the header down to dismiss.
+// Modal sheet from the bottom (create/edit tasks). It rises on a spring, follows the finger when dragged
+// down (from the header, or from the content once it's scrolled to the top), rubber-bands when pulled
+// up, and closes on a flick or a long drag. It can be caught again while it's closing.
 export function Sheet({ title, onClose, children, full, left = 'Cancel', right, onRight, rightDisabled }) {
-  const [closing, close] = useExit(onClose, 220);
-  const [drag, setDrag] = useState(0);
-  const startY = useRef(null);
+  const overlay = useRef(), sheet = useRef(), head = useRef();
+  const [close, ctl] = useSheetMotion(overlay, sheet, onClose, 0.35);
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
-  const touch = {
-    onTouchStart: (e) => { startY.current = e.touches[0].clientY; },
-    onTouchMove: (e) => { if (startY.current !== null) setDrag(Math.max(0, e.touches[0].clientY - startY.current)); },
-    onTouchEnd: () => { startY.current = null; if (drag > 100) close(); else setDrag(0); },
-  };
+  useEffect(() => attachDrag(sheet.current, {
+    axis: 'y',
+    claim: (e, dx, dy, target) => Math.abs(dy) > Math.abs(dx) &&
+      (head.current.contains(target) || (dy > 0 && atEdge(target, sheet.current, 'y'))),
+    start: ctl.grab,
+    move: ctl.drag,
+    end: ctl.release,
+  }), [ctl]);
   return useLayer(
-    <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className={cls('sheet', full && 'full', closing && 'closing')} role="dialog" aria-label={title}
-        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
-        <div className="sheet-head" {...touch}>
+    <div ref={overlay} className="overlay" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={sheet} className={cls('sheet', full && 'full')} role="dialog" aria-label={title}>
+        <div className="sheet-head" ref={head}>
           <div className="grabber" />
-          <button className="left" onClick={close}>{left}</button>
+          <button className="left" onClick={() => close()}>{left}</button>
           <h2>{title}</h2>
           {right && <button className="right" onClick={onRight} disabled={rightDisabled}>{right}</button>}
         </div>
@@ -109,36 +103,126 @@ export function Sheet({ title, onClose, children, full, left = 'Cancel', right, 
   );
 }
 
-// Pushed page (drill-down). Slides in from the right; swipe from the left edge or tap Back to go back.
-export function Page({ title, back = 'Back', onBack, right, children }) {
-  const [closing, close] = useExit(onBack, 260);
-  const [dx, setDx] = useState(0);
-  const start = useRef(null);
-  const touch = {
-    onTouchStart: (e) => { const t = e.touches[0]; start.current = t.clientX < 30 ? t.clientX : null; },
-    onTouchMove: (e) => { if (start.current !== null) setDx(Math.max(0, e.touches[0].clientX - start.current)); },
-    onTouchEnd: () => {
-      if (start.current === null) return;
-      start.current = null;
-      if (dx > window.innerWidth * 0.3) close(); else setDx(0);
+// Shared spring + drag logic for sheets: returns [close(velocity?), controls for attachDrag].
+function useSheetMotion(overlay, sheet, onClose, dim) {
+  const done = useRef(onClose);
+  done.current = onClose;
+  const st = useRef({ y: 0, base: 0, anim: null, closing: false });
+  const h = () => (sheet.current ? sheet.current.offsetHeight : window.innerHeight) + 24;
+  const set = useCallback((y) => {
+    st.current.y = y;
+    if (!sheet.current) return;
+    sheet.current.style.transform = `translate3d(0, ${y}px, 0)`;
+    overlay.current.style.setProperty('--dim', (dim * Math.max(0, Math.min(1, 1 - y / h()))).toFixed(3));
+  }, [dim]);
+  const stop = () => { if (st.current.anim) { st.current.anim.stop(); st.current.anim = null; } };
+  const to = useCallback((target, velocity, preset, then) => {
+    stop();
+    st.current.anim = spring(st.current.y, target, { ...preset, velocity, onUpdate: set, onDone: () => { st.current.anim = null; then && then(); } });
+  }, [set]);
+  const close = useCallback((velocity = 0) => {
+    if (st.current.closing && st.current.anim) return;
+    st.current.closing = true;
+    to(h(), typeof velocity === 'number' ? velocity : 0, QUICK, () => done.current());
+  }, [to]);
+  useLayoutEffect(() => {
+    set(h());
+    to(0, 0, SMOOTH);
+    return stop;
+  }, [set, to]);
+  const ctl = useMemo(() => ({
+    grab: () => { stop(); st.current.closing = false; st.current.base = st.current.y; },
+    drag: (d) => { const y = st.current.base + d; set(y < 0 ? rubber(y, h()) : y); },
+    release: (d, v) => {
+      const y = st.current.y;
+      if (y > 0 && y + project(v) > h() * 0.45 && v > -100) close(Math.max(v, 0));
+      else { st.current.closing = false; to(0, v, SMOOTH); }
     },
-  };
+  }), [set, to, close]);
+  return [close, ctl];
+}
+
+// Pushed page (drill-down). Slides in on a spring while the screen underneath moves a third of the
+// way left and dims. Swipe right anywhere on the page to go back (like iOS 26): it follows the finger,
+// a flick is enough, and a swipe can catch the page while it's still moving.
+export function Page({ title, back = 'Back', onBack, right, children }) {
+  const el = useRef(), shade = useRef();
+  const done = useRef(onBack);
+  done.current = onBack;
+  const st = useRef({ x: 0, base: 0, anim: null, under: [] });
+  const w = () => window.innerWidth;
+  const set = useCallback((x) => {
+    st.current.x = x;
+    if (!el.current) return;
+    const p = Math.max(0, Math.min(1, 1 - x / w()));
+    el.current.style.transform = x ? `translate3d(${x}px, 0, 0)` : '';
+    shade.current.style.opacity = (0.12 * p).toFixed(3);
+    const off = -0.3 * w() * p;
+    for (const u of st.current.under) u.style.transform = off ? `translate3d(${off}px, 0, 0)` : '';
+  }, []);
+  const stop = () => { if (st.current.anim) { st.current.anim.stop(); st.current.anim = null; } };
+  const to = useCallback((target, velocity, preset, then) => {
+    stop();
+    st.current.anim = spring(st.current.x, target, { ...preset, velocity, onUpdate: set, onDone: () => { st.current.anim = null; then && then(); } });
+  }, [set]);
+  const close = useCallback((velocity = 0) => {
+    to(w(), typeof velocity === 'number' ? velocity : 0, QUICK, () => { clearUnder(st.current.under); done.current(); });
+  }, [to]);
+  useLayoutEffect(() => {
+    st.current.under = underlay(el.current);
+    if (reduceMotion()) { set(0); return () => clearUnder(st.current.under); }
+    set(w());
+    to(0, 0, SMOOTH);
+    return () => { stop(); clearUnder(st.current.under); };
+  }, [set, to]);
+  useEffect(() => attachDrag(el.current, {
+    axis: 'x',
+    claim: (e, dx, dy, target) => dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2 && atEdge(target, el.current, 'x'),
+    start: () => { stop(); st.current.base = st.current.x; },
+    move: (d) => { const x = st.current.base + d; set(x < 0 ? rubber(x, w(), 0.3) : x); },
+    end: (d, v) => {
+      const x = st.current.x;
+      if (x + project(v) > w() * 0.5 && v > -100) close(Math.max(v, 0));
+      else to(0, v, SMOOTH);
+    },
+  }), [set, to, close]);
   return useLayer(
-    <div className={cls('push-page', closing && 'closing')} {...touch}
-      style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}>
-      <div className="navbar">
-        <button className="nav-back" onClick={close}><Icon name="left" />{back}</button>
-        <div className="nav-title">{title}</div>
-        <div className="nav-right">{right}</div>
+    <>
+      <div className="push-shade" ref={shade} />
+      <div className="push-page" ref={el}>
+        <div className="navbar">
+          <button className="nav-back" onClick={() => close()}><Icon name="left" />{back}</button>
+          <div className="nav-title">{title}</div>
+          <div className="nav-right">{right}</div>
+        </div>
+        <div className="scroll page"><div className="page-pad scroll-inner">{children}</div></div>
       </div>
-      <div className="scroll page"><div className="page-pad scroll-inner">{children}</div></div>
-    </div>
+    </>
   );
 }
 
-// Top-level tab screen with an iOS large title that shrinks into the bar on scroll.
+// What sits under a pushed page: the page before it in the same layer, or the tab's own screen.
+function underlay(page) {
+  const layer = page && page.parentElement;
+  if (!layer || !layer.classList.contains('layer')) return [];
+  for (let n = page.previousElementSibling; n; n = n.previousElementSibling) {
+    if (n.classList.contains('push-page')) return [n];
+  }
+  const screen = layer.parentElement;
+  return screen ? [...screen.children].filter((c) => c !== layer) : [];
+}
+function clearUnder(list) { for (const u of list) u.style.transform = ''; }
+
+// Top-level tab screen with an iOS large title that shrinks into the bar on scroll and stretches a
+// little when the list is pulled down past the top.
 export function Screen({ title, right, children }) {
   const [small, setSmall] = useState(false);
+  const big = useRef();
+  const onScroll = (e) => {
+    const top = e.currentTarget.scrollTop;
+    setSmall(top > 30);
+    if (big.current) big.current.style.transform = top < 0 ? `scale(${1 + Math.min(0.12, -top / 700)})` : '';
+  };
   return (
     <>
       <div className={cls('navbar tabnav', small && 'scrolled')}>
@@ -146,9 +230,9 @@ export function Screen({ title, right, children }) {
         <div className="nav-title">{title}</div>
         <div className="nav-right">{right}</div>
       </div>
-      <div className="scroll page" onScroll={(e) => setSmall(e.currentTarget.scrollTop > 30)}>
+      <div className="scroll page" onScroll={onScroll}>
         <div className="scroll-inner">
-          <h1 className="large-title">{title}</h1>
+          <h1 className="large-title" ref={big}>{title}</h1>
           <div className="page-pad">{children}</div>
         </div>
       </div>
@@ -157,26 +241,44 @@ export function Screen({ title, right, children }) {
 }
 
 export function ActionSheet({ title, options, onClose }) {
-  const [closing, close] = useExit(onClose, 200);
+  const overlay = useRef(), sheet = useRef();
+  const [close] = useSheetMotion(overlay, sheet, onClose, 0.35);
   const pick = (o) => { close(); setTimeout(o.onClick, 0); };
   return useLayer(
-    <div className={cls('overlay', closing && 'closing')} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className={cls('action-sheet', closing && 'closing')}>
+    <div ref={overlay} className="overlay" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={sheet} className="action-sheet">
         <div className="action-group">
           {title && <div className="title">{title}</div>}
           {options.map((o) => (
             <button key={o.label} className={o.destructive ? 'destructive' : ''} onClick={() => pick(o)}>{o.label}</button>
           ))}
         </div>
-        <div className="action-group"><button className="cancel" onClick={close}>Cancel</button></div>
+        <div className="action-group"><button className="cancel" onClick={() => close()}>Cancel</button></div>
       </div>
     </div>
   );
 }
 
+// A control that gives a haptic tick when tapped. On iPhone it's a <label> for the app's hidden native
+// switch: since iOS 26.5 only a real finger tap on a switch makes the Taptic Engine fire, so script
+// haptics are silent. Elsewhere it's a plain button that vibrates.
+export function Tap({ onClick, className, children, disabled, ...rest }) {
+  if (!isIOS) {
+    return <button type="button" className={className} disabled={disabled} onClick={(e) => { haptic(); onClick && onClick(e); }} {...rest}>{children}</button>;
+  }
+  return (
+    <label htmlFor={disabled ? undefined : hapticSwitch()} role={rest.role || 'button'} tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled || undefined} className={cls(className, 'tap-label')} {...rest}
+      onClick={(e) => { if (!disabled && onClick) onClick(e); }}
+      onKeyDown={(e) => { if (!disabled && onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(e); } }}>
+      {children}
+    </label>
+  );
+}
+
 export function Toggle({ checked, onChange, disabled, label }) {
-  return <button type="button" role="switch" aria-checked={!!checked} aria-label={label} className={cls('toggle', checked && 'on')} disabled={disabled}
-    onClick={() => { haptic(); onChange(!checked); }} />;
+  return <Tap role="switch" aria-checked={!!checked} aria-label={label} className={cls('toggle', checked && 'on')} disabled={disabled}
+    onClick={() => onChange(!checked)} />;
 }
 
 export function Segmented({ options, value, onChange }) {
@@ -185,8 +287,8 @@ export function Segmented({ options, value, onChange }) {
     <div className="seg" role="tablist" style={{ '--n': options.length, '--i': i }}>
       <span className="seg-thumb" />
       {options.map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={v === value} className={v === value ? 'on' : ''}
-          onClick={() => { if (v !== value) { haptic(); onChange(v); } }}>{label}</button>
+        <Tap key={v} role="tab" aria-selected={v === value} className={v === value ? 'on' : ''}
+          onClick={() => { if (v !== value) onChange(v); }}>{label}</Tap>
       ))}
     </div>
   );

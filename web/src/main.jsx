@@ -1,11 +1,13 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-import { applyTheme } from './lib.js';
+import { applyTheme, hapticSwitch, isIOS } from './lib.js';
 import './styles.css';
 import './native.css';
 
 applyTheme();
+// The hidden native switch behind iPhone haptics must be on the page before the first tap.
+if (isIOS) hapticSwitch();
 
 // iOS only applies :active styles when a touch listener exists.
 document.addEventListener('touchstart', () => {}, { passive: true });
