@@ -1336,7 +1336,14 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('A removes the budget; purchases keep it', (await admin.del(`/api/budgets/${bud.data.id}`)).status === 200
     && (await bro2.get('/api/requests')).data.mine.find((r) => r.id === r1.data.id).budget_name === `Social ${run}`);
 
-  // Concern forms: only the G reads them.
+  // Concern forms: hidden until A, B or C turns them on (Dec 20), then only the G reads them.
+  await admin.put('/api/admin/settings', { concerns_on: false });
+  check('concern forms are off: hidden in /api/me', (await bro2.get('/api/me')).data.settings.concerns_on === false);
+  check('concern forms are off: nobody can send one', (await bro2.post('/api/concerns', { kind: 'exec', body: 'Something long enough to send.' })).status === 403
+    && (await social.get('/api/concerns')).status === 403);
+  check('a brother cannot turn them on', (await bro2.put('/api/admin/settings', { concerns_on: true })).status === 403);
+  await admin.put('/api/admin/settings', { concerns_on: true });
+  check('A turns them on', (await bro2.get('/api/me')).data.settings.concerns_on === true);
   check('a form needs some detail', (await bro2.post('/api/concerns', { kind: 'brotherhood', body: 'short' })).status === 400);
   const c1 = await bro2.post('/api/concerns', { kind: 'exec', about: 'The G', body: `Something about exec ${run} that should change.` });
   check('a brother sends an exec complaint', c1.status === 200);
@@ -1352,7 +1359,9 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('he sees the answer and that it was read', mineC.reply === "Thanks. Let's talk Monday." && mineC.status === 'seen' && !('user_name' in mineC));
   check('the G closes it', (await social.post(`/api/concerns/${c1.data.id}/close`, {})).status === 200
     && (await bro2.get('/api/concerns')).data.mine.find((c) => c.id === c1.data.id).status === 'closed');
-  check('forms stay out of edit history', !(await admin.get('/api/admin/audit')).data.some((h) => /concern|complaint/i.test(h.summary || '')));
+  check('forms stay out of edit history', !(await admin.get('/api/admin/audit')).data.some((h) => h.action !== 'settings.update' && /concern|complaint/i.test(h.summary || '')));
+  await admin.put('/api/admin/settings', { concerns_on: false });
+  check('turned back off, hidden from the G too', (await social.get('/api/me')).data.settings.concerns_on === false);
 
   // Repairs: a photo with the request, an after photo when done, and the reporter is told.
   const rp = await bro2.post('/api/housing/repairs', { body: `Broken light ${run}`, photo: pic });

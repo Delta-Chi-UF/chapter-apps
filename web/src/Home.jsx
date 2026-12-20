@@ -58,6 +58,8 @@ export default function Home() {
         <>
           <div className="hm-card hm-apps">
             {main.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => open(a, icon)} />)}
+            {/* Late Plate goes after the other apps; the folders are always the last icons. */}
+            {last.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => open(a, icon)} />)}
             {folders.map((f) => {
               const n = f.apps.reduce((sum, a) => sum + badgeOf(a, me), 0);
               return (
@@ -70,7 +72,6 @@ export default function Home() {
                 </button>
               );
             })}
-            {last.map((a) => <AppIcon key={a.id} app={a} me={me} onOpen={(icon) => open(a, icon)} />)}
           </div>
 
           {me.alarm && <AlarmCard alarm={me.alarm} />}
@@ -94,7 +95,7 @@ export default function Home() {
 
 const badgeOf = (a, me) => (a.badge ? a.badge(me) : 0);
 
-// Folders at the end of the Home icons. An app joins one with folder: '<id>' in apps.jsx.
+// Folders are always the last Home icons (after Late Plate). An app joins one with folder: '<id>' in apps.jsx.
 const FOLDERS = [{ id: 'games', name: 'Games' }, { id: 'more', name: 'More' }];
 
 function AppIcon({ app, me, onOpen }) {

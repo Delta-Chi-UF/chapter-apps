@@ -3,7 +3,7 @@
 // including complaints about the G himself. The G marks them seen, answers the sender and closes them.
 // Choice: these forms are private messages, so they are left out of Edit history (only the sender and the G
 // ever see who sent what). Pushes never carry the text, because lock screens show it.
-import { HttpError, now, str, int, isLimited, bump } from '../../lib.js';
+import { HttpError, now, str, int, isLimited, bump, getSetting } from '../../lib.js';
 import { holds } from '../../members.js';
 import { sendSystemNotification } from '../../notify.js';
 import { holderIds } from '../../fines.js';
@@ -11,6 +11,14 @@ import { holderIds } from '../../fines.js';
 const KINDS = { brotherhood: 'Brotherhood concern', exec: 'Exec complaint' };
 const LINK = '/?tab=concerns';
 const isG = (ctx) => holds(ctx, 'G');
+
+// Off until an admin turns on Admin › People › Concern forms (the concerns_on setting, Dec 20: the G wasn't ready). Off: the app is hidden and every route refuses.
+export async function concernsOpen(db) {
+  return (await getSetting(db, 'concerns_on', '0')) === '1';
+}
+async function needOpen(ctx) {
+  if (!(await concernsOpen(ctx.env.DB))) throw new HttpError(403, 'Concern forms aren\'t open yet.');
+}
 
 function push(ctx, userIds, title, body) {
   const ids = [...new Set(userIds)].filter((id) => id !== ctx.user.id);
@@ -25,6 +33,7 @@ const out = (c, withName) => ({
 });
 
 async function list(ctx) {
+  await needOpen(ctx);
   const db = ctx.env.DB, g = isG(ctx);
   const [{ results: mine }, inbox, gs] = await Promise.all([
     db.prepare('SELECT * FROM concerns WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(ctx.user.id).all(),
@@ -37,6 +46,7 @@ async function list(ctx) {
 }
 
 async function create(ctx) {
+  await needOpen(ctx);
   const db = ctx.env.DB, b = ctx.body;
   if (!KINDS[b.kind]) throw new HttpError(400, 'Pick which form');
   const about = b.about ? str(b.about, 'Who or what it is about', { max: 120 }) : null;
@@ -53,6 +63,7 @@ async function create(ctx) {
 }
 
 async function find(ctx) {
+  await needOpen(ctx);
   if (!isG(ctx)) throw new HttpError(403, 'Only the G reads these forms');
   const c = await ctx.env.DB.prepare('SELECT * FROM concerns WHERE id = ?').bind(int(ctx.params.id, 'Form')).first();
   if (!c) throw new HttpError(404, 'That form is gone');
@@ -86,7 +97,7 @@ async function close(ctx) {
 
 // For /api/me: new forms waiting on the G.
 export async function concernsMe(ctx) {
-  if (!isG(ctx)) return 0;
+  if (!isG(ctx) || !(await concernsOpen(ctx.env.DB))) return 0;
   return (await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM concerns WHERE status = 'new'").first()).n;
 }
 

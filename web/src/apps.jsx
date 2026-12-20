@@ -24,7 +24,7 @@ import LatePlate from './apps/lateplate/LatePlate.jsx';
 // href: a link-only app (opens another site in a new tab; no path or tabs here).
 // link: an app that is its own page on this site (e.g. /pool); opening it loads that page in the same window.
 // folder: puts the tile in a folder at the end of the Home icons instead of its own icon: 'games' or 'more' (FOLDERS in Home.jsx).
-// last: the tile goes after the folders, in the last spot on Home (Late Plate).
+// last: the tile goes after every other app, right before the folders (Late Plate). The folders are always the last icons.
 export const APPS = [
   {
     id: 'calendar',
@@ -123,7 +123,8 @@ export const APPS = [
     blurb: 'Forms only the G reads',
     icon: '/icons/app-concerns.png',
     path: '/concerns',
-    show: (me) => me.user.member === 'active',
+    // Hidden from everyone, the G too, until an admin turns on Admin › People › Concern forms (Dec 20: the G wasn't ready).
+    show: (me) => me.user.member === 'active' && !!me.settings.concerns_on,
     tabs: [
       { id: 'concerns', label: 'Concerns', icon: 'flag', render: (active) => <Concerns active={active} />, badge: (me) => me.badges.concerns },
     ],

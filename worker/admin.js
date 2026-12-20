@@ -311,6 +311,7 @@ const SWITCHES = {
   exec_can_start_availability: (on) => `${on ? 'let' : 'stopped'} exec editors ${on ? '' : 'from '}start${on ? '' : 'ing'} availability requests`,
   signup_needs_approval: (on) => on ? 'turned on approval for new sign-ups' : 'let new sign-ups in without approval',
   legacy_redirect: (on) => on ? 'started sending the old calendar address to the main app' : 'stopped sending the old calendar address to the main app',
+  concerns_on: (on) => on ? 'turned on the Concerns app' : 'hid the Concerns app',
 };
 
 // ---------- the old calendar address ----------

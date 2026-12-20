@@ -125,6 +125,7 @@ function People() {
     <>
       <JoinLinks />
       <SignupApproval />
+      <ConcernSwitch />
       <JoinRequests onChanged={users.reload} />
       <LinkRequests onChanged={users.reload} />
       <RoleRequests onChanged={users.reload} />
@@ -855,6 +856,24 @@ function SignupApproval() {
           <div className="grow">Approve new sign-ups<div className="sub">{on ? 'On: people who create an account wait for A, B or C.' : 'Off: anyone with the app link can create an account.'}</div></div>
           <Toggle checked={on} label="Approve new sign-ups"
             onChange={(v) => run(toast, () => api('/api/admin/settings', { method: 'PUT', body: { signup_needs_approval: v } }), 'Saved').then(refreshMe)} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+// Concern forms (Requests › Concerns) stay hidden until this is on.
+function ConcernSwitch() {
+  const { me, toast, refreshMe } = useApp();
+  const on = !!me.settings.concerns_on;
+  return (
+    <>
+      <div className="list-title">Concern forms</div>
+      <div className="list">
+        <div className="row">
+          <div className="grow">Show concern forms<div className="sub">{on ? 'On: brothers see the Concerns app, and the G reads the forms.' : 'Off: the Concerns app is hidden from everyone, the G included.'}</div></div>
+          <Toggle checked={on} label="Show concern forms"
+            onChange={(v) => run(toast, () => api('/api/admin/settings', { method: 'PUT', body: { concerns_on: v } }), v ? 'Concern forms are on' : 'Concern forms are hidden').then(refreshMe)} />
         </div>
       </div>
     </>

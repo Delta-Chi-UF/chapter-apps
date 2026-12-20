@@ -13,7 +13,7 @@ import { currentAlarm, alarmView } from './alarm.js';
 import { bannersFor } from './apps/calendar/extras.js';
 import { moneyMe } from './fines.js';
 import { requestsMe } from './apps/requests/requests.js';
-import { concernsMe } from './apps/requests/concerns.js';
+import { concernsMe, concernsOpen } from './apps/requests/concerns.js';
 import { treeMe } from './apps/tree/tree.js';
 import { ridesMe } from './apps/rides/rides.js';
 
@@ -306,7 +306,7 @@ export function photoUrl(u) {
 async function me(ctx) {
   const db = ctx.env.DB;
   const u = ctx.user, p = ctx.perms;
-  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money, reqs, concerns, tree, rides] = await Promise.all([
+  const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money, reqs, concerns, tree, rides, concernsOn] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
     p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
@@ -330,6 +330,7 @@ async function me(ctx) {
     concernsMe(ctx),
     treeMe(ctx),
     u.member === 'active' ? ridesMe(ctx) : 0,
+    concernsOpen(db),
   ]);
   return {
     user: {
@@ -354,7 +355,7 @@ async function me(ctx) {
     // Fines and dues: what he owes, the manage page (A, B, C, D, Finance Committee) and its to-do count.
     money,
     categories: cats.results,
-    settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1' },
+    settings: { exec_can_start_availability: availSetting === '1', signup_needs_approval: approveSetting === '1', concerns_on: concernsOn },
     vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null,
     // Set on the old calendar address only: the app shows a "Move to the new app" banner.
     legacy: ctx.env.LEGACY === '1' ? { mainUrl: ctx.env.MAIN_URL || null } : null,
