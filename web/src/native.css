@@ -20,8 +20,9 @@ button:active { transition-duration: 0s; }
 /* Inside scrolling lists the highlight waits a beat (like UIScrollView), so rows don't flash when a
    finger lands to scroll. The tap itself is never delayed. */
 .scroll button:active, .sheet-body button:active, .dkscroll button:active { transition-delay: 60ms; }
-/* Cards dim a touch under the finger; nothing moves. */
-.hm-card:active, .dash-tile:active, .rq-form:active { opacity: 0.7; transition-duration: 0s; }
+/* Tappable cards dim a touch under the finger; nothing moves. Only cards that are buttons themselves,
+   so pressing one app icon doesn't dim the whole Home icon box. */
+button.hm-card:active, button.dash-tile:active, button.rq-form:active { opacity: 0.7; transition-duration: 0s; }
 .app-btn .app-icon { transition: filter 0.25s ease; }
 .app-btn:active .app-icon { opacity: 1; filter: brightness(0.7); transition-duration: 0s; }
 .icon-btn:active, .link-btn:active, .nav-back:active, .nav-btn:active, .sheet-head button:active, .pill-btn:active { opacity: 0.3; background: none; }
