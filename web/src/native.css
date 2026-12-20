@@ -13,6 +13,10 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, .desc, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .screen[hidden] { display: none !important; }
+/* The tabs one swipe away stay drawn just off screen (App.jsx), so swiping never waits for a screen to build. */
+.screen.parked { position: absolute; left: 0; width: 100%; top: var(--scr-top, 0px); height: var(--scr-h, 100%); pointer-events: none; will-change: transform; contain: strict; }
+.screen.parked.left { transform: translateX(-100%); }
+.screen.parked.right { transform: translateX(100%); }
 
 /* ---------- touch feedback: instant on press, eased on release ---------- */
 button { transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }

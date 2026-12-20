@@ -294,6 +294,7 @@ Change log, newest first:
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 20 | Smoother tab swipes: the tabs one swipe away stay drawn just off screen (`.screen.parked` in App.jsx/native.css) instead of hidden, so a swipe moves screens that are already built. | Erik said swiping between Home pages was glitchy. |
 | Dec 20 | Home fixes: pressing one app icon no longer dims the whole icon box; the "Delta Chi · Florida Chapter" line at the bottom of Home is gone; Home sits in the middle of the bottom bar (Profile · Home · Admin) for A/B/C/D; swipe left or right to move between tabs everywhere, like Pool (Home, Profile, Admin and every two-tab app except Calendar and Rush). | Erik's list of things that felt off. |
 | Dec 20 | Folders (Games, More) open a bit above the middle of the screen (22% down plus the safe area) instead of centered. | Erik said centered sat too low and 12% was too high. |
 | Dec 20 | **Calmer motion**: every spring is shorter (0.24–0.34 s) with no bounce; apps open instantly (the zoom from the Home icon is gone); cards, buttons, Money rows and the segmented control no longer shrink when pressed (they dim); no toast spring, switch-knob stretch or large-title stretch; calendar pages slide in a short way; lighter folder blur and push-page dim; Announcements posts no longer fade in one by one. Finger-following sheets, swipe back, folders from their icon, haptics and squircles stay. | Erik found the Dec 19 motion too distracting; Apple's guidance is to keep motion brief and avoid it on things people do often. |
