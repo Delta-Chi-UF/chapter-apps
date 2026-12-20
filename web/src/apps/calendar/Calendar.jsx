@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { attachDrag, atEdge, project, spring, SNAPPY, SMOOTH } from '../../motion.js';
+import { attachDrag, atEdge, project, spring, SNAPPY, QUICK } from '../../motion.js';
 import { useApp, BellButton } from '../../App.jsx';
 import { api, catStyle, cls, store } from '../../lib.js';
 import { Icon, Segmented, Sheet, Spinner, useLoad } from '../../ui.jsx';
@@ -39,7 +39,7 @@ function useSwipe(el, enabled, onPrev, onNext) {
         const w = node.clientWidth, land = d + project(v);
         if (Math.abs(land) > w / 3 && Math.sign(land) === Math.sign(d)) {
           set(0);
-          pending.current = { from: (d < 0 ? 1 : -1) * w * 0.4, v };
+          pending.current = { from: (d < 0 ? 1 : -1) * w * 0.12, v };
           (d < 0 ? cb.current.onNext : cb.current.onPrev)();
         } else anim = spring(d, 0, { ...SNAPPY, velocity: v, onUpdate: set });
       },
@@ -51,10 +51,10 @@ function useSwipe(el, enabled, onPrev, onNext) {
     pending.current = null;
     const p = el.current && el.current.querySelector('[data-pager]');
     if (!go || !p) return;
-    p.style.opacity = '0.4';
-    spring(go.from, 0, { ...SMOOTH, velocity: go.v, onUpdate: (x) => {
+    p.style.opacity = '0.6';
+    spring(go.from, 0, { ...QUICK, velocity: 0, onUpdate: (x) => {
       p.style.transform = Math.abs(x) > 0.5 ? `translate3d(${x}px, 0, 0)` : '';
-      p.style.opacity = String(Math.min(1, 1 - Math.abs(x / go.from) * 0.6));
+      p.style.opacity = String(Math.min(1, 1 - Math.abs(x / go.from) * 0.4));
     } });
   };
   return settle;

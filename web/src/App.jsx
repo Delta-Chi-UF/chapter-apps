@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { flushSync } from 'react-dom';
 import { api, ago, pushStatus, setAppBadge } from './lib.js';
 import { Icon, Sheet, Spinner, LayerContext, Tap } from './ui.jsx';
-import { viewTransition, reduceMotion } from './motion.js';
 import Auth, { ProfileSetup, NotifyGate } from './Auth.jsx';
 import Home from './Home.jsx';
 import { APPS, appById, appByPath, appForTab } from './apps.jsx';
@@ -109,13 +108,8 @@ function Main({ me, refreshMe }) {
     setTab(t || a.tabs[0].id);
   }, []);
   const goHome = useCallback(() => { setAppId(null); setTab('home'); }, []);
-  // Opening an app from its Home icon zooms the app out of the icon (and Apps zooms it back in).
-  const openAppFrom = useCallback((id, icon) => zoom(icon, true, () => openApp(id)), [openApp]);
-  const goHomeZoom = useCallback(() => {
-    const a = appById(appId);
-    const icon = a && (document.querySelector(`[data-app-icon="${a.id}"]`) || (a.folder && document.querySelector(`[data-folder="${a.folder}"]`)));
-    zoom(icon, false, goHome);
-  }, [appId, goHome]);
+  // Apps open instantly (the zoom from the icon was removed on Dec 20 as too distracting).
+  const openAppFrom = useCallback((id) => openApp(id), [openApp]);
   // Switch to any tab: an app's tab opens that app; Profile/Admin keep the current app.
   const go = useCallback((t, f) => {
     const a = appForTab(t);
@@ -198,7 +192,7 @@ function Main({ me, refreshMe }) {
     );
   };
   const pick = (id) => {
-    if (id === 'home') { if (appId && appById(appId).tabs.some((x) => x.id === tab)) goHomeZoom(); else goHome(); } else setTab(id);
+    if (id === 'home') { goHome(); } else setTab(id);
   };
   const appEl = useRef(null);
   const live = useRef(null);
@@ -320,20 +314,6 @@ function LegacyBar({ mainUrl }) {
       )}
     </>
   );
-}
-
-// Zoom between a Home icon and the open app with a View Transition (Safari 18+, Chrome). The icon and
-// the app's screen share the name app-zoom, so the browser grows one into the other.
-function zoom(icon, intoApp, change) {
-  if (!icon || !document.startViewTransition || reduceMotion()) { change(); return; }
-  const root = document.documentElement;
-  if (intoApp) icon.style.viewTransitionName = 'app-zoom'; else root.classList.add('vt-app');
-  const vt = viewTransition(() => {
-    if (intoApp) { icon.style.viewTransitionName = ''; root.classList.add('vt-app'); } else { root.classList.remove('vt-app'); icon.style.viewTransitionName = 'app-zoom'; }
-    flushSync(change);
-  });
-  const clean = () => { root.classList.remove('vt-app'); icon.style.viewTransitionName = ''; };
-  if (vt) vt.finished.then(clean, clean); else clean();
 }
 
 function TabScreen({ hidden, children, className, tab }) {

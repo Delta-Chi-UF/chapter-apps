@@ -157,7 +157,7 @@ export function Page({ title, back = 'Back', onBack, right, children }) {
     if (!el.current) return;
     const p = Math.max(0, Math.min(1, 1 - x / w()));
     el.current.style.transform = x ? `translate3d(${x}px, 0, 0)` : '';
-    shade.current.style.opacity = (0.12 * p).toFixed(3);
+    shade.current.style.opacity = (0.06 * p).toFixed(3);
     const off = -0.3 * w() * p;
     for (const u of st.current.under) u.style.transform = off ? `translate3d(${off}px, 0, 0)` : '';
   }, []);
@@ -328,15 +328,13 @@ function underlay(page) {
 }
 function clearUnder(list) { for (const u of list) u.style.transform = ''; }
 
-// Top-level tab screen with an iOS large title that shrinks into the bar on scroll and stretches a
-// little when the list is pulled down past the top.
+// Top-level tab screen with an iOS large title that shrinks into the bar on scroll.
 export function Screen({ title, right, children }) {
   const [small, setSmall] = useState(false);
   const big = useRef();
   const onScroll = (e) => {
     const top = e.currentTarget.scrollTop;
     setSmall(top > 30);
-    if (big.current) big.current.style.transform = top < 0 ? `scale(${1 + Math.min(0.12, -top / 700)})` : '';
   };
   return (
     <>

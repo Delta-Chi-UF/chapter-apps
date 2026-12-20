@@ -5,10 +5,11 @@
 export const reduceMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Apple's spring presets (SwiftUI, WWDC23 "Animate with springs"): duration in seconds, bounce 0–1.
-export const SMOOTH = { duration: 0.5, bounce: 0 };
-export const SNAPPY = { duration: 0.42, bounce: 0.12 };
-export const QUICK = { duration: 0.35, bounce: 0 };
+// Spring presets: duration in seconds, bounce 0–1. Kept short and with no bounce on purpose (Dec 20):
+// motion should show where things went and get out of the way (Apple HIG: "brevity and precision").
+export const SMOOTH = { duration: 0.34, bounce: 0 };
+export const SNAPPY = { duration: 0.3, bounce: 0 };
+export const QUICK = { duration: 0.24, bounce: 0 };
 
 // Run a spring from `from` to `to`. `velocity` is in units per second (keep the finger's speed).
 // Returns a handle: stop() halts it and returns { value, velocity } so a new gesture can take over.
