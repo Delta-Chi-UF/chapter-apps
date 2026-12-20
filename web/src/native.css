@@ -77,7 +77,7 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 .sheet-head { touch-action: none; }
 
 /* ---------- folders open out of their icon, like the iPhone Home Screen ---------- */
-.folder-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: calc(var(--safe-top) + 12vh) 28px 0;
+.folder-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: calc(var(--safe-top) + 22vh) 28px 0;
   background: rgba(0, 0, 0, calc(var(--p, 0) * 0.3)); -webkit-backdrop-filter: blur(calc(var(--p, 0) * 10px)); backdrop-filter: blur(calc(var(--p, 0) * 10px)); }
 .folder-box { width: 100%; max-width: 340px; }
 .folder-name { text-align: center; color: #fff; font-size: 28px; font-weight: 700; margin: 0 0 18px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); opacity: var(--p, 0); }
