@@ -83,7 +83,6 @@ export default function Home() {
           {active && <WeekCard week={home && home.week} onOpen={() => setWeekOpen(true)} />}
           {active && <Week onEvent={(id) => { openApp('calendar'); openEvent(id); }} />}
 
-          <p className="small muted center" style={{ marginTop: 18 }}>Delta Chi · Florida Chapter</p>
         </>
       )}
 

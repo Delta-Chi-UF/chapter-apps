@@ -28,6 +28,7 @@ import LatePlate from './apps/lateplate/LatePlate.jsx';
 export const APPS = [
   {
     id: 'calendar',
+    swipeTabs: false, // sideways drags page the months (Calendar.jsx)
     name: 'Calendar',
     blurb: 'Events, My events and polls',
     icon: '/icons/app-calendar.png',
@@ -69,6 +70,7 @@ export const APPS = [
   {
     // Rush night: brothers rate PNMs; the second tab changes with the brother's rush role (rush_roles).
     id: 'rush',
+    swipeTabs: false, // the board drags names sideways
     name: 'Rush',
     blurb: 'PNMs, ratings and interview rooms',
     icon: '/icons/app-rush.png',
@@ -106,7 +108,6 @@ export const APPS = [
     blurb: 'Budgets, refunds and chapter spending',
     icon: '/icons/app-money.png',
     path: '/money',
-    swipeTabs: true, // drag sideways between Budgets and Refunds (useTabSwipe in App.jsx)
     show: (me) => me.user.member === 'active',
     tabs: [
       { id: 'money', label: 'Budgets', icon: 'poll', render: (active) => <Budgets active={active} />, badge: (me) => me.badges.bank },

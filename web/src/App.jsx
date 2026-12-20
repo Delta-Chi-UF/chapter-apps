@@ -177,7 +177,9 @@ function Main({ me, refreshMe }) {
   // Inside an app with 2 tabs they get their own bigger row on top; Apps, Profile and Admin sit smaller underneath.
   // An app with one tab (Late Plate, Resources) has nothing to switch between, so only the bottom row shows.
   const own = app ? app.tabs.filter((t) => !t.show || t.show(me)) : [];
-  const shared = [{ id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' }, ...SHARED_TABS.filter((t) => t.id !== 'admin' || me.perms.admin)];
+  // Home sits in the middle of the bottom bar when there are three (Profile · Home · Admin); with two it comes first.
+  const homeTab = { id: 'home', label: app ? 'Apps' : 'Home', icon: 'grid' };
+  const shared = me.perms.admin ? [SHARED_TABS[0], homeTab, SHARED_TABS[1]] : [homeTab, SHARED_TABS[0]];
   const two = own.length > 1;
   useEffect(() => { document.documentElement.classList.toggle('in-app', two); }, [two]);
   const badge = (t) => (t.badge ? t.badge(me) : t.id === 'admin' ? me.pendingResets + me.pendingRoles : 0);
@@ -196,7 +198,7 @@ function Main({ me, refreshMe }) {
   };
   const appEl = useRef(null);
   const live = useRef(null);
-  live.current = { app, own, tab, two, pick };
+  live.current = { app, own, shared, tab, two, pick };
   useTabSwipe(appEl, live);
   const pillAt = own.findIndex((t) => t.id === tab);
 
@@ -207,12 +209,12 @@ function Main({ me, refreshMe }) {
         {me.alarm ? <AlarmBar alarm={me.alarm} refreshMe={refreshMe} toast={showToast} open={alarmOpen} setOpen={setAlarmOpen} />
           : banners.length > 0 && tab !== 'home' ? <EventBar banner={banners[0]} onDismiss={dismissBanner} onOpen={(id) => { openApp('calendar'); setOpenEventId(id); }} />
             : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
-        <TabScreen hidden={tab !== 'home'}><Home /></TabScreen>
+        <TabScreen hidden={tab !== 'home'} tab="home"><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
           <TabScreen key={`${a.id}:${t.id}`} tab={t.id} className={a.className} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
         )))}
-        <TabScreen hidden={tab !== 'profile'}><Profile /></TabScreen>
-        {me.perms.admin && <TabScreen hidden={tab !== 'admin'}><Admin /></TabScreen>}
+        <TabScreen hidden={tab !== 'profile'} tab="profile"><Profile /></TabScreen>
+        {me.perms.admin && <TabScreen hidden={tab !== 'admin'} tab="admin"><Admin /></TabScreen>}
         <nav className={`tabbar${two ? ' two' : ''}`}>
           {two && (
             <div className="tabbar-app pill" aria-label={app.name} style={{ '--n': own.length, '--i': Math.max(0, pillAt) }}>
@@ -233,9 +235,11 @@ function Main({ me, refreshMe }) {
 // The Requests app split in two (Dec 2026): /requests links now open Money.
 const oldPath = (p) => (p === '/requests' || p.startsWith('/requests/') ? '/money' : p);
 
-// Apps with swipeTabs (apps.jsx): drag sideways anywhere on the screen and the tab under the finger slides over to the
-// next one, with the tab bar's pill following along. Let go past 30% of the width, or flick, and it switches.
-// Pages, sheets, swipe rows and sideways scrollers keep their own gestures.
+// Drag sideways anywhere on a screen and it slides over to the next tab, like Pool: inside an app with two tabs
+// between its own tabs (the tab bar's pill follows along), otherwise between the bottom bar's tabs in their order
+// (Profile · Home · Admin). Let go past 30% of the width, or flick, and it switches. Apps with swipeTabs: false
+// (Calendar pages months sideways, Rush drags names) opt out of their own tabs. Pages, sheets, swipe rows and
+// sideways scrollers keep their own gestures.
 function useTabSwipe(appEl, live) {
   useEffect(() => {
     const root = appEl.current;
@@ -245,17 +249,20 @@ function useTabSwipe(appEl, live) {
     return bindSwipe(root, {
       axis: 'x',
       start: (t, e) => {
-        const { app, two } = live.current;
-        return !!(app && app.swipeTabs && two) && !e.target.closest(`${NO_DRAG}, [data-swipe], .hscroll, .layer > *, .tabbar, input, .overlay`);
+        const { app, own, tab, two } = live.current;
+        if (two && own.some((t) => t.id === tab) && app.swipeTabs === false) return false;
+        return !e.target.closest(`${NO_DRAG}, [data-swipe], .swipe, [data-pager], .drag-handle, .hscroll, .layer > *, .tabbar, input:focus, .overlay, .folder-overlay`);
       },
       allow: (dx) => {
-        const { own, tab } = live.current;
+        const { own: ownTabs, shared, tab, two } = live.current;
+        const inOwn = two && ownTabs.some((t) => t.id === tab);
+        const own = inOwn ? ownTabs : shared;
         const i = own.findIndex((t) => t.id === tab);
         const cur = root.querySelector(`.screen[data-tab="${tab}"]`);
         if (i < 0 || !cur) return false;
         const n = own[i + (dx < 0 ? 1 : -1)];
         const next = n ? root.querySelector(`.screen[data-tab="${n.id}"]`) : null;
-        g = { i, cur, next, nextId: n && n.id, dir: dx < 0 ? -1 : 1, w: cur.offsetWidth || 1, pill: root.querySelector('.tab-pill') };
+        g = { i, cur, next, nextId: n && n.id, dir: dx < 0 ? -1 : 1, w: cur.offsetWidth || 1, pill: inOwn ? root.querySelector('.tab-pill') : null };
         if (next) {
           next.removeAttribute('hidden');
           Object.assign(next.style, { position: 'absolute', top: `${cur.offsetTop}px`, left: '0px', width: `${g.w}px`, height: `${cur.offsetHeight}px`, zIndex: '1' });
