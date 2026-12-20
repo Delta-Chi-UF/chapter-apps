@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { api, ago, pushStatus, setAppBadge } from './lib.js';
 import { Icon, Sheet, Spinner, LayerContext, Tap } from './ui.jsx';
@@ -201,6 +201,12 @@ function Main({ me, refreshMe }) {
   live.current = { app, own, shared, tab, two, pick };
   useTabSwipe(appEl, live);
   const pillAt = own.findIndex((t) => t.id === tab);
+  // The tabs a sideways swipe reaches from here stay laid out and painted just off screen ("parked"), so a swipe
+  // only moves layers that are already drawn instead of building a whole screen on its first frame.
+  const swipeList = two && own.some((t) => t.id === tab) ? (app.swipeTabs === false ? [] : own) : shared;
+  const at = swipeList.findIndex((t) => t.id === tab);
+  const parkOf = (id) => (at < 0 ? 0 : swipeList[at - 1] && swipeList[at - 1].id === id ? -1 : swipeList[at + 1] && swipeList[at + 1].id === id ? 1 : 0);
+  useParkBox(appEl, tab);
 
   // Every tab stays mounted so switching back keeps your place, like a native tab bar.
   return (
@@ -209,12 +215,12 @@ function Main({ me, refreshMe }) {
         {me.alarm ? <AlarmBar alarm={me.alarm} refreshMe={refreshMe} toast={showToast} open={alarmOpen} setOpen={setAlarmOpen} />
           : banners.length > 0 && tab !== 'home' ? <EventBar banner={banners[0]} onDismiss={dismissBanner} onOpen={(id) => { openApp('calendar'); setOpenEventId(id); }} />
             : me.legacy && <LegacyBar mainUrl={me.legacy.mainUrl} />}
-        <TabScreen hidden={tab !== 'home'} tab="home"><Home /></TabScreen>
+        <TabScreen hidden={tab !== 'home'} park={parkOf('home')} tab="home"><Home /></TabScreen>
         {APPS.filter((a) => opened.has(a.id)).map((a) => a.tabs.map((t) => (
-          <TabScreen key={`${a.id}:${t.id}`} tab={t.id} className={a.className} hidden={appId !== a.id || tab !== t.id}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
+          <TabScreen key={`${a.id}:${t.id}`} tab={t.id} className={a.className} hidden={appId !== a.id || tab !== t.id} park={appId === a.id ? parkOf(t.id) : 0}>{t.render(appId === a.id && tab === t.id)}</TabScreen>
         )))}
-        <TabScreen hidden={tab !== 'profile'} tab="profile"><Profile /></TabScreen>
-        {me.perms.admin && <TabScreen hidden={tab !== 'admin'} tab="admin"><Admin /></TabScreen>}
+        <TabScreen hidden={tab !== 'profile'} park={parkOf('profile')} tab="profile"><Profile /></TabScreen>
+        {me.perms.admin && <TabScreen hidden={tab !== 'admin'} park={parkOf('admin')} tab="admin"><Admin /></TabScreen>}
         <nav className={`tabbar${two ? ' two' : ''}`}>
           {two && (
             <div className="tabbar-app pill" aria-label={app.name} style={{ '--n': own.length, '--i': Math.max(0, pillAt) }}>
@@ -263,7 +269,7 @@ function useTabSwipe(appEl, live) {
         const n = own[i + (dx < 0 ? 1 : -1)];
         const next = n ? root.querySelector(`.screen[data-tab="${n.id}"]`) : null;
         g = { i, cur, next, nextId: n && n.id, dir: dx < 0 ? -1 : 1, w: cur.offsetWidth || 1, pill: inOwn ? root.querySelector('.tab-pill') : null };
-        if (next) {
+        if (next && !next.classList.contains('parked')) {
           next.removeAttribute('hidden');
           Object.assign(next.style, { position: 'absolute', top: `${cur.offsetTop}px`, left: '0px', width: `${g.w}px`, height: `${cur.offsetHeight}px`, zIndex: '1' });
         }
@@ -293,11 +299,28 @@ function useTabSwipe(appEl, live) {
           setStyle(cur, { transform: '' }, MS);
           if (next) setStyle(next, { transform: `translateX(${-dir * w}px)` }, MS);
           if (pill) { pill.style.transition = ''; pill.style.removeProperty('--i'); }
-          after(MS, () => { if (next) { next.setAttribute('hidden', ''); clear(next); } clear(cur); });
+          after(MS, () => { if (next) { if (!next.classList.contains('parked')) next.setAttribute('hidden', ''); clear(next); } clear(cur); });
         }
       },
     });
   }, [appEl, live]);
+}
+
+// Parked screens sit exactly where the open screen is (below any top bar, above the tab bar).
+function useParkBox(appEl, tab) {
+  useLayoutEffect(() => {
+    const root = appEl.current;
+    if (!root) return undefined;
+    const set = () => {
+      const cur = root.querySelector('.screen:not([hidden]):not(.parked)');
+      if (!cur) return;
+      root.style.setProperty('--scr-top', `${cur.offsetTop}px`);
+      root.style.setProperty('--scr-h', `${cur.offsetHeight}px`);
+    };
+    set();
+    window.addEventListener('resize', set);
+    return () => window.removeEventListener('resize', set);
+  });
 }
 
 // Shown only on the old calendar address: this phone should move to the main app's address.
@@ -323,10 +346,12 @@ function LegacyBar({ mainUrl }) {
   );
 }
 
-function TabScreen({ hidden, children, className, tab }) {
+function TabScreen({ hidden, park = 0, children, className, tab }) {
   const [layer, setLayer] = useState(null);
+  const parked = hidden && park !== 0;
+  const cls = ['screen', className, parked && (park < 0 ? 'parked left' : 'parked right')].filter(Boolean).join(' ');
   return (
-    <div className={className ? `screen ${className}` : 'screen'} hidden={hidden} data-tab={tab}>
+    <div className={cls} hidden={hidden && !parked} inert={parked ? '' : undefined} aria-hidden={parked || undefined} data-tab={tab}>
       <LayerContext.Provider value={layer}>{children}</LayerContext.Provider>
       <div className="layer" ref={setLayer} />
     </div>
