@@ -38,9 +38,12 @@ web/src/
   Admin.jsx           all admin screens: people, join links, approvals, roles, resets, groups, notifications, history, school calendar (shared tab)
   ui.jsx              iOS-style UI kit (Screen, Page, Sheet, ActionSheet, Row, Toggle, Segmented, Avatar, Spinner, HoldButton, Icon, useLoad)
   lib.js              api() client, push helpers, haptics, formatting
+  motion.js           iOS-style springs (short, no bounce since Dec 20), flick projection, rubber band, attachDrag, swipe-to-dismiss for sheets and pages; atEdge()
+  gesture.js          finger-driven motion kit (Money round): tracking sheets/pages, swipe rows, pull to refresh, tab swipe, sliding tab pill
   styles.css, native.css   design tokens (light/dark; Profile › Appearance sets data-theme on <html> to force one, see applyTheme() in lib.js) and iOS behaviors
   apps/calendar/      Calendar.jsx (+ search, required-day dot), Events.jsx (detail, form, types), Extras.jsx (Can you make it, sober monitors, Checklist & notes, photos, Add to my calendar, event-day banner), MyEvents.jsx (tab 2), Polls.jsx (a page inside My events)
-  apps/requests/      Receipts.jsx (send, approve, pay back, budgets, every receipt), Concerns.jsx (forms to the G), requests.css (green ledger look)
+  apps/money/         Budgets.jsx (Budgets tab: hero total with pace tick, budget cards, activity), Refunds.jsx (Refunds tab: request sheet, swipe to approve/deny/paid), Activity.jsx + Bank.jsx (Wells Fargo feed, the D's bank check), shared.jsx, money.css
+  apps/concerns/      Concerns.jsx (forms to the G; app hidden unless settings.concerns_on)
   apps/rides/         Rides.jsx (Requests and My Car tabs), RideForm.jsx (public /ride form + rider status page), ride.css, look.jsx + look.css (dark crimson/gold look shared with Late Plate: DkPage, DkHead, DkSeg, useLive)
   apps/lateplate/     LatePlate.jsx (Lunch/Dinner list, request sheet)
   apps/tree/          Tree.jsx (tabs, person sheet, pickers, Add yourself, draft, review), Frat.jsx (Frat families tab, family page, patriarch, background), Canvas.jsx (TreeCanvas + TreeDraw), layout.js (where everyone sits: one row per pledge class + A/B/C/D's tuning), Full.jsx (frat family full screen: zoom, Sideways, Arrange), preview.js (his draft drawn on his tree), tree.css
@@ -68,7 +71,7 @@ worker/
   apps/housing/       housing.js (housing team and access levels; needFull/needTeam guards), repairs.js (repair requests, before/after photos), cleaning.js (cleaning lists and postings)
   apps/deltadie/      deltadie.js (league data, game-time answers, results, bracket, roster, history; commissioners = roster role 'admin' + A/B/C)
   apps/announce/      announce.js (posts on Important/Bulletin, pins, Got it, seen, who can post, Bulletin reminder cron)
-  apps/requests/      requests.js (receipts, approvals, payback, budgets, CSV; budgetTotals()), concerns.js (forms only the G reads)
+  apps/requests/      requests.js (Money: purchases/refunds, approvals by the D and his approvers, payback, budgets, public spending list, CSV; budgetTotals()), bank.js (Wells Fargo rows via /api/bank/ingest or CSV, reconcile, the D's discrepancy queue), concerns.js (forms only the G reads; off unless concerns_on)
   apps/rides/         rides.js (public request + status, list, Driving switch, take/give back/dropped off/remove; ridesMe() for the badge)
   apps/lateplate/     lateplate.js (today's late plates: ask, saved, got it, cancel)
   apps/tree/          tree.js (tree data, drafts, submit, Save to tree, review and apply, frat family patriarch/background, layout (Arrange); treeMe() for the badge)
@@ -78,7 +81,7 @@ shared/dodgebeer.js   Dodgebeer Elo math (ratings are replayed from games, never
 shared/tree.js        Family tree draft items: applyItems, findLoop, describe, withBig (used by app and Worker); treeClasses() (pledge classes back to Alpha Alpha for the tree)
 shared/housing.js     Housing access levels and labels (used by app and Worker)
 shared/deltadie.js    Delta Die standings, team Elo, bracket, player totals (ported exactly from the old site; nothing stored)
-migrations/           0001–0034 (all live on production; 0034 = rides and late plates, Dec 10), applied in order; never edit one that has run, add a new number
+migrations/           0001–0036 (all live on production; 0034 = rides and late plates, Dec 10; 0035 = D is admin, Dec 11; 0036 = budgets and bank check, Dec 13), applied in order; never edit one that has run, add a new number
 scripts/              smoke.mjs (end-to-end API checks), load.mjs (launch-night load test on staging: 150 log in + check in, cleans up), invite.mjs, vapid.mjs, icons.mjs, load-resources.mjs (bulk-load Resources from JSON), import-deltadie.mjs (load the old Delta Die export, verify counts)
 wrangler.jsonc        envs: staging, production (main app), legacy-staging, legacy-production (old calendar addresses, cron off)
 ```
@@ -130,9 +133,12 @@ wrangler.jsonc        envs: staging, production (main app), legacy-staging, lega
 - **Brother side:** `GET /api/money/me`; `/api/me` returns `money: {owed, manage, todo}`; Your week returns `fines`; deep links `?money=1` (his page) and `?money=manage`. Settings: `fines_from`, `mygreek_url` (default https://app.mygreek.us).
 - **Checks:** the phase 8 block of `scripts/smoke.mjs`.
 
-## Requests app, phase 9 (web/src/apps/requests/, worker/apps/requests/, migration 0029)
+## Money and Concerns apps (was Requests, phase 9; web/src/apps/money/, web/src/apps/concerns/, worker/apps/requests/, migrations 0029 and 0036)
 
-Tile **Requests** (`/requests`, active members), tabs `requests` (**Reimbursements**, renamed from Receipts in round 2; badge = requests waiting on him or to pay back) and `concerns` (Concerns, badge = new forms for the G). Link `?tab=requests` / `?tab=concerns`.
+On Dec 13 (Erik, the D) the Requests app was split. Tile **Money** (`/money`, active members), tabs `money` (**Budgets**, badge `badges.bank` = the D's unmatched bank rows) and `requests` (**Refunds**, kept the old id so old links land; badge `badges.receipts`). Tile **Concerns** (`/concerns`, one tab `concerns`, **hidden while `concerns_on` is off**). Read the long comments at the top of requests.js and bank.js before changing them; the handbook's Money row describes it in plain English.
+- **Purchases and refunds** (`receipts`, photos in `receipt_photos`): a brother logs what it was for, cost, **budget (required)**, day, and chapter card or his own money (own money needs a receipt photo). **The D or an approver he names** (`budget_approvers`, `GET/PUT /api/budgets/approvers`) decides; one decision settles it, nobody decides his own, nothing auto-approves. The D pays back own-money ones (`POST /api/receipts/:id/paid`, `paid_how` Zelle/check/Venmo/cash/other). Everyone sees budget progress and a public spending list (`GET /api/requests/public`: date, amount, budget, item; never who). A/B/D see every request with names and the CSV.
+- **Bank check** (bank.js, D only): Wells Fargo rows from MyGreek arrive every two days from a scheduled Claude task (`POST /api/bank/ingest` with the D's key, `/api/bank/key`) or a CSV (`/api/bank/import`) into `bank_txns`; `reconcile()` pairs them with purchases and paybacks; leftovers are the queue (charge / unapproved / missing). `bank_rules` set aside bills like the mortgage. `GET /api/bank/activity` feeds Money › Budgets for A/B/D.
+- **The old Reimbursements bullets below describe the Dec 8 version.** Approval by any of A/B/C/D was replaced by the D plus his approvers on Dec 13.
 - **Reimbursements** (`receipts`, photo in `receipt_photos`, **optional** since round 2: `has_photo` 0 shows "No receipt"; the sender adds one while pending with `PUT /api/receipts/:id/photo`, no push; push titles say "Reimbursement …"): **any one of A, B, C or D decides it** (since Dec 8, any amount; `KEYS`; new rows store `needs` = all four). `POST /api/receipts/:id/decide {approve, note}` claims the row (`status = 'pending'` compare-and-set, so the first decision wins, 409 after), writes one `receipt_approvals` row with his first position; a denial needs a note; nobody decides his own. Every A/B/C/D gets the new-request push and sees it in Waiting on you (badge) until one decides; the others get no push. Approvers (A/B/C/D) can open the photo. Approved + `method` personal → the D's To pay back (`POST …/paid`, D only). Pending ones can be taken back by the sender (soft delete). Pushes at every step. 20 an hour.
 - **Budgets** (`budgets`, per `term` from `termOf()` in fines.js: Jan–Jul = S, Aug–Dec = F): A/B/D see them and add, change, archive, `/api/budgets/copy` last semester. `budgetTotals(db, term)`: spent = approved + paid; pending separate. Undo works (audit TABLES). `GET /api/requests/all?term=` and `/csv` for A/B/D.
 - **Concerns are hidden for now** (Dec 20, the G wasn't ready): setting `concerns_on` (default off), switched by an admin in Admin › People › Concern forms (`PUT /api/admin/settings {concerns_on}`, undoable in Edit history). Off: `/api/me` `settings.concerns_on` is false, the Concerns tile's `show(me)` hides it from everyone (the G too), every `/api/concerns` route answers 403 and the badge is 0. Smoke checks turn it on, test, and turn it off again.
@@ -267,6 +273,8 @@ Node: on the desktop (`C:\Users\Zack\chapter-apps`) it is installed normally. On
 | Query production | `npx wrangler d1 execute DB --remote --env production --command "SELECT …"` |
 | Live logs | `npx wrangler tail --env production` |
 | Icons | `npm run icons` (writes web/public/icons/) |
+
+**Before any work: get the latest code.** Other Claude sessions (Erik's, cloud sessions) merge pull requests straight to GitHub, so this folder can be behind. Run `git fetch` and `git log --oneline HEAD..origin/main`; if anything is new, update first (`git pull`), read what changed, and **tell Zack in plain English what others changed since the last session** (he checks nobody did anything dumb). Check again right before any deploy: on Dec 20 a deploy from a copy 20 commits behind put old code on production for 10 minutes. Treat the code as the truth and fix CLAUDE.md, the handbook and the other docs whenever they don't match it, then say what you fixed.
 
 Release order: local tests → staging → check on a phone → production → commit → push. Zack has said Claude should run production migrations and deploys itself once staging checks pass. Commit and push only when he asks.
 
