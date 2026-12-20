@@ -36,8 +36,7 @@
 .ann-note { font-size: 13px; color: var(--ink2); text-align: center; margin: 18px 12px 0; }
 
 /* One post = one article */
-.post { padding: 18px 2px 18px; border-bottom: 1px solid var(--hair); animation: ann-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
-@keyframes ann-in { from { opacity: 0; transform: translateY(10px); } }
+.post { padding: 18px 2px 18px; border-bottom: 1px solid var(--hair); }
 .post.flash { animation: ann-flash 1.8s ease-out; }
 @keyframes ann-flash { 0%, 30% { background: rgba(179, 18, 46, 0.14); } 100% { background: transparent; } }
 

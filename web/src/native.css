@@ -1,23 +1,14 @@
 /* iOS-style interaction layer: touch feedback, navigation stack, sheets, large titles. */
 :root {
   --tabbar-h: calc(54px + var(--safe-bottom));
-  /* Motion tokens. Apple-style springs (SwiftUI .smooth and .snappy, sampled into linear()), with a
-     close cubic-bezier for engines without linear(). Gestures use the real springs in motion.js. */
+  /* Motion tokens. Short and never overshooting (Dec 20: motion shows where things went, then gets
+     out of the way). Gestures use the springs in motion.js. */
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-smooth: var(--spring);
-  --ease-snappy: cubic-bezier(0.25, 0.9, 0.3, 1.04);
-  --dur-smooth: 0.5s;
-  --dur-snappy: 0.42s;
+  --ease-snappy: var(--spring);
+  --dur-smooth: 0.3s;
+  --dur-snappy: 0.25s;
 }
-@supports (transition-timing-function: linear(0, 1)) {
-  :root {
-    --ease-smooth: linear(0, 0.028, 0.094, 0.178, 0.27, 0.362, 0.449, 0.528, 0.6, 0.663, 0.717, 0.764, 0.804, 0.838, 0.866, 0.89, 0.91, 0.926, 0.94, 0.951, 0.96, 0.967, 0.974, 0.979, 0.983, 0.986, 0.989, 0.991, 0.993, 0.994, 1);
-    --ease-snappy: linear(0, 0.03, 0.095, 0.185, 0.285, 0.381, 0.478, 0.566, 0.641, 0.711, 0.77, 0.817, 0.859, 0.892, 0.918, 0.94, 0.957, 0.969, 0.979, 0.987, 0.992, 0.996, 0.999, 1, 1.001, 1.002, 1.002, 1.002, 1.002, 1.002, 1);
-    --dur-smooth: 0.6s;
-    --dur-snappy: 0.5s;
-  }
-}
-
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, .desc, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -29,14 +20,13 @@ button:active { transition-duration: 0s; }
 /* Inside scrolling lists the highlight waits a beat (like UIScrollView), so rows don't flash when a
    finger lands to scroll. The tap itself is never delayed. */
 .scroll button:active, .sheet-body button:active, .dkscroll button:active { transition-delay: 60ms; }
-/* Cards shrink a little under the finger and spring back. */
-.hm-card, .dash-tile, .rq-form { transition: transform var(--dur-snappy) var(--ease-snappy), opacity 0.18s ease, background-color 0.18s ease; }
-.hm-card:active, .dash-tile:active, .rq-form:active { transform: scale(0.975); transition-duration: 0.12s; }
+/* Cards dim a touch under the finger; nothing moves. */
+.hm-card:active, .dash-tile:active, .rq-form:active { opacity: 0.7; transition-duration: 0s; }
 .app-btn .app-icon { transition: filter 0.25s ease; }
 .app-btn:active .app-icon { opacity: 1; filter: brightness(0.7); transition-duration: 0s; }
 .icon-btn:active, .link-btn:active, .nav-back:active, .nav-btn:active, .sheet-head button:active, .pill-btn:active { opacity: 0.3; background: none; }
 button.row:active, .opt:active, .cat-opt:active, .action-group button:active, .fchip:active, .chip:active { background-color: var(--fill2); }
-.btn:active { opacity: 0.75; transform: scale(0.98); }
+.btn:active { opacity: 0.75; }
 .ev:active, .blk:active, .flag-chip:active, .mini-heat:active, .ad:active { opacity: 0.7; filter: none; }
 .tab:active { opacity: 0.5; }
 .cell:active .num { background: var(--fill2); }
@@ -52,7 +42,6 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
   transform: translateX(calc(var(--i) * 100%)); background: var(--elev); border-radius: 7px;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); transition: transform var(--dur-snappy) var(--ease-snappy), width 0.2s ease;
 }
-.seg:active .seg-thumb { transform: translateX(calc(var(--i) * 100%)) scale(0.96); }
 .seg button, .seg button.on { position: relative; z-index: 1; background: none; box-shadow: none; }
 
 /* ---------- navigation bar ---------- */
@@ -77,7 +66,7 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 /* ---------- pushed pages ---------- */
 .push-page {
   position: fixed; top: 0; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 40; display: flex; flex-direction: column;
-  background: var(--bg2); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.18); will-change: transform;
+  background: var(--bg2); box-shadow: -6px 0 20px rgba(0, 0, 0, 0.1); will-change: transform;
 }
 /* Dims the screen underneath a pushed page; motion.js sets its opacity as the page moves. */
 .push-shade { position: fixed; top: 0; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 40; background: #000; opacity: 0; pointer-events: none; }
@@ -89,7 +78,7 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 
 /* ---------- folders open out of their icon, like the iPhone Home Screen ---------- */
 .folder-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 0 28px;
-  background: rgba(0, 0, 0, calc(var(--p, 0) * 0.25)); -webkit-backdrop-filter: blur(calc(var(--p, 0) * 24px)); backdrop-filter: blur(calc(var(--p, 0) * 24px)); }
+  background: rgba(0, 0, 0, calc(var(--p, 0) * 0.3)); -webkit-backdrop-filter: blur(calc(var(--p, 0) * 10px)); backdrop-filter: blur(calc(var(--p, 0) * 10px)); }
 .folder-box { width: 100%; max-width: 340px; }
 .folder-name { text-align: center; color: #fff; font-size: 28px; font-weight: 700; margin: 0 0 18px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); opacity: var(--p, 0); }
 .folder-panel { background: color-mix(in srgb, var(--card) 72%, transparent); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
@@ -97,40 +86,24 @@ html.in-app { --tabbar-h: calc(96px + var(--safe-bottom)); } /* App.jsx: two-row
 .folder-panel .app-icon, .folder-panel .app-icon img { width: 64px; height: 64px; }
 .folder-panel .app-label { font-size: 12.5px; }
 
-/* ---------- toasts spring up into place ---------- */
-.toast { animation: toast-in var(--dur-snappy) var(--ease-snappy); }
-@keyframes toast-in { from { transform: translate(-50%, 24px) scale(0.92); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+/* ---------- toasts fade in ---------- */
+.toast { animation: fade 0.2s ease both; }
 
-/* ---------- switch: the knob stretches while pressed, like UISwitch ---------- */
-.toggle { transition: background-color 0.25s ease; }
-.toggle::after { transition: transform var(--dur-snappy) var(--ease-snappy), width 0.2s var(--ease-smooth); }
-.toggle:active::after { width: 33px; }
-.toggle.on:active::after { transform: translateX(14px); }
-
-/* ---------- opening an app zooms it out of its icon (View Transitions) ---------- */
-::view-transition-group(*) { animation-duration: var(--dur-smooth); animation-timing-function: var(--ease-smooth); }
-html.vt-app .screen:not([hidden]) { view-transition-name: app-zoom; background: var(--bg); }
-::view-transition-old(root) { animation: none; }
-::view-transition-new(root) { animation: vt-fade-in 0.3s ease both; }
-::view-transition-old(app-zoom) { animation: vt-fade-out 0.2s ease both; }
-::view-transition-new(app-zoom) { animation: vt-fade-in 0.25s ease both; height: 100%; object-fit: cover; object-position: top; }
-::view-transition-group(app-zoom) { overflow: clip; border-radius: 22px; z-index: 30; }
-@keyframes vt-fade-out { to { opacity: 0; } }
-@keyframes vt-fade-in { from { opacity: 0; } }
+/* ---------- switch ---------- */
+.toggle { transition: background-color 0.2s ease; }
+.toggle::after { transition: transform 0.2s var(--ease-smooth); }
 
 /* ---------- Reduce Motion: slides become short fades, nothing bounces ---------- */
 @media (prefers-reduced-motion: reduce) {
   :root { --ease-snappy: ease; --ease-smooth: ease; --dur-snappy: 0.2s; --dur-smooth: 0.2s; }
   .slide-next, .slide-prev, .toast { animation: fade 0.2s ease both; }
-  .hm-card:active, .dash-tile:active, .rq-form:active { transform: none; }
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01s !important; }
 }
 
 /* ---------- calendar paging ---------- */
 .slide-next { animation: slide-next var(--dur-snappy) var(--ease-snappy); }
 .slide-prev { animation: slide-prev var(--dur-snappy) var(--ease-snappy); }
-@keyframes slide-next { from { transform: translateX(24%); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes slide-prev { from { transform: translateX(-24%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-next { from { transform: translateX(6%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-prev { from { transform: translateX(-6%); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ---------- polls ---------- */
 .card-kind { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; color: var(--text2); margin-bottom: 4px; }
@@ -156,8 +129,8 @@ html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: n
 .scroll-inner { min-height: calc(100% + 1px); }
 
 /* ---------- motion kit (gesture.js, Dec 2026): swipe rows, pull to refresh, tab pill. Sheets and pages spring in motion.js. ---------- */
-.press { transition: transform 0.18s var(--spring), opacity 0.18s ease; }
-.press:active { transform: scale(0.97); transition-duration: 0.08s; }
+.press { transition: opacity 0.18s ease; }
+.press:active { opacity: 0.7; transition-duration: 0s; }
 
 /* Swipe rows: the row slides over its action; past the line the icon grows. */
 .swipe { position: relative; overflow: hidden; touch-action: pan-y; }
@@ -171,7 +144,7 @@ html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: n
 .swipe-act.bad { background: #ff3b30; }
 .swipe-act.accent { background: var(--accent); }
 .swipe-act svg { width: 22px; height: 22px; stroke-width: 2.6; transition: transform 0.22s var(--spring); }
-.swipe-act.armed svg { transform: scale(1.35); }
+.swipe-act.armed svg { transform: scale(1.15); }
 
 /* Pull to refresh */
 .pull { position: relative; will-change: transform; }

@@ -77,7 +77,7 @@
 
 .m-bar { position: relative; height: 8px; border-radius: 4px; background: var(--fill); }
 .m-bar.big { height: 12px; border-radius: 6px; }
-.m-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c, var(--rq)); transform-origin: left center; animation: m-grow 0.7s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.m-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c, var(--rq)); transform-origin: left center; animation: m-grow 0.3s cubic-bezier(0.32, 0.72, 0, 1) both; }
 .m-bar.big i { background: var(--rq); }
 .m-bar i.near { background: #ff9500; }
 .m-bar i.over { background: #ff3b30; }

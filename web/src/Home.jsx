@@ -32,7 +32,7 @@ export default function Home() {
     setOpenFolder(null);
     if (a.href) window.open(a.href, '_blank', 'noopener');
     else if (a.link) location.assign(a.link);
-    else openAppFrom(a.id, icon);
+    else openAppFrom(a.id);
   };
 
   // Announcements and Your week, kept on the phone for offline use.
