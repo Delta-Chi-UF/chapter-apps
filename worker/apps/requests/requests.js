@@ -1,8 +1,9 @@
 // Money app: Budgets and Refunds (Dec 2026, Erik; replaced Reimbursements; migrations 0029 and 0036; was the Requests app).
 // Every brother logs a purchase: what it was for, cost, the budget (required), the day, and how he paid: the chapter
 // card or his own money. His own money needs a receipt photo (the D pays him back from it); a card purchase may add one.
-// Approval: the brother holding D, or an approver the D names (budget_approvers). One decision settles it. Nobody
-// decides his own, and nothing is ever approved without a person tapping Approve.
+// Approval: anyone holding A, B, C or D, or an approver the D names (budget_approvers). Only the D gets the push for a
+// new purchase (Zack, Dec 20); the others see it on their Refunds tab. One decision settles it. Nobody decides his own,
+// and nothing is ever approved without a person tapping Approve.
 // Everyone sees each budget's progress and a public list of approved purchases: date, amount, budget and what it was
 // for, never who bought it. A, B and D add and change budgets and see every request with names, plus the CSV.
 // The D also gets the discrepancy queue (bank.js).
@@ -32,16 +33,9 @@ function push(ctx, userIds, title, body) {
   ctx.waitUntil(sendSystemNotification(ctx.env, { title, body, link: LINK, userIds: ids, label: 'Money' }).catch((e) => console.error('budgets push', e)));
 }
 
-// Who approves: whoever holds D, plus the D's named approvers (active accounts only).
-export async function approverIds(db) {
-  const [d, { results }] = await Promise.all([
-    holderIds(db, 'D'),
-    db.prepare("SELECT a.user_id FROM budget_approvers a JOIN users u ON u.id = a.user_id WHERE u.status = 'active'").all(),
-  ]);
-  return [...new Set([...d, ...results.map((r) => r.user_id)])];
-}
+// Who approves: whoever holds A, B, C or D (Zack, Dec 20), plus the D's named approvers (active accounts only).
 async function approves(ctx) {
-  if (isD(ctx)) return true;
+  if (holds(ctx, 'A', 'B', 'C', 'D')) return true;
   return !!(await ctx.env.DB.prepare("SELECT 1 AS x FROM budget_approvers a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? AND u.status = 'active'").bind(ctx.user.id).first());
 }
 
@@ -183,7 +177,7 @@ async function create(ctx) {
     auditStmt(ctx, { action: 'receipt.new', entity_type: 'receipt', entity_id: r.id, summary: `${firstName(ctx.user.name)} logged a purchase: ${item}, ${money(cost)} from ${budget.name} (${method === 'card' ? 'chapter card' : 'his own money'})${photo ? '' : ', no receipt'}` }),
   ]);
   await bump(db, key, 3600);
-  push(ctx, await approverIds(db), 'Purchase to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)} from ${budget.name}`);
+  push(ctx, await holderIds(db, 'D'), 'Purchase to approve', `${firstName(ctx.user.name)}: ${item}, ${money(cost)} from ${budget.name}`);
   return { id: r.id };
 }
 
@@ -197,17 +191,17 @@ async function photo(ctx) {
   return new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'private, max-age=3600' } });
 }
 
-// The D or one of his approvers approves or denies it. The first decision wins. Nobody decides his own.
+// A, B, C, D or one of the D's approvers approves or denies it. The first decision wins. Nobody decides his own.
 // This is the only place a purchase becomes approved.
 async function decide(ctx) {
   const db = ctx.env.DB, r = await find(db, int(ctx.params.id, 'Purchase'));
-  if (!(await approves(ctx))) throw new HttpError(403, 'Only the D and the approvers he names approve purchases');
+  if (!(await approves(ctx))) throw new HttpError(403, 'Only A, B, C, D and the approvers the D names approve purchases');
   if (r.user_id === ctx.user.id) throw new HttpError(403, "You can't approve your own purchase");
   if (r.status !== 'pending') throw new HttpError(409, 'Someone already decided this purchase');
   const approve = ctx.body.approve === true;
   const note = ctx.body.note ? str(ctx.body.note, 'Note', { max: 200 }) : null;
   if (!approve && !note) throw new HttpError(400, 'Say why you are denying it');
-  const t = now(), status = approve ? 'approved' : 'denied', key = isD(ctx) ? 'D' : 'AP';
+  const t = now(), status = approve ? 'approved' : 'denied', key = ['D', 'A', 'B', 'C'].find((k) => holds(ctx, k)) || 'AP';
   const claim = await db.prepare("UPDATE receipts SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND deleted_at IS NULL").bind(status, t, r.id).run();
   if (!claim.meta.changes) throw new HttpError(409, 'Someone already decided this purchase');
   await db.batch([

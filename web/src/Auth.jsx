@@ -112,6 +112,8 @@ function LoginFlow({ onDone }) {
   const [confirm, setConfirm] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Wrong passwords in a row. After 2, a big "Ask to be let in" button opens the reset request (Zack, Dec 20).
+  const [misses, setMisses] = useState(0);
 
   const go = (m) => { setMode(m); setErr(''); setPassword(''); setConfirm(''); };
 
@@ -123,6 +125,7 @@ function LoginFlow({ onDone }) {
     try {
       if (mode === 'login') {
         await api('/api/auth/login', { method: 'POST', body: { email, password } });
+        setMisses(0);
         store('dc_waiting', null);
         store('dc_waiting_kind', null);
         onDone();
@@ -143,6 +146,7 @@ function LoginFlow({ onDone }) {
       }
     } catch (e2) {
       setErr(e2.message);
+      if (mode === 'login' && e2.status === 401) setMisses((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -156,7 +160,7 @@ function LoginFlow({ onDone }) {
         <div className="brand">
           <img src="/icons/icon-192.png" alt="" />
           <h1>Waiting for approval</h1>
-          <p>Your {waitFor === 'join' ? 'request to join' : 'reset request'} for <b>{email}</b> was sent to A, B and C.</p>
+          <p>Your {waitFor === 'join' ? 'request to join' : 'reset request'} for <b>{email}</b> was sent to {waitFor === 'join' ? 'A, B and C' : 'the A'}.</p>
         </div>
         {waitFor === 'join' ? (
           <div className="note">
@@ -164,7 +168,7 @@ function LoginFlow({ onDone }) {
           </div>
         ) : (
           <div className="note">
-            An exec will confirm it's really you (text, Flare or in person) and approve it. Until then your old password still works.
+            The A will confirm it's really you (text, Flare or in person) and approve it. Until then your old password still works.
             Once approved, log in with your <b>new</b> password.
           </div>
         )}
@@ -185,12 +189,18 @@ function LoginFlow({ onDone }) {
         <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>{titles[mode]}</h2>
         {mode === 'signup' && <p className="muted small" style={{ margin: '0 0 8px' }}>Use any email you like and pick a password. You'll need to turn on notifications to use the app.</p>}
         {mode === 'signup' && <input className="text-input" autoComplete="name" placeholder="First and last name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />}
-        {mode === 'forgot' && <p className="muted small" style={{ margin: '0 0 8px' }}>Pick a new password. It starts working once A, B or C approves the request. No email is sent.</p>}
+        {mode === 'forgot' && <p className="muted small" style={{ margin: '0 0 8px' }}>Pick a new password. It starts working once the A approves your request. No email is sent.</p>}
         <input className="text-input" type="email" autoComplete="username" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="text-input" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           placeholder={mode === 'login' ? 'Password' : 'New password (8+ characters)'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === 'login' ? 1 : 8} />
         {mode !== 'login' && <input className="text-input" type="password" autoComplete="new-password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />}
         {err && <div className="err">{err}</div>}
+        {mode === 'login' && misses >= 2 && (
+          <div className="note">
+            Can't remember it? Ask to be let in: pick a new password and the A approves it.
+            <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => go('forgot')}>Ask to be let in</button>
+          </div>
+        )}
         <button className="btn" disabled={busy}>{busy ? 'One sec…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Create account' : 'Send request'}</button>
       </form>
       <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>

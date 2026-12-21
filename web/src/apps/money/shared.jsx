@@ -194,11 +194,11 @@ export function ApproversPage({ onBack }) {
             <div className="list">{a.d.map((u) => <div key={u.id} className="row"><span className="rq-key approve">D</span><div className="grow">{u.name}</div></div>)}</div>
             <div className="list-title">Approvers you named</div>
             <div className="list">
-              {!a.approvers.length && <div className="row"><div className="grow sub">Nobody yet. Only you approve.</div></div>}
+              {!a.approvers.length && <div className="row"><div className="grow sub">Nobody extra yet.</div></div>}
               {a.approvers.map((u) => <div key={u.id} className="row"><span className="rq-key">✓</span><div className="grow">{u.name}</div></div>)}
               <button className="row" onClick={() => setPick(true)}><Icon name="edit" className="ico" /><div className="grow rq-link">Change approvers</div></button>
             </div>
-            <p className="list-foot">Any one of these approves or denies a purchase. Nobody approves his own, so name at least one approver for yours. Nothing is approved automatically.</p>
+            <p className="list-foot">A, B, C and D always approve too. Any one of them, or anyone you name here, approves or denies a purchase; only you get the push. Nobody approves his own. Nothing is approved automatically.</p>
           </>
         )}
       </div>

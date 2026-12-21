@@ -40,7 +40,7 @@ export default function Admin() {
       {dash && <Dashboard />}
       {dash && <div className="list-title">Admin</div>}
       <div className="list">
-        {SECTIONS.map(([id, label, icon]) => (
+        {SECTIONS.filter(([id]) => id !== 'resets' || me.perms.pos.includes('A')).map(([id, label, icon]) => (
           <button key={id} className="row" onClick={() => setSection(id)}>
             <Icon name={icon} className="ico" style={{ color: 'var(--accent)' }} />
             <div className="grow">{label}</div>

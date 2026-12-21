@@ -1,0 +1,44 @@
+# Runs every API check in scripts/smoke.mjs on GitHub whenever code is pushed or a pull request is opened.
+# A red X on the pull request (or the commit) means something broke; the session that sent it should fix it.
+# It uses a local database on GitHub's machine: no Cloudflare login, no secrets, nothing touches staging or production.
+name: API checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Make the local database
+        run: npm run migrate:local
+      - name: Build the app
+        run: npx vite build
+      - name: Start the app and API
+        run: npx wrangler dev --env staging --port 8787 --test-scheduled > wrangler.log 2>&1 &
+      - name: Wait for it to answer
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:8787/api/me; then exit 0; fi
+            sleep 2
+          done
+          cat wrangler.log
+          exit 1
+      - name: Run the API checks
+        run: npm run test:api
+        env:
+          BASE: http://127.0.0.1:8787
+      - name: Server log (only when something failed)
+        if: failure()
+        run: tail -150 wrangler.log

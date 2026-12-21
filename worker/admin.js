@@ -1,5 +1,6 @@
 import { HttpError, now, str, int, email as emailOf, dateStr, auditStmt, firstName, randomToken } from './lib.js';
 import { expireResets, photoUrl } from './auth.js';
+import { holds } from './members.js';
 import { addDays, daysBetween, fmtDate } from '../shared/time.js';
 
 const who = (ctx) => firstName(ctx.user.name);
@@ -164,7 +165,11 @@ async function setRoleEnabled(ctx) {
 
 // ---------- password resets ----------
 
+// Only the brother holding A sees and decides password resets (Zack, Dec 20).
+const needA = (ctx) => { if (!holds(ctx, 'A')) throw new HttpError(403, 'Only the A handles password resets'); };
+
 async function listResets(ctx) {
+  needA(ctx);
   const db = ctx.env.DB;
   await expireResets(db);
   const { results } = await db.prepare(
@@ -176,6 +181,7 @@ async function listResets(ctx) {
 }
 
 async function decideReset(ctx) {
+  needA(ctx);
   const db = ctx.env.DB;
   await expireResets(db);
   const id = int(ctx.params.id, 'id');

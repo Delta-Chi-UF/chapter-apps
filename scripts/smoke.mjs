@@ -207,7 +207,7 @@ const pending = resets.find((r) => r.email === email('bro') && r.status === 'pen
 check('pending reset shows in admin panel', !!pending);
 check('social chair cannot approve resets', (await social.post(`/api/admin/resets/${pending.id}`, { decision: 'approve' })).status === 403);
 const notes = (await admin.get('/api/admin/notifications')).data;
-check('A/B/C got a "wants back in" notification', notes.some((n) => n.kind === 'system' && /Ryan Ramirez wants back in/.test(n.title)));
+check('the A got a "wants back in" notification', notes.some((n) => n.kind === 'system' && /Ryan Ramirez wants back in/.test(n.title)));
 check('approve works', (await admin.post(`/api/admin/resets/${pending.id}`, { decision: 'approve' })).status === 200);
 check('approval signs out his other sessions', (await bro.get('/api/me')).status === 401);
 const bro2 = new Client();
@@ -1210,13 +1210,14 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
     && (await dee.get('/api/requests')).data.waiting.find((r) => r.id === r0.data.id).has_photo === true);
   await bro2.del(`/api/receipts/${r0.data.id}`);
 
-  // Approval: the D, or an approver the D names. A, B and C no longer approve. Nothing approves itself.
+  // Approval: A, B, C, D, or an approver the D names (Dec 20). Only the D gets the push. Nothing approves itself.
   const r1 = await bro2.post('/api/receipts', { item: `Ice and cups ${run}`, cost_cents: 5000, method: 'personal', purchased_on: day, budget_id: bud.data.id, photo: pic });
   check('a brother logs a purchase; it waits', r1.status === 200 && (await bro2.get('/api/requests')).data.mine.find((r) => r.id === r1.data.id).status === 'pending', JSON.stringify(r1.data));
   check('the D gets a push; B and the C do not', (await dee.get('/api/inbox')).data.some((n) => n.title === 'Purchase to approve')
     && !(await asker.get('/api/inbox')).data.some((n) => n.title === 'Purchase to approve') && !(await cee.get('/api/inbox')).data.some((n) => n.title === 'Purchase to approve'));
-  check('A, B and C cannot approve', (await admin.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403
-    && (await asker.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403 && (await cee.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  check('a brother without A, B, C or D cannot approve', (await social.post(`/api/receipts/${r1.data.id}/decide`, { approve: true })).status === 403);
+  check('A, B and C see it waiting', (await admin.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id)
+    && (await cee.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id) && (await asker.get('/api/requests')).data.waiting.some((r) => r.id === r1.data.id));
   check('approve must be exactly true', (await dee.post(`/api/receipts/${r1.data.id}/decide`, { approve: 'yes' })).status === 400);
   check('only the D sees who approves', (await asker.get('/api/budgets/approvers')).status === 403 && (await asker.put('/api/budgets/approvers', { user_ids: [askerId] })).status === 403);
   check('the D names B an approver; B is told', (await dee.put('/api/budgets/approvers', { user_ids: [askerId] })).status === 200
@@ -1249,8 +1250,8 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   const r4 = await bro2.post('/api/receipts', { item: `Oops ${run}`, cost_cents: 100, method: 'card', purchased_on: day, budget_id: bud.data.id });
   check('he takes back a waiting purchase', (await bro2.del(`/api/receipts/${r4.data.id}`)).status === 200
     && !(await bro2.get('/api/requests')).data.mine.some((r) => r.id === r4.data.id));
-  check('the D removes B as approver', (await dee.put('/api/budgets/approvers', { user_ids: [] })).status === 200
-    && (await asker.get('/api/requests')).data.me.approves === false);
+  check('the D removes B as an extra approver; B still approves as B', (await dee.put('/api/budgets/approvers', { user_ids: [] })).status === 200
+    && (await dee.get('/api/budgets/approvers')).data.approvers.length === 0 && (await asker.get('/api/requests')).data.me.approves === true);
 
   // Public view: date, amount, budget and what it was for. Never who, the note or the photo.
   const pub = (await social.get('/api/requests/public')).data;
@@ -1299,7 +1300,7 @@ sql('DELETE FROM pool_matches; DELETE FROM pool_players;');
   check('the D gets a push when the queue grows', (await dee.get('/api/inbox')).data.some((n) => n.title === 'Bank check: something to look at'));
   check('his Budgets badge counts the queue (Refunds keeps its own)', (await dee.get('/api/me')).data.badges.bank >= bq.count);
   const lawn = bq.charges.find((t) => /LAWN/.test(t.description));
-  check('a rule sets aside an expected bill', (await dee.post('/api/bank/rules', { match: "master's lawn", note: 'Lawn service' })).status === 200
+  check('a rule sets aside an expected bill', (await dee.post('/api/bank/rules', { match: `master's lawn care ${run}`, note: 'Lawn service' })).status === 200
     && !(await dee.get('/api/bank')).data.charges.some((t) => t.id === lawn.id));
   const mystery = bq.charges.find((t) => /MYSTERY/.test(t.description));
   check('clearing needs a reason', (await dee.post(`/api/bank/txns/${mystery.id}/ok`, {})).status === 400);

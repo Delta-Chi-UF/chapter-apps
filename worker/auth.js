@@ -11,7 +11,7 @@ import { setupState, profileFields } from './members.js';
 import { announceBadges, canBulletin } from './apps/announce/announce.js';
 import { currentAlarm, alarmView } from './alarm.js';
 import { bannersFor } from './apps/calendar/extras.js';
-import { moneyMe } from './fines.js';
+import { moneyMe, holderIds } from './fines.js';
 import { requestsMe } from './apps/requests/requests.js';
 import { concernsMe, concernsOpen } from './apps/requests/concerns.js';
 import { treeMe } from './apps/tree/tree.js';
@@ -257,7 +257,7 @@ async function logout(ctx) {
   return { ok: true };
 }
 
-// Forgot password creates a pending request. Nothing changes until A, B or C approves.
+// Forgot password creates a pending request. Nothing changes until the A approves (only the A since Dec 20, Zack's call).
 async function forgot(ctx) {
   const db = ctx.env.DB;
   const e = String(ctx.body.email || '').trim().toLowerCase();
@@ -281,7 +281,7 @@ async function forgot(ctx) {
       await auditStmt({ env: ctx.env, user: { id: user.id } }, {
         action: 'reset.request', entity_type: 'reset_request', entity_id: req.id, summary: `${who} requested a password reset`,
       }).run();
-      ctx.waitUntil(adminUserIds(db).then((ids) => sendSystemNotification(ctx.env, {
+      ctx.waitUntil(holderIds(db, 'A').then((ids) => sendSystemNotification(ctx.env, {
         title: `${who} wants back in.`,
         body: 'Confirm it is really them, then approve or deny in the Admin tab.',
         link: '/?admin=resets',
@@ -309,7 +309,7 @@ async function me(ctx) {
   const [cats, unread, resets, availSetting, pollCount, roleReqs, joinReqs, approveSetting, dieCount, rush, housing, setup, linkReqs, announce, bulletinPoster, alarm, banners, money, reqs, concerns, tree, rides, concernsOn] = await Promise.all([
     db.prepare('SELECT id, key, name, color_hex, default_visibility FROM categories ORDER BY sort').all(),
     db.prepare('SELECT COUNT(*) AS n FROM notification_recipients WHERE user_id = ? AND read_at IS NULL').bind(u.id).first(),
-    p.admin ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
+    p.pos.has('A') ? db.prepare("SELECT COUNT(*) AS n FROM reset_requests WHERE status = 'pending' AND created_at > ?")
       .bind(new Date(Date.now() - RESET_TTL_DAYS * 86400000).toISOString()).first() : null,
     getSetting(db, 'exec_can_start_availability', '0'),
     openPollCount(db, u.id),
