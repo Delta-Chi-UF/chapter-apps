@@ -1,0 +1,54 @@
+# Every Monday at about 4:17 AM New York time, copies the whole production database to the exec Gmail's Google Drive,
+# folder "Delta Chi app backups", and deletes copies older than 26 weeks. This is the copy outside Cloudflare; the nightly
+# backup in the Worker (KV BACKUPS, 31 days) stays as it is.
+# Needs two repository secrets (Settings › Secrets and variables › Actions):
+#   CLOUDFLARE_API_TOKEN  a Cloudflare token with Account › D1 › Edit on the Delta Chi account
+#   RCLONE_CONFIG         the output of `rclone config show gdrive` (Google Drive, signed in as the exec Gmail, scope drive.file)
+# Until both exist the job fails on purpose, so GitHub's failure email reminds whoever set it up.
+# Run it by hand: Actions › Weekly backup › Run workflow.
+name: Weekly backup
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 027460c7db2b767ed41def2f119c8634
+      RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Check it is set up
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$RCLONE_CONFIG_DATA" ]; then
+            echo "The backup secrets aren't set yet (CLOUDFLARE_API_TOKEN and RCLONE_CONFIG). See the top of this file."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Export the production database
+        run: |
+          file="deltachi-$(date -u +%F).sql"
+          npx wrangler d1 export DB --remote --env production --output "$file"
+          test -s "$file"
+          gzip "$file"
+          echo "FILE=$file.gz" >> "$GITHUB_ENV"
+          ls -l "$file.gz"
+      - name: Install rclone
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+      - name: Upload to Google Drive and remove copies older than 26 weeks
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONFIG_DATA" > ~/.config/rclone/rclone.conf
+          rclone copy "$FILE" "gdrive:Delta Chi app backups"
+          rclone delete "gdrive:Delta Chi app backups" --min-age 182d
+          rclone ls "gdrive:Delta Chi app backups"
