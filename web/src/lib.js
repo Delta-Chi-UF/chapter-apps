@@ -27,7 +27,8 @@ export async function api(path, { method = 'GET', body } = {}) {
 export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-export const catStyle = (id) => ({ '--c': `var(--cat-${id})` });
+// --cbg: a category's solid fill (School events is orange and blue); falls back to its color.
+export const catStyle = (id) => ({ '--c': `var(--cat-${id})`, '--cbg': `var(--cat-${id}-bg, var(--cat-${id}))`, '--c2': `var(--cat-${id}-2, var(--cat-${id}))` });
 export const cls = (...a) => a.filter(Boolean).join(' ');
 
 export function store(key, value) {

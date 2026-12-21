@@ -273,7 +273,7 @@ function Week({ onEvent }) {
             return (
               <button key={`${e.id}-${e.start_at}`} className="hm-event" onClick={() => onEvent(e.id)}>
                 <span className="hm-day">{first && <><span>{DOW[dayOfWeek(k)]}</span><b>{Number(k.slice(8))}</b></>}</span>
-                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id})` }} />
+                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id}-bg, var(--cat-${e.category_id}))` }} />
                 <span className="grow">
                   <span className="hm-row-title">{e.title}</span>
                   <span className="hm-meta">{[e.all_day ? 'All day' : fmtTime(e.start_at), e.location, e.mandatory && 'Mandatory'].filter(Boolean).join(' · ')}</span>
@@ -324,7 +324,7 @@ function SearchResults({ q, active }) {
           <div className="hm-card hm-list">
             {!events ? <Spinner /> : !events.length ? <div className="hm-empty">No events match.</div> : events.slice(0, 8).map((e) => (
               <button key={e.id} className="hm-event" onClick={() => { openApp('calendar'); openEvent(e.id); }}>
-                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id})` }} />
+                <span className="hm-bar" style={{ background: `var(--cat-${e.category_id}-bg, var(--cat-${e.category_id}))` }} />
                 <span className="grow">
                   <span className="hm-row-title">{e.title}</span>
                   <span className="hm-meta">{[fmtDate(dateKey(e.start_at), { year: e.start_at.slice(0, 4) !== now.slice(0, 4) }), !e.all_day && fmtTime(e.start_at), e.location, e.end_at < now && 'Past'].filter(Boolean).join(' · ')}</span>

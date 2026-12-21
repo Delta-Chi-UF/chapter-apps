@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MoneyPage } from './Money.jsx';
 import { useApp } from './App.jsx';
-import { api } from './lib.js';
+import { api, catStyle } from './lib.js';
 import { Icon, Page, Spinner, useLoad } from './ui.jsx';
 import { dateKey, fmtDate, fmtTime } from '../../shared/time.js';
 
@@ -50,7 +50,7 @@ export function YourWeek({ onBack, back = 'Home' }) {
             {!w.events.length && <div className="row"><div className="grow sub">No mandatory events left this week.</div></div>}
             {w.events.map((e) => (
               <button key={e.id} className="row" onClick={() => open(() => { openApp('calendar'); openEvent(e.id); })}>
-                <span className="up-dot" style={{ '--c': `var(--cat-${e.category_id})` }} />
+                <span className="up-dot" style={catStyle(e.category_id)} />
                 <div className="grow">
                   <div style={{ fontWeight: 600 }}>{e.title}</div>
                   <div className="sub">
